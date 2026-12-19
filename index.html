@@ -161,13 +161,20 @@ input[type="range"]{padding:0;border:0;background:transparent;accent-color:var(-
 .nav-axis{border-left:3px solid #F472B6!important;background:rgba(151,20,77,.28)!important;color:#fff!important}
 .nav-axis.on{background:var(--axis)!important}
 
-/* Animations & A4 Payslip */
+/* Animations & A4 Documents (Payslip, Sanction Letter, Rejection Letter) */
 @keyframes in{from{opacity:0;transform:translateY(6px)}}@keyframes out{to{opacity:0;transform:translateY(6px)}}@keyframes viewIn{from{opacity:0;transform:translateY(6px)}}@keyframes pop{from{opacity:0;transform:scale(.96) translateY(6px)}}@keyframes grow{from{transform:scaleX(0)}}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .shake{animation:shake .3s}
-.a4wrap{margin:0 auto;overflow:hidden}.slip.a4{width:794px;height:1123px;max-width:none;margin:0;padding:40px 44px;border:1px solid #CBD5E1;background:#fff;color:#111;font-size:12px;line-height:1.4;transform-origin:top left;display:flex;flex-direction:column;overflow:hidden}.slip.a4 table{width:100%;border-collapse:collapse;min-width:0}.slip.a4 td,.slip.a4 th{border:1px solid #1f2937;padding:5px 8px;color:#111;text-align:left;white-space:normal;font-size:12px}.slip.a4 th{background:#E2E8F0;font-weight:700}.slip.a4 .r{text-align:right;font-variant-numeric:tabular-nums}.slip.a4 .lbl{color:#475569;width:19%}.slip.a4 .sm{font-size:11px;color:#334155}.slip.a4 .sp{margin-top:10px}.slip.a4 .hd{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #0F172A;padding-bottom:10px;margin-bottom:8px}
-.slip{background:#fff;color:#000;width:100%;max-width:760px;margin:auto;padding:24px;border:1px solid #000;font-size:13px}.slip table{min-width:0}.slip td,.slip th{border:1px solid #999;color:#000;white-space:normal}
-.sig-wrap{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:180px}
-.sig-line{width:100%;border-top:1px solid #1f2937;padding-top:4px;text-align:center;font-size:11.5px;font-weight:600}
+.a4wrap{margin:0 auto;overflow:hidden}
+.slip.a4{width:794px;height:1123px;max-width:none;margin:0;padding:40px 44px;border:1px solid #CBD5E1;background:#fff;color:#111;font-size:12.5px;line-height:1.45;transform-origin:top left;display:flex;flex-direction:column;overflow:hidden}
+.slip.a4 table{width:100%;border-collapse:collapse;min-width:0}
+.slip.a4 td,.slip.a4 th{border:1px solid #1f2937;padding:6px 8px;color:#111;text-align:left;white-space:normal;font-size:12px}
+.slip.a4 th{background:#E2E8F0;font-weight:700}
+.slip.a4 .r{text-align:right;font-variant-numeric:tabular-nums}.slip.a4 .lbl{color:#475569;width:19%}.slip.a4 .sm{font-size:11px;color:#334155}.slip.a4 .sp{margin-top:10px}
+.slip.a4 .hd{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #0F172A;padding-bottom:10px;margin-bottom:8px}
+.disclaimer-box{margin-top:14px;padding:11px 14px;border:1.5px solid #97144D;background:#FDF2F6;border-radius:6px;color:#5A0C2D;font-size:11.5px;line-height:1.5}
+.rej-box{margin-top:12px;padding:12px 16px;border:1.5px solid #DC2626;background:#FEF2F2;border-radius:6px;color:#7F1D1D;font-size:12px;line-height:1.55}
+.sig-wrap{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:185px}
+.sig-line{width:100%;border-top:1px solid #1f2937;padding-top:4px;text-align:center;font-size:11.5px;font-weight:600;color:#111}
 @media print{@page{size:A4;margin:0}.app,#toast,.a4bar,.bnav,.appbar{display:none!important}.mask{position:static!important;display:block!important;padding:0!important;background:none!important;overflow:visible!important}.modal{max-height:none!important;overflow:visible!important;padding:0!important;width:auto!important;box-shadow:none!important;border:0!important}.a4wrap{width:210mm!important;height:297mm!important}.slip.a4{transform:none!important;position:static!important;width:210mm;height:297mm;border:0}}
 </style></head><body>
 <div class="app"><nav id="nav"></nav><main id="main"></main></div><div id="toast"></div>
@@ -215,22 +222,45 @@ const ic=(k,cls='i')=>`<svg class="${cls}" viewBox="0 0 24 24">${IC[k]||''}</svg
 const MONTH=new Date().toISOString().slice(0,7), TODAY=new Date().toISOString().slice(0,10);
 const LT=['CL','SL','EL'];
 
-/* Handwritten Signature & Official Stamp SVGs */
-const sigSvg=(variant=1,col='#1E3A8A')=>variant==1
-  ? `<svg width="136" height="40" viewBox="0 0 180 54" style="display:block;margin-bottom:-4px"><path d="M14 40 C24 12, 34 8, 36 32 C38 42, 46 20, 56 26 C64 30, 62 38, 72 28 C82 18, 90 12, 92 34 C94 42, 108 24, 120 26 C132 28, 146 22, 166 26" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 45 C68 38, 118 37, 158 41" fill="none" stroke="${col}" stroke-width="1.3" stroke-linecap="round" opacity=".75"/></svg>`
-  : `<svg width="136" height="40" viewBox="0 0 180 54" style="display:block;margin-bottom:-4px"><path d="M18 36 C28 14, 42 10, 44 34 C46 44, 58 14, 70 22 C78 28, 76 38, 88 26 C98 16, 110 24, 116 32 C122 38, 136 16, 154 22 C160 24, 166 28, 170 24" fill="none" stroke="${col}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 44 C78 40, 124 41, 162 38" fill="none" stroke="${col}" stroke-width="1.3" stroke-linecap="round" opacity=".75"/></svg>`;
+/* Realistic Blue Ink Signatures & Curved Official Blue Rubber Stamp */
+const sigSvg=(variant=1)=>{
+  const ink='#18357A';
+  return variant==1
+    ? `<svg width="164" height="52" viewBox="0 0 220 70" style="display:block;margin-bottom:-6px;mix-blend-mode:multiply">
+        <path d="M16 52 C24 24, 38 6, 46 14 C52 20, 32 48, 36 52 C42 56, 56 28, 66 26 C72 25, 68 44, 74 44 C80 44, 88 26, 94 28 C99 30, 96 42, 104 40 C114 38, 124 14, 130 16 C134 18, 120 48, 128 48 C136 48, 148 32, 158 34 C166 36, 174 30, 194 28" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>
+        <path d="M32 57 C78 49, 134 45, 198 47" fill="none" stroke="${ink}" stroke-width="1.25" stroke-linecap="round" opacity=".72"/>
+        <path d="M148 22 C154 21, 160 20, 166 21" fill="none" stroke="${ink}" stroke-width="1.4" stroke-linecap="round" opacity=".8"/>
+      </svg>`
+    : `<svg width="164" height="52" viewBox="0 0 220 70" style="display:block;margin-bottom:-6px;mix-blend-mode:multiply">
+        <path d="M22 48 C14 34, 28 10, 44 12 C56 14, 48 44, 54 46 C60 48, 70 24, 78 24 C84 24, 80 40, 88 40 C96 40, 102 22, 110 26 C116 29, 114 42, 122 39 C130 36, 138 18, 146 22 C152 25, 146 42, 156 40 C168 38, 180 28, 202 31" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>
+        <path d="M40 55 C88 48, 146 47, 196 44" fill="none" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" opacity=".7"/>
+        <circle cx="111" cy="17" r="1.4" fill="${ink}" opacity=".85"/>
+      </svg>`;
+};
 
-const stampSvg=(label='ARCTIC HRMS',sub='PAYROLL VERIFIED',col='#1E3A8A')=>{
-  const clean=esc(String(label||'ARCTIC HRMS').toUpperCase().slice(0,22));
-  const cleanSub=esc(String(sub||'AUTHORISED').toUpperCase().slice(0,18));
-  return `<svg width="92" height="92" viewBox="0 0 120 120" style="display:block;transform:rotate(-11deg);opacity:.82">
-    <circle cx="60" cy="60" r="54" fill="none" stroke="${col}" stroke-width="3"/>
-    <circle cx="60" cy="60" r="47" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2"/>
-    <circle cx="60" cy="60" r="32" fill="none" stroke="${col}" stroke-width="1.2"/>
-    <text x="60" y="25" text-anchor="middle" font-family="Inter,sans-serif" font-size="8.5" font-weight="800" fill="${col}" letter-spacing="1">★ OFFICIAL SEAL ★</text>
-    <text x="60" y="57" text-anchor="middle" font-family="Inter,sans-serif" font-size="9.5" font-weight="800" fill="${col}">${clean.slice(0,13)}</text>
-    <text x="60" y="69" text-anchor="middle" font-family="Inter,sans-serif" font-size="7.5" font-weight="700" fill="${col}">${cleanSub}</text>
-    <text x="60" y="102" text-anchor="middle" font-family="Inter,sans-serif" font-size="8" font-weight="800" fill="${col}" letter-spacing="1.2">AUTHORISED</text>
+let _stSeq=0;
+const stampSvg=(label='ARCTIC HRMS',sub='AUTHORISED SEAL')=>{
+  const id='st_'+ (++_stSeq) + '_' + Math.random().toString(36).slice(2,6);
+  const col='#1D4ED8';
+  const topTxt=esc(String(label||'ARCTIC HRMS').toUpperCase().slice(0,22));
+  const botTxt=esc(String(sub||'AUTHORISED SEAL').toUpperCase().slice(0,20));
+  return `<svg width="104" height="104" viewBox="0 0 130 130" style="display:block;transform:rotate(-11deg);opacity:.84;mix-blend-mode:multiply;flex-shrink:0">
+    <defs>
+      <path id="${id}_t" d="M 21,65 A 44,44 0 1,1 109,65"/>
+      <path id="${id}_b" d="M 109,65 A 44,44 0 1,1 21,65"/>
+    </defs>
+    <circle cx="65" cy="65" r="59" fill="none" stroke="${col}" stroke-width="3.2"/>
+    <circle cx="65" cy="65" r="53" fill="none" stroke="${col}" stroke-width="1.1"/>
+    <circle cx="65" cy="65" r="35" fill="none" stroke="${col}" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <text font-family="Inter,system-ui,sans-serif" font-size="9.2" font-weight="800" fill="${col}" letter-spacing="1.4">
+      <textPath href="#${id}_t" startOffset="50%" text-anchor="middle">★ ${topTxt} ★</textPath>
+    </text>
+    <text font-family="Inter,system-ui,sans-serif" font-size="8.2" font-weight="800" fill="${col}" letter-spacing="1.2">
+      <textPath href="#${id}_b" startOffset="50%" text-anchor="middle">${botTxt}</textPath>
+    </text>
+    <text x="65" y="62" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="9" font-weight="800" fill="${col}" letter-spacing=".8">VERIFIED</text>
+    <line x1="40" y1="67" x2="90" y2="67" stroke="${col}" stroke-width="1"/>
+    <text x="65" y="77" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="7.5" font-weight="700" fill="${col}">${TODAY}</text>
   </svg>`;
 };
 
@@ -260,7 +290,7 @@ const closeM=()=>document.querySelector('.mask')?.remove();
 const closeAll=()=>document.querySelectorAll('.mask').forEach(m=>m.remove());
 function daysIn(m){const[y,mo]=m.split('-').map(Number);return new Date(y,mo,0).getDate()}
 
-/* ===== Migrations ===== */
+/* ===== Migrations & Constants ===== */
 const DEF_SA={id:'6002299445',pw:'@Ngajit12345',name:'Super Admin',banned:false};
 const DEF_ACCT={id:'200526',pw:'Welcome@123',name:'Accounts Team',dept:'Accounts & Finance',banned:false,banReason:''};
 const DEPT_PERMS=[
@@ -276,7 +306,21 @@ const LOAN_PRODUCTS=[
   {n:'Salary Advance Loan',r:9.50,maxMult:6,fee:0.5},
   {n:'Two-Wheeler / Vehicle Loan',r:10.99,maxMult:12,fee:1.0},
   {n:'Medical Emergency Loan',r:9.25,maxMult:10,fee:0.0},
-  {n:'Home Improvement Loan',r:8.95,maxMult:20,fee:0.75}
+  {n:'Home Loan / Home Improvement',r:8.75,maxMult:60,fee:0.5}
+];
+const TENURES=[6,12,18,24,36,48,60,84,120,180,240,300];
+const fmtTen=m=>m>=12?`${m} months (${(m/12).toFixed(1).replace('.0','')} yr${m>=24?'s':''})`:`${m} months`;
+const REJ_REASONS=[
+  'CIBIL / Credit Score below minimum corporate policy threshold',
+  'High FOIR — Existing EMI / debt obligations exceed permissible limit',
+  'Insufficient service tenure with the organization',
+  'Irregular attendance record / excessive Loss of Pay (LOP) days',
+  'Monthly Net Pay below minimum product eligibility criteria',
+  'Incomplete KYC, PAN, or verified bank account details',
+  'Employment status currently ineligible (Probation / Frozen / Notice Period)',
+  'Requested loan amount exceeds corporate scheme maximum cap',
+  'Internal Credit Risk Committee / Underwriting policy decline',
+  'Discrepancy in payroll or income verification records'
 ];
 
 function ensureAll(){
@@ -660,7 +704,7 @@ function addDedQuick(){ask('Add Custom Deduction ('+payM+')',[{i:'e',l:'Employee
 function addPenalQuick(){ask('Levy Penal Charge ('+payM+')',[{i:'e',l:'Employee',o:S.emps.map(e=>e.code+' '+e.name)},{i:'a',l:'Penal Amount (₹) *',t:'number'},{i:'r',l:'Reason *',p:'e.g. NACH bounce / Late EMI'}],v=>{if(!(+v.a>0)||!v.r){toast('Enter amount and reason');return false}const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);S.penalties.push({emp:e.id,m:payM,amt:+v.a,reason:v.r});e.hist.push({d:TODAY,t:'Penal Charge',n:inr(v.a)+' in '+payM+' ('+v.r+')'});log('Penal charge levied',e.name+' '+inr(v.a));toast('Penal charge applied');render()},'Apply Penal Charge')}
 function createMandate(){ask('Create e-NACH Auto-Debit Mandate',[{i:'e',l:'Employee',o:S.emps.map(e=>e.code+' '+e.name)},{i:'p',l:'Purpose',o:['Axis Bank Loan EMI','Salary Advance Recovery','Corporate Credit Line']},{i:'a',l:'Max Monthly Debit Limit (₹) *',t:'number',v:'25000'},{i:'d',l:'Start Date',t:'date',v:TODAY}],v=>{if(!(+v.a>0)){toast('Enter a valid limit');return false}const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);const umrn='AXISNACH'+new Date().getFullYear()+String(S.mandates.length+1001);S.mandates.unshift({umrn,emp:e.id,empName:e.name,bank:e.bank||'On file',ifsc:e.ifsc||'On file',purpose:v.p,maxAmt:+v.a,start:v.d||TODAY,status:'Active'});log('Mandate Created',umrn+' · '+e.name);toast('Mandate created: '+umrn);render()},'Create Mandate')}
 
-/* ===== A4 Salary Slip (Pre-Signed + Company Rubber Stamp) ===== */
+/* ===== A4 Salary Slip (Realistic Blue Signature + Blue Curved Stamp) ===== */
 const W=n=>{n=Math.round(n);const a='One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '),b='_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');const f=x=>x<20?(x?a[x-1]:''):b[Math.floor(x/10)]+(x%10?' '+a[x%10-1]:'');const g=x=>x>99?a[Math.floor(x/100)-1]+' Hundred '+f(x%100):f(x);let s='';const l=Math.floor(n/100000),th=Math.floor(n%100000/1000),r=n%1000;if(l)s+=f(l)+' Lakh ';if(th)s+=f(th)+' Thousand ';if(r)s+=g(r);return(s.trim()||'Zero')+' Rupees Only'};
 const fmt=n=>(+n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dm=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'';
@@ -679,10 +723,10 @@ const mk=modal(`<div class="a4bar row"><input type="month" value="${m}" onchange
 `<table class="sp"><tr><th style="width:32%">Earnings</th><th class="r" style="width:18%">Amount (INR)</th><th style="width:32%">Deductions</th><th class="r" style="width:18%">Amount (INR)</th></tr>${rows}<tr><td><b>Gross earnings</b></td><td class="r"><b>${fmt(c.gross)}</b></td><td><b>Total deductions</b></td><td class="r"><b>${fmt(c.ded)}</b></td></tr></table>`+
 `<table class="sp"><tr><td class="lbl" style="font-size:14px"><b>Net pay (INR)</b></td><td class="r" style="font-size:16px"><b>${fmt(c.net)}</b></td></tr><tr><td class="lbl">Amount in words</td><td>${W(c.net)}</td></tr></table>`+
 `<div class="sm sp"><b>Employer contributions:</b> PF ${fmt(c.pf)}, ESIC ${fmt(erESIC)}.<br><b>Leave balance:</b> ${lb}.<br><b>Status:</b> ${e.frozen?'Salary Frozen ('+esc(e.freezeReason)+')':S.payroll[m]?'Originated & Locked':'Provisional'}.</div>`+
-`<div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div class="sm">Digitally signed & stamped payslip.<br>${esc(nm)}</div><div style="display:flex;align-items:flex-end;gap:14px">${stampSvg(co.name||'ARCTIC HRMS','PAYROLL VERIFIED','#1E3A8A')}<div class="sig-wrap">${sigSvg(1,'#1E3A8A')}<div class="sig-line">Authorised Signatory</div></div></div></div></div></div>`);
+`<div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div class="sm">Digitally signed & stamped payslip.<br>${esc(nm)}</div><div style="display:flex;align-items:flex-end;gap:14px">${stampSvg(co.name||'ARCTIC HRMS','PAYROLL VERIFIED')}<div class="sig-wrap">${sigSvg(1)}<div class="sig-line">Authorised Signatory</div></div></div></div></div></div>`);
 const md=mk.querySelector('.modal');md.style.width='fit-content';md.style.maxWidth='100%';md.style.padding='10px'}
 
-/* ===== Axis Bank Loans (Employee Apply + Accounts Appraisal + Redo / Delete + Pre-Signed Sanction Letter) ===== */
+/* ===== Axis Bank Loans (Employee Apply + Appraisal + Redo/Delete + A4 Fit-to-Screen Sanction & Rejection Letters) ===== */
 let loanState={empId:null,prodIdx:0,cibil:745,extEmi:0,reqAmt:150000,rate:10.49,tenure:24,feePct:1.0,appIdx:null};
 function calcEmi(p,annualRate,months){if(p<=0||months<=0)return 0;const r=(annualRate/12)/100;if(r===0)return p/months;const f=Math.pow(1+r,months);return (p*r*f)/(f-1)}
 function calcMaxLoan(maxEmi,annualRate,months){if(maxEmi<=0||months<=0)return 0;const r=(annualRate/12)/100;if(r===0)return maxEmi*months;const f=Math.pow(1+r,months);return (maxEmi*(f-1))/(r*f)}
@@ -693,7 +737,7 @@ function empApplyLoan(){
   if(!(amt>=5000)){toast('Enter a loan amount of at least ₹5,000');return}
   const p=LOAN_PRODUCTS[prodIdx],estEmi=Math.round(calcEmi(amt,p.r,ten));
   const ref='AXIS-APP-'+new Date().getFullYear()+'-'+String(S.loans.length+1).padStart(4,'0');
-  S.loans.unshift({ref,date:TODAY,empId:e.id,empName:e.name,empCode:e.code,product:p.n,prodIdx,cibil:0,reqAmt:amt,maxEligible:0,sanctionedAmt:0,rate:p.r,tenure:ten,emi:estEmi,procFee:Math.round(amt*(p.fee/100)),foir:0,status:'Pending',remarks:purp||'Employee self-application',linkPayroll:true,by:'Employee Self-Service'});
+  S.loans.unshift({ref,date:TODAY,empId:e.id,empName:e.name,empCode:e.code,product:p.n,prodIdx,cibil:0,reqAmt:amt,maxEligible:0,sanctionedAmt:0,rate:p.r,tenure:ten,emi:estEmi,procFee:Math.round(amt*(p.fee/100)),foir:0,status:'Pending',remarks:purp||'Employee self-application',rejReasons:[],linkPayroll:true,by:'Employee Self-Service'});
   log('Employee Loan Applied',ref+' · '+e.name+' ('+inr(amt)+')');
   toast('Loan application submitted: '+ref);render();
 }
@@ -710,10 +754,7 @@ function loadAppForAppraisal(idx){
 
 function redoLoan(idx){
   const l=S.loans[idx];if(!l)return;
-  if(l.status=='Disbursed'&&l.linkPayroll){
-    const e=emp(l.empId);
-    if(e)e.adv=Math.max(0,(e.adv||0)-(l.emi||0));
-  }
+  if(l.status=='Disbursed'&&l.linkPayroll){const e=emp(l.empId);if(e)e.adv=Math.max(0,(e.adv||0)-(l.emi||0))}
   l.status='Pending';l.sanctionedAmt=0;
   loadAppForAppraisal(idx);
   log('Axis Bank Loan Redo',l.ref+' reopened for re-appraisal');
@@ -726,32 +767,25 @@ function deleteLoan(idx){
   <p style="margin-top:0">Delete loan record <b>${esc(l.ref)}</b> for <b>${esc(l.empName)}</b>?${l.status=='Disbursed'&&l.linkPayroll?'<br><span class="mu">Its linked monthly EMI deduction will also be reversed from payroll.</span>':''}</p>
   <div class="row" style="margin-bottom:0"><button class="b bad" onclick="confirmDeleteLoan(${idx})">Yes, Delete</button><button class="b g" onclick="closeM()">Cancel</button></div>`);
 }
-
 function confirmDeleteLoan(idx){
   const l=S.loans[idx];if(!l){closeM();return}
-  if(l.status=='Disbursed'&&l.linkPayroll){
-    const e=emp(l.empId);
-    if(e)e.adv=Math.max(0,(e.adv||0)-(l.emi||0));
-  }
-  const ref=l.ref;
-  S.loans.splice(idx,1);
-  if(loanState.appIdx===idx)loanState.appIdx=null;
-  log('Axis Bank Loan Deleted',ref);
-  closeM();toast('Deleted '+ref);render();
+  if(l.status=='Disbursed'&&l.linkPayroll){const e=emp(l.empId);if(e)e.adv=Math.max(0,(e.adv||0)-(l.emi||0))}
+  const ref=l.ref;S.loans.splice(idx,1);if(loanState.appIdx===idx)loanState.appIdx=null;
+  log('Axis Bank Loan Deleted',ref);closeM();toast('Deleted '+ref);render();
 }
 
 function loansV(){
   if(isEmp()){
     const mine=S.loans.filter(l=>l.empId==S.me);
     return head('My Corporate Loans')+
-    `<div class="axis-hero"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div>${axisLogoSvg(28,true)}<div style="margin-top:6px;font-size:13px;opacity:.92">Apply for instant corporate salary & personal loans. Your request goes directly to the Accounts Team for credit appraisal.</div></div><div class="axis-badge"><span class="axis-dot"></span> Employee Loan Portal</div></div></div>`+
+    `<div class="axis-hero"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div>${axisLogoSvg(28,true)}<div style="margin-top:6px;font-size:13px;opacity:.92">Apply for instant corporate salary, personal, or home loans. Your request goes directly to the Accounts Team for credit appraisal.</div></div><div class="axis-badge"><span class="axis-dot"></span> Employee Loan Portal</div></div></div>`+
     `<div class="card sec"><h3>Apply for Axis Bank Loan</h3><div class="fg">
       <label class="lb">Loan Product<select id="el_prod">${LOAN_PRODUCTS.map((p,i)=>`<option value="${i}">${esc(p.n)} (${p.r}% p.a.)</option>`).join('')}</select></label>
       <label class="lb">Requested Amount (₹) *<input id="el_amt" type="number" min="5000" step="5000" value="50000"></label>
-      <label class="lb">Tenure (Months)<select id="el_ten">${[6,12,18,24,36,48].map(m=>`<option value="${m}" ${m==12?'selected':''}>${m} months</option>`).join('')}</select></label>
-      <label class="lb">Purpose / Remarks<input id="el_purp" placeholder="e.g. Medical / Personal / Two-wheeler"></label>
+      <label class="lb">Tenure (Months)<select id="el_ten">${TENURES.map(m=>`<option value="${m}" ${m==12?'selected':''}>${fmtTen(m)}</option>`).join('')}</select></label>
+      <label class="lb">Purpose / Remarks<input id="el_purp" placeholder="e.g. Home / Medical / Personal"></label>
     </div><div class="row" style="margin-top:14px;margin-bottom:0"><button class="b axis" onclick="empApplyLoan()">Submit Loan Application</button></div></div>`+
-    `<div class="card tw"><b>My Loan Applications</b><table><tr><th>Ref ID</th><th>Product</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Tenure</th><th>Status</th><th></th></tr>${mine.map(l=>{const i=S.loans.indexOf(l);return `<tr><td><b>${esc(l.ref)}</b><br><span class="mu" style="font-size:11px">${l.date}</span></td><td>${esc(l.product)}</td><td class="n">${inr(l.reqAmt)}</td><td class="n"><b>${l.sanctionedAmt?inr(l.sanctionedAmt):'—'}</b></td><td class="n">${l.sanctionedAmt?inr(l.emi)+' × '+l.tenure+'m':'Est. '+inr(l.emi)}</td><td><span class="pill ${l.status}">${l.status}</span></td><td>${['Sanctioned','Disbursed'].includes(l.status)?`<button class="b g" onclick="sanctionLetter(${i})">Sanction Letter</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No loan applications yet.</td></tr>'}</table></div>`;
+    `<div class="card tw"><b>My Loan Applications</b><table><tr><th>Ref ID</th><th>Product</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Tenure</th><th>Status</th><th></th></tr>${mine.map(l=>{const i=S.loans.indexOf(l);return `<tr><td><b>${esc(l.ref)}</b><br><span class="mu" style="font-size:11px">${l.date}</span></td><td>${esc(l.product)}</td><td class="n">${inr(l.reqAmt)}</td><td class="n"><b>${l.sanctionedAmt?inr(l.sanctionedAmt):'—'}</b></td><td class="n">${l.sanctionedAmt?inr(l.emi)+' × '+l.tenure+'m':'Est. '+inr(l.emi)}</td><td><span class="pill ${l.status}">${l.status}</span></td><td>${['Sanctioned','Disbursed'].includes(l.status)?`<button class="b g" onclick="sanctionLetter(${i})">Sanction Letter</button>`:l.status=='Rejected'?`<button class="b g" style="color:var(--bad)" onclick="rejectionLetter(${i})">Rejection Letter</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No loan applications yet.</td></tr>'}</table></div>`;
   }
 
   if(!isAcct())return head('Access Restricted')+'<div class="card">Exclusive to Accounts Team.</div>';
@@ -765,8 +799,8 @@ function loansV(){
   `<div class="axis-hero"><div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${axisLogoSvg(32,true)}<span style="opacity:.6;font-size:18px">×</span><span style="font-weight:700;font-size:16px">${esc(S.company?S.company.name:'Arctic HRMS')}</span></div><div style="margin-top:8px;font-size:13px;opacity:.92">Exclusive Accounts Team Credit Appraisal, Limit Calculator & Employee Loan Approval Desk</div></div><div class="axis-badge"><span class="axis-dot"></span> Axis Bank Tie-Up Active</div></div></div>`+
   (pendApps.length?`<div class="card tw sec" style="border-color:#D9770666"><div class="row" style="justify-content:space-between"><b style="color:var(--warn)">${ic('warn')} Incoming Employee Loan Applications (${pendApps.length})</b><span class="mu">Click Appraise to load into calculator</span></div><table><tr><th>Ref ID</th><th>Employee</th><th>Product</th><th class="n">Requested</th><th>Tenure</th><th>Purpose</th><th></th></tr>${pendApps.map(l=>{const idx=S.loans.indexOf(l);return `<tr><td><b>${esc(l.ref)}</b></td><td>${esc(l.empName)}</td><td>${esc(l.product)}</td><td class="n"><b>${inr(l.reqAmt)}</b></td><td>${l.tenure}m</td><td>${esc(l.remarks)}</td><td><button class="b axis" onclick="loadAppForAppraisal(${idx})">Appraise &rarr;</button></td></tr>`}).join('')}</table></div>`:'')+
   `<div class="grid"><div class="card kpi"><div class="kpi-ic"><span class="mu">Pending Queue</span><span class="ico">${ic('doc')}</span></div><b>${pendApps.length}</b></div><div class="card kpi"><div class="kpi-ic"><span class="mu">Sanctioned / Active</span><span class="ico">${ic('shield')}</span></div><b>${activeLoans.length}</b></div><div class="card kpi"><div class="kpi-ic"><span class="mu">Sanctioned Pool</span><span class="ico">${ic('loan')}</span></div><b style="color:var(--axis)">${inr(totalVol)}</b></div><div class="card kpi"><div class="kpi-ic"><span class="mu">Disbursed</span><span class="ico">${ic('check')}</span></div><b style="color:var(--ok)">${inr(disbursedVol)}</b></div></div>`+
-  `<div class="loan-grid"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="display:inline-flex;align-items:center;gap:6px;font-size:15px;color:var(--axis)">${ic('calc')} Credit Appraisal & Limit Calculator</b>${axisLogoSvg(20,false)}</div><div class="fg"><label class="lb">Select Employee *<select id="ln_emp" onchange="loanState.empId=+this.value;loanState.appIdx=null;updateLoanCalc()">${S.emps.map(e=>`<option value="${e.id}" ${e.id==loanState.empId?'selected':''}>${esc(e.name)} (${e.code})</option>`).join('')}</select></label><label class="lb">Axis Bank Loan Product<select id="ln_prod" onchange="onLoanProdChange(+this.value)">${LOAN_PRODUCTS.map((p,i)=>`<option value="${i}" ${i==loanState.prodIdx?'selected':''}>${esc(p.n)} (${p.r}%)</option>`).join('')}</select></label></div><div id="ln_snap" style="margin:12px 0"></div><div class="fg"><label class="lb">CIBIL Score: <b id="ln_cibil_v" style="color:var(--axis)">${loanState.cibil}</b><input id="ln_cibil" type="range" min="300" max="900" step="5" value="${loanState.cibil}" oninput="loanState.cibil=+this.value;updateLoanCalc()"></label><label class="lb">Existing EMIs (₹)<input id="ln_ext" type="number" min="0" value="${loanState.extEmi}" oninput="loanState.extEmi=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Requested Amount (₹)<input id="ln_req" type="number" min="5000" step="5000" value="${loanState.reqAmt}" oninput="loanState.reqAmt=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Interest Rate (% p.a.)<input id="ln_rate" type="number" min="5" max="28" step="0.05" value="${loanState.rate}" oninput="loanState.rate=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Tenure (Months)<select id="ln_ten" onchange="loanState.tenure=+this.value;updateLoanCalc()">${[6,12,18,24,36,48,60].map(m=>`<option value="${m}" ${m==loanState.tenure?'selected':''}>${m} months</option>`).join('')}</select></label><label class="lb">Processing Fee (%)<input id="ln_fee" type="number" min="0" max="5" step="0.25" value="${loanState.feePct}" oninput="loanState.feePct=Math.max(0,+this.value||0);updateLoanCalc()"></label></div></div><div class="card" id="ln_res_card"></div></div>`+
-  `<div class="card tw"><b>Axis Bank Loan Portfolio Register</b><table><tr><th>Ref ID</th><th>Employee</th><th>Product</th><th class="n">CIBIL</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Tenure</th><th>Status</th><th>Actions</th></tr>${S.loans.map((l,i)=>`<tr><td><b>${esc(l.ref)}</b><br><span class="mu" style="font-size:11px">${l.date}</span></td><td>${esc(l.empName)}</td><td>${esc(l.product)}</td><td class="n">${l.cibil||'—'}</td><td class="n">${inr(l.reqAmt)}</td><td class="n"><b style="color:var(--axis)">${l.sanctionedAmt?inr(l.sanctionedAmt):'—'}</b></td><td class="n">${l.sanctionedAmt?inr(l.emi)+' × '+l.tenure+'m':'—'}</td><td><span class="pill ${l.status}">${l.status}</span></td><td>${l.status=='Pending'?`<button class="b axis" onclick="loadAppForAppraisal(${i})">Appraise</button> `:''}${l.status=='Sanctioned'?`<button class="b ok" onclick="disburseLoan(${i})">Disburse</button> `:''}${['Sanctioned','Disbursed'].includes(l.status)?`<button class="b g" onclick="sanctionLetter(${i})">Letter</button> <button class="b g" onclick="showAmort(${l.sanctionedAmt},${l.rate},${l.tenure},'${esc(l.ref)}')">Schedule</button> `:''}${l.status!='Pending'?`<button class="b g" onclick="redoLoan(${i})">Redo</button> `:''}<button class="b g" style="color:var(--bad)" onclick="deleteLoan(${i})">Delete</button></td></tr>`).join('')||'<tr><td colspan="9" class="mu">No loan records yet.</td></tr>'}</table></div>`;
+  `<div class="loan-grid"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="display:inline-flex;align-items:center;gap:6px;font-size:15px;color:var(--axis)">${ic('calc')} Credit Appraisal & Limit Calculator</b>${axisLogoSvg(20,false)}</div><div class="fg"><label class="lb">Select Employee *<select id="ln_emp" onchange="loanState.empId=+this.value;loanState.appIdx=null;updateLoanCalc()">${S.emps.map(e=>`<option value="${e.id}" ${e.id==loanState.empId?'selected':''}>${esc(e.name)} (${e.code})</option>`).join('')}</select></label><label class="lb">Axis Bank Loan Product<select id="ln_prod" onchange="onLoanProdChange(+this.value)">${LOAN_PRODUCTS.map((p,i)=>`<option value="${i}" ${i==loanState.prodIdx?'selected':''}>${esc(p.n)} (${p.r}%)</option>`).join('')}</select></label></div><div id="ln_snap" style="margin:12px 0"></div><div class="fg"><label class="lb">CIBIL Score: <b id="ln_cibil_v" style="color:var(--axis)">${loanState.cibil}</b><input id="ln_cibil" type="range" min="300" max="900" step="5" value="${loanState.cibil}" oninput="loanState.cibil=+this.value;updateLoanCalc()"></label><label class="lb">Existing EMIs (₹)<input id="ln_ext" type="number" min="0" value="${loanState.extEmi}" oninput="loanState.extEmi=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Requested Amount (₹)<input id="ln_req" type="number" min="5000" step="5000" value="${loanState.reqAmt}" oninput="loanState.reqAmt=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Interest Rate (% p.a.)<input id="ln_rate" type="number" min="5" max="28" step="0.05" value="${loanState.rate}" oninput="loanState.rate=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Tenure (Up to 25 yrs for Home Loan)<select id="ln_ten" onchange="loanState.tenure=+this.value;updateLoanCalc()">${TENURES.map(m=>`<option value="${m}" ${m==loanState.tenure?'selected':''}>${fmtTen(m)}</option>`).join('')}</select></label><label class="lb">Processing Fee (%)<input id="ln_fee" type="number" min="0" max="5" step="0.25" value="${loanState.feePct}" oninput="loanState.feePct=Math.max(0,+this.value||0);updateLoanCalc()"></label></div></div><div class="card" id="ln_res_card"></div></div>`+
+  `<div class="card tw"><b>Axis Bank Loan Portfolio Register</b><table><tr><th>Ref ID</th><th>Employee</th><th>Product</th><th class="n">CIBIL</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Tenure</th><th>Status</th><th>Actions</th></tr>${S.loans.map((l,i)=>`<tr><td><b>${esc(l.ref)}</b><br><span class="mu" style="font-size:11px">${l.date}</span></td><td>${esc(l.empName)}</td><td>${esc(l.product)}</td><td class="n">${l.cibil||'—'}</td><td class="n">${inr(l.reqAmt)}</td><td class="n"><b style="color:var(--axis)">${l.sanctionedAmt?inr(l.sanctionedAmt):'—'}</b></td><td class="n">${l.sanctionedAmt?inr(l.emi)+' × '+l.tenure+'m':'—'}</td><td><span class="pill ${l.status}">${l.status}</span></td><td>${l.status=='Pending'?`<button class="b axis" onclick="loadAppForAppraisal(${i})">Appraise</button> `:''}${l.status=='Sanctioned'?`<button class="b ok" onclick="disburseLoan(${i})">Disburse</button> `:''}${['Sanctioned','Disbursed'].includes(l.status)?`<button class="b g" onclick="sanctionLetter(${i})">Sanction Letter</button> <button class="b g" onclick="showAmort(${l.sanctionedAmt},${l.rate},${l.tenure},'${esc(l.ref)}')">Schedule</button> `:''}${l.status=='Rejected'?`<button class="b g" style="color:var(--bad)" onclick="rejectionLetter(${i})">Rejection Letter</button> `:''}${l.status!='Pending'?`<button class="b g" onclick="redoLoan(${i})">Redo</button> `:''}<button class="b g" style="color:var(--bad)" onclick="deleteLoan(${i})">Delete</button></td></tr>`).join('')||'<tr><td colspan="9" class="mu">No loan records yet.</td></tr>'}</table></div>`;
 }
 
 function onLoanProdChange(idx){loanState.prodIdx=idx;const p=LOAN_PRODUCTS[idx];loanState.rate=p.r;loanState.feePct=p.fee;const rEl=document.getElementById('ln_rate'),fEl=document.getElementById('ln_fee');if(rEl)rEl.value=p.r;if(fEl)fEl.value=p.fee;updateLoanCalc()}
@@ -792,48 +826,147 @@ function updateLoanCalc(){
   if(snap)snap.innerHTML=`<div class="grid" style="margin-bottom:0;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div class="metric-box"><span class="mu" style="font-size:11px">Monthly Net Pay</span><b>${inr(a.netPay)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Department</span><b style="font-size:13px">${esc(a.e.dept)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Service</span><b style="font-size:13px">${a.tenureMo} mos</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Existing EMI/Adv</span><b style="font-size:13px">${inr(a.e.adv||0)}/mo</b></div></div>`;
   if(res){
     const foirClamped=Math.min(100,Math.max(0,a.foir)),gaugeCol=a.foir<=45?'var(--ok)':a.foir<=55?'var(--warn)':'var(--bad)',suggestedSanction=a.maxEligible>0?Math.min(loanState.reqAmt,a.maxEligible):0;
-    res.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="display:inline-flex;align-items:center;gap:6px;font-size:15px">${ic('shield')} Appraisal Verdict</b><span class="pill ${a.vCls}">${esc(a.verdict)}</span></div><div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><div class="metric-box axis-highlight"><span class="mu" style="font-size:11px">Max Eligible Limit</span><b style="color:var(--axis);font-size:21px">${inr(a.maxEligible)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Estimated EMI</span><b style="font-size:21px">${inr(a.emi)}</b></div></div><div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>FOIR Utilization</span><b style="color:${gaugeCol}">${a.foir.toFixed(1)}%</b></div><div class="gauge-track"><div class="gauge-fill" style="width:${foirClamped}%;background:${gaugeCol}"></div></div></div><div class="chk-list">${a.checks.map(ch=>`<div class="chk-row"><span style="color:${ch.ok?'var(--ok)':ch.warn?'var(--warn)':'var(--bad)'};display:inline-flex">${ic(ch.ok?'check':'warn')}</span><span>${esc(ch.txt)}</span></div>`).join('')}</div><hr style="border:0;border-top:1px solid var(--bd);margin:12px 0"><div class="fg"><label class="lb">Sanction Limit (₹)<input id="ln_sanc" type="number" min="0" step="1000" value="${suggestedSanction}"></label><label class="lb">Remarks<input id="ln_rem" placeholder="Verified salary & CIBIL"></label></div><label class="chip" style="margin-top:8px"><input type="checkbox" id="ln_link" checked> Auto-deduct EMI from payroll on disbursement</label><div class="row" style="margin-top:10px;margin-bottom:0"><button class="b axis" onclick="submitLoanDecision('Sanctioned')">Approve & Sanction</button><button class="b g" onclick="showAmort(+document.getElementById('ln_sanc').value||loanState.reqAmt,loanState.rate,loanState.tenure,'Preview')">Schedule</button><button class="b g" style="color:var(--bad)" onclick="submitLoanDecision('Rejected')">Decline</button></div>`;
+    res.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="display:inline-flex;align-items:center;gap:6px;font-size:15px">${ic('shield')} Appraisal Verdict</b><span class="pill ${a.vCls}">${esc(a.verdict)}</span></div><div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><div class="metric-box axis-highlight"><span class="mu" style="font-size:11px">Max Eligible Limit</span><b style="color:var(--axis);font-size:21px">${inr(a.maxEligible)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Estimated EMI</span><b style="font-size:21px">${inr(a.emi)}</b></div></div><div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>FOIR Utilization</span><b style="color:${gaugeCol}">${a.foir.toFixed(1)}%</b></div><div class="gauge-track"><div class="gauge-fill" style="width:${foirClamped}%;background:${gaugeCol}"></div></div></div><div class="chk-list">${a.checks.map(ch=>`<div class="chk-row"><span style="color:${ch.ok?'var(--ok)':ch.warn?'var(--warn)':'var(--bad)'};display:inline-flex">${ic(ch.ok?'check':'warn')}</span><span>${esc(ch.txt)}</span></div>`).join('')}</div><hr style="border:0;border-top:1px solid var(--bd);margin:12px 0"><div class="fg"><label class="lb">Sanction Limit (₹)<input id="ln_sanc" type="number" min="0" step="1000" value="${suggestedSanction}"></label><label class="lb">Remarks<input id="ln_rem" placeholder="Verified salary & CIBIL"></label></div><label class="chip" style="margin-top:8px"><input type="checkbox" id="ln_link" checked> Auto-deduct EMI from payroll on disbursement</label><div class="row" style="margin-top:10px;margin-bottom:0"><button class="b axis" onclick="submitLoanDecision('Sanctioned')">Approve & Sanction</button><button class="b g" onclick="showAmort(+document.getElementById('ln_sanc').value||loanState.reqAmt,loanState.rate,loanState.tenure,'Preview')">Schedule</button><button class="b g" style="color:var(--bad)" onclick="openRejectModal()">Decline</button></div>`;
   }
 }
-function submitLoanDecision(status){
-  const a=appraiseEmployee(),sancAmt=Math.max(0,+(document.getElementById('ln_sanc')?.value||0)),rem=(document.getElementById('ln_rem')?.value||'').trim(),linkPayroll=!!document.getElementById('ln_link')?.checked;
+
+function openRejectModal(editIdx=null){
+  const existing=editIdx!=null?(S.loans[editIdx]?.rejReasons||[]):[];
+  const existingNote=editIdx!=null?(S.loans[editIdx]?.remarks||''):((document.getElementById('ln_rem')?.value||'').trim());
+  const m=modal(`<div class="mhd"><h3>${editIdx!=null?'Edit Rejection Reasons':'Decline Loan & Select Reasons'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  <p class="mu" style="margin-top:0">Select all applicable reasons to include in the official Axis Bank Rejection Letter:</p>
+  <div style="display:grid;gap:7px;max-height:46vh;overflow:auto;padding-right:4px">
+    ${REJ_REASONS.map((r,i)=>`<label class="perm-item"><input type="checkbox" class="rej_ck" value="${esc(r)}" ${existing.includes(r)?'checked':''}><span>${esc(r)}</span></label>`).join('')}
+  </div>
+  <label class="lb" style="margin-top:12px">Additional / Custom Rejection Reason<input id="rej_custom" value="${esc(existingNote)}" placeholder="Optional custom note for the rejection letter"></label>
+  <div class="row" style="margin-top:16px;margin-bottom:0">
+    <button class="b bad" onclick="confirmReject(${editIdx!=null?editIdx:'null'})">${editIdx!=null?'Save Reasons':'Confirm Decline & Generate Letter'}</button>
+    <button class="b g" onclick="closeM()">Cancel</button>
+  </div>`);
+  m.querySelector('.modal').style.width='min(620px,100%)';
+}
+
+function confirmReject(editIdx){
+  const reasons=[...document.querySelectorAll('.rej_ck:checked')].map(x=>x.value);
+  const custom=(document.getElementById('rej_custom')?.value||'').trim();
+  if(!reasons.length&&!custom){toast('Select at least one rejection reason or add a note');return}
+  if(editIdx!=null&&S.loans[editIdx]){
+    S.loans[editIdx].rejReasons=reasons;
+    S.loans[editIdx].remarks=custom;
+    closeM();toast('Rejection reasons updated');rejectionLetter(editIdx);return;
+  }
+  closeM();
+  submitLoanDecision('Rejected',reasons,custom);
+}
+
+function submitLoanDecision(status,rejReasons=[],customNote=''){
+  const a=appraiseEmployee(),sancAmt=Math.max(0,+(document.getElementById('ln_sanc')?.value||0)),rem=customNote||(document.getElementById('ln_rem')?.value||'').trim(),linkPayroll=!!document.getElementById('ln_link')?.checked;
   if(status=='Sanctioned'&&sancAmt<=0){toast('Enter a sanctioned limit > 0');return}
   const finalEmi=Math.round(calcEmi(sancAmt,loanState.rate,loanState.tenure)),finalFoir=a.netPay>0?((a.existingOblig+finalEmi)/a.netPay)*100:100;
+  let targetIdx=0;
   if(loanState.appIdx!=null&&S.loans[loanState.appIdx]){
-    Object.assign(S.loans[loanState.appIdx],{cibil:loanState.cibil,maxEligible:a.maxEligible,sanctionedAmt:status=='Rejected'?0:sancAmt,rate:loanState.rate,tenure:loanState.tenure,emi:status=='Rejected'?0:finalEmi,procFee:Math.round(sancAmt*(loanState.feePct/100)),foir:finalFoir,status,remarks:rem||S.loans[loanState.appIdx].remarks,linkPayroll,by:S.uname});
+    Object.assign(S.loans[loanState.appIdx],{cibil:loanState.cibil,maxEligible:a.maxEligible,sanctionedAmt:status=='Rejected'?0:sancAmt,rate:loanState.rate,tenure:loanState.tenure,emi:status=='Rejected'?0:finalEmi,procFee:Math.round(sancAmt*(loanState.feePct/100)),foir:finalFoir,status,remarks:rem||S.loans[loanState.appIdx].remarks,rejReasons,linkPayroll,by:S.uname});
     log('Axis Bank Loan '+status,S.loans[loanState.appIdx].ref+' · '+a.e.name);
-    loanState.appIdx=null;
+    targetIdx=loanState.appIdx;loanState.appIdx=null;
   }else{
     const ref='AXIS-ARC-'+new Date().getFullYear()+'-'+String(S.loans.length+1).padStart(4,'0');
-    S.loans.unshift({ref,date:TODAY,empId:a.e.id,empName:a.e.name,empCode:a.e.code,product:a.prod.n,prodIdx:loanState.prodIdx,cibil:loanState.cibil,reqAmt:loanState.reqAmt,maxEligible:a.maxEligible,sanctionedAmt:status=='Rejected'?0:sancAmt,rate:loanState.rate,tenure:loanState.tenure,emi:status=='Rejected'?0:finalEmi,procFee:Math.round(sancAmt*(loanState.feePct/100)),foir:finalFoir,status,remarks:rem,linkPayroll,by:S.uname});
+    S.loans.unshift({ref,date:TODAY,empId:a.e.id,empName:a.e.name,empCode:a.e.code,product:a.prod.n,prodIdx:loanState.prodIdx,cibil:loanState.cibil,reqAmt:loanState.reqAmt,maxEligible:a.maxEligible,sanctionedAmt:status=='Rejected'?0:sancAmt,rate:loanState.rate,tenure:loanState.tenure,emi:status=='Rejected'?0:finalEmi,procFee:Math.round(sancAmt*(loanState.feePct/100)),foir:finalFoir,status,remarks:rem,rejReasons,linkPayroll,by:S.uname});
     log('Axis Bank Loan '+status,ref+' · '+a.e.name);
+    targetIdx=0;
   }
   toast('Loan '+status.toLowerCase());render();
+  if(status=='Rejected')rejectionLetter(targetIdx);
 }
 function disburseLoan(idx){const l=S.loans[idx];if(!l||l.status!='Sanctioned')return;l.status='Disbursed';l.disbursedOn=TODAY;const e=emp(l.empId);if(e&&l.linkPayroll){e.adv=(e.adv||0)+l.emi;e.hist.push({d:TODAY,t:'Axis Bank Loan Disbursed',n:l.ref+' · '+inr(l.sanctionedAmt)+' (EMI '+inr(l.emi)+'/mo)'})}log('Axis Bank Loan Disbursed',l.ref+' · '+l.empName);toast('Disbursed '+inr(l.sanctionedAmt));render()}
 function showAmort(principal,rate,months,title){if(!(principal>0)){toast('Enter amount > 0');return}const emi=calcEmi(principal,rate,months),r=(rate/12)/100;let bal=principal,rows='';for(let m=1;m<=months;m++){const intr=bal*r,prin=Math.min(bal,emi-intr);bal=Math.max(0,bal-prin);rows+=`<tr><td>Month ${m}</td><td class="n">${inr(emi)}</td><td class="n">${inr(prin)}</td><td class="n">${inr(intr)}</td><td class="n">${inr(bal)}</td></tr>`}const mk=modal(`<div class="mhd"><div style="display:flex;align-items:center;gap:10px"><h3>Repayment Schedule — ${esc(title)}</h3>${axisLogoSvg(20,false)}</div><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="tw" style="max-height:55vh;overflow:auto"><table><tr><th>Installment</th><th class="n">EMI</th><th class="n">Principal</th><th class="n">Interest</th><th class="n">Balance</th></tr>${rows}</table></div><div class="row" style="margin-top:12px;margin-bottom:0"><button class="b g" onclick="closeM()">Close</button></div>`);mk.querySelector('.modal').style.width='min(660px,100%)'}
 
-function sanctionLetter(idx){
+/* ===== A4 Fit-to-Screen Sanction Letter (Blue Signatures + Blue Stamp + Corporate Scheme Disclaimer) ===== */
+function sanctionLetter(idx,z){
   const l=S.loans[idx],e=emp(l.empId)||{},co=S.company||{name:'Arctic HRMS'};
-  const mk=modal(`<div class="a4bar row"><button class="b axis" onclick="window.print()">Print / Save PDF</button><button class="b g" onclick="closeM()">Close</button></div>
-  <div class="slip" style="border:2px solid #97144D;max-width:740px">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #97144D;padding-bottom:12px;margin-bottom:14px">${axisLogoSvg(32,false)}<div style="text-align:right"><div style="font-weight:700;font-size:15px;color:#97144D">CORPORATE LOAN SANCTION LETTER</div><div style="font-size:12px">Ref: ${esc(l.ref)} · Date: ${dm(l.date)}</div></div></div>
-    <p><b>To:</b> ${esc(l.empName)} (${esc(l.empCode)})<br><b>Employer:</b> ${esc(co.legal||co.name)}</p>
-    <p>We are pleased to confirm that under the <b>Axis Bank × ${esc(co.name||'Arctic HRMS')} Corporate Credit Program</b>, your loan has been sanctioned as below:</p>
-    <table style="margin:12px 0">
-      <tr><td><b>Loan Product</b></td><td>${esc(l.product)}</td><td><b>Status</b></td><td><b>${esc(l.status)}</b></td></tr>
-      <tr><td><b>Sanctioned Limit</b></td><td><b>${inr(l.sanctionedAmt)}</b></td><td><b>Interest Rate</b></td><td>${l.rate}% p.a.</td></tr>
-      <tr><td><b>Monthly EMI</b></td><td><b>${inr(l.emi)}</b></td><td><b>Tenure</b></td><td>${l.tenure} Months</td></tr>
-      <tr><td><b>Bank A/C</b></td><td>${esc(e.bank||'On file')}</td><td><b>IFSC</b></td><td>${esc(e.ifsc||'On file')}</td></tr>
-    </table>
-    <p><b>Amount in Words:</b> ${W(l.sanctionedAmt)}</p>
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:26px;gap:16px;flex-wrap:wrap">
-      <div class="sig-wrap">${sigSvg(1,'#1E3A8A')}<div class="sig-line">Sanctioned By · ${esc(l.by)}<br><span style="font-weight:400;font-size:10.5px">${esc(co.name||'Arctic HRMS')} (Accounts)</span></div></div>
-      ${stampSvg('AXIS BANK','LOAN SANCTIONED','#97144D')}
-      <div class="sig-wrap">${sigSvg(2,'#97144D')}<div class="sig-line">Authorised Signatory<br><span style="font-weight:400;font-size:10.5px">Axis Bank Corporate Desk</span></div></div>
+  const k=z=='full'?1:Math.min(1,(innerWidth-48)/794);
+  const mk=modal(`<div class="a4bar row">
+    <button class="b g" onclick="closeAll();sanctionLetter(${idx},'${z=='full'?'fit':'full'}')">${z=='full'?'Fit to screen':'Actual size'}</button>
+    <button class="b axis" onclick="window.print()">Print / Save PDF</button>
+    <button class="b g" onclick="closeM()">Close</button>
+  </div>
+  <div class="a4wrap" style="width:${794*k}px;height:${1123*k}px">
+    <div class="slip a4" style="transform:scale(${k});border:2px solid #97144D">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #97144D;padding-bottom:12px;margin-bottom:14px">
+        ${axisLogoSvg(34,false)}
+        <div style="text-align:right">
+          <div style="font-weight:800;font-size:17px;color:#97144D;letter-spacing:.3px">CORPORATE LOAN SANCTION LETTER</div>
+          <div class="sm">Ref: <b>${esc(l.ref)}</b> &nbsp;|&nbsp; Date: ${dm(l.date)}</div>
+        </div>
+      </div>
+      <p style="margin:6px 0"><b>To:</b> ${esc(l.empName)} (${esc(l.empCode)})<br><b>Employer:</b> ${esc(co.legal||co.name)}<br><b>Department / Designation:</b> ${esc(e.dept||'—')} / ${esc(e.des||'—')}</p>
+      <p>Dear ${esc(l.empName)},<br>We are pleased to inform you that under the <b>Axis Bank × ${esc(co.name||'Arctic HRMS')} Corporate Employee Credit Program</b>, your credit appraisal has been approved with the following sanctioned terms:</p>
+      <table class="sp">
+        <tr><td class="lbl">Loan Product</td><td><b>${esc(l.product)}</b></td><td class="lbl">Sanction Status</td><td><b>${esc(l.status)}</b></td></tr>
+        <tr><td class="lbl">Sanctioned Limit</td><td><b style="font-size:14px;color:#97144D">${inr(l.sanctionedAmt)}</b></td><td class="lbl">CIBIL Score</td><td>${l.cibil||'Verified'}</td></tr>
+        <tr><td class="lbl">Interest Rate</td><td>${l.rate}% p.a. (reducing)</td><td class="lbl">Tenure</td><td>${fmtTen(l.tenure)}</td></tr>
+        <tr><td class="lbl">Monthly EMI</td><td><b>${inr(l.emi)}</b></td><td class="lbl">Processing Fee</td><td>${inr(l.procFee)}</td></tr>
+        <tr><td class="lbl">Bank Account</td><td>${esc(e.bank||'On file')}</td><td class="lbl">IFSC Code</td><td>${esc(e.ifsc||'On file')}</td></tr>
+      </table>
+      <p class="sp"><b>Sanctioned Amount in Words:</b> ${W(l.sanctionedAmt)}</p>
+      ${l.remarks?`<p class="sm"><b>Credit Appraisal Remarks:</b> ${esc(l.remarks)}</p>`:''}
+      <div class="disclaimer-box">
+        <b>IMPORTANT SCHEME VALIDITY NOTICE:</b><br>
+        This sanction letter is valid under the Corporate Scheme only, and hence cannot be used in or as any other Axis Bank loan product for sanctioning or eligibility check. Please check at an Axis Bank branch for availing other Axis Bank loan products by re-evaluating your eligibility.
+      </div>
+      <p class="sm sp">Repayment is subject to corporate payroll deduction / e-NACH mandate authorization and standard Axis Bank corporate lending terms & conditions.</p>
+      <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-top:20px">
+        <div class="sig-wrap">${sigSvg(1)}<div class="sig-line">Sanctioned By · ${esc(l.by)}<br><span style="font-weight:400;font-size:10.5px">${esc(co.name||'Arctic HRMS')} (Accounts Team)</span></div></div>
+        ${stampSvg('AXIS BANK','LOAN SANCTIONED')}
+        <div class="sig-wrap">${sigSvg(2)}<div class="sig-line">Authorised Signatory<br><span style="font-weight:400;font-size:10.5px">Axis Bank Corporate Desk</span></div></div>
+      </div>
     </div>
   </div>`);
-  mk.querySelector('.modal').style.width='min(790px,100%)';
+  const md=mk.querySelector('.modal');md.style.width='fit-content';md.style.maxWidth='100%';md.style.padding='10px';
+}
+
+/* ===== A4 Fit-to-Screen Rejection Letter (Blue Signatures + Blue Stamp + Selected Reasons) ===== */
+function rejectionLetter(idx,z){
+  const l=S.loans[idx],e=emp(l.empId)||{},co=S.company||{name:'Arctic HRMS'};
+  const k=z=='full'?1:Math.min(1,(innerWidth-48)/794);
+  const reasons=(l.rejReasons&&l.rejReasons.length)?l.rejReasons:['Application did not meet corporate credit underwriting criteria'];
+  const mk=modal(`<div class="a4bar row">
+    <button class="b g" onclick="closeAll();rejectionLetter(${idx},'${z=='full'?'fit':'full'}')">${z=='full'?'Fit to screen':'Actual size'}</button>
+    ${isAcct()?`<button class="b g" onclick="closeAll();openRejectModal(${idx})">Edit Reasons</button>`:''}
+    <button class="b bad" onclick="window.print()">Print / Save PDF</button>
+    <button class="b g" onclick="closeM()">Close</button>
+  </div>
+  <div class="a4wrap" style="width:${794*k}px;height:${1123*k}px">
+    <div class="slip a4" style="transform:scale(${k});border:2px solid #DC2626">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #DC2626;padding-bottom:12px;margin-bottom:14px">
+        ${axisLogoSvg(34,false)}
+        <div style="text-align:right">
+          <div style="font-weight:800;font-size:17px;color:#DC2626;letter-spacing:.3px">LOAN APPLICATION REJECTION LETTER</div>
+          <div class="sm">Ref: <b>${esc(l.ref)}</b> &nbsp;|&nbsp; Date: ${dm(l.date)}</div>
+        </div>
+      </div>
+      <p style="margin:6px 0"><b>To:</b> ${esc(l.empName)} (${esc(l.empCode)})<br><b>Employer:</b> ${esc(co.legal||co.name)}<br><b>Department / Designation:</b> ${esc(e.dept||'—')} / ${esc(e.des||'—')}</p>
+      <p>Dear ${esc(l.empName)},<br>Thank you for applying under the <b>Axis Bank × ${esc(co.name||'Arctic HRMS')} Corporate Employee Credit Program</b>. After careful credit appraisal and review of your application, we regret to inform you that we are unable to approve your request at this time.</p>
+      <table class="sp">
+        <tr><td class="lbl">Loan Product</td><td><b>${esc(l.product)}</b></td><td class="lbl">Application Status</td><td><b style="color:#DC2626">DECLINED / REJECTED</b></td></tr>
+        <tr><td class="lbl">Requested Amount</td><td>${inr(l.reqAmt)}</td><td class="lbl">Requested Tenure</td><td>${fmtTen(l.tenure)}</td></tr>
+        <tr><td class="lbl">CIBIL Considered</td><td>${l.cibil||'As per bureau pull'}</td><td class="lbl">Assessed FOIR</td><td>${l.foir?l.foir.toFixed(1)+'%':'—'}</td></tr>
+      </table>
+      <div class="rej-box">
+        <b>PRIMARY REASON(S) FOR DECLINE:</b>
+        <ul style="margin:8px 0 4px 18px;padding:0">
+          ${reasons.map(r=>`<li style="margin-bottom:4px">${esc(r)}</li>`).join('')}
+        </ul>
+        ${l.remarks?`<div style="margin-top:8px"><b>Additional Remarks:</b> ${esc(l.remarks)}</div>`:''}
+      </div>
+      <p class="sm sp">You may reapply under the corporate scheme after addressing the above points, or visit your nearest Axis Bank branch for an independent evaluation of other retail loan products.</p>
+      <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-top:20px">
+        <div class="sig-wrap">${sigSvg(1)}<div class="sig-line">Appraised By · ${esc(l.by)}<br><span style="font-weight:400;font-size:10.5px">${esc(co.name||'Arctic HRMS')} (Accounts Team)</span></div></div>
+        ${stampSvg('AXIS BANK','APPLICATION DECLINED')}
+        <div class="sig-wrap">${sigSvg(2)}<div class="sig-line">Credit Underwriting Desk<br><span style="font-weight:400;font-size:10.5px">Axis Bank Corporate Desk</span></div></div>
+      </div>
+    </div>
+  </div>`);
+  const md=mk.querySelector('.modal');md.style.width='fit-content';md.style.maxWidth='100%';md.style.padding='10px';
 }
 
 /* ===== Attendance, Leave, Employees, Users, Expenses, Helpdesk, Setup, Audit ===== */
