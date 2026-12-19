@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Arctic HRMS</title>
+<meta name="claude:search" content="Arctic is a compact HRMS web app. Sign in, onboard a company, manage employees and logins, use an attendance calendar, apply for and approve leave and expenses, run payroll with A4 salary slips, and review an audit log. Looks like Keka or Zoho People.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#F2F5FB;--card:#FFFFFF;--bd:#E2E8F0;--navy:#132652;--navy2:#0D1C3E;--blue:#2563EB;--ok:#059669;--warn:#D97706;--bad:#DC2626;--tx:#0F172A;--mu:#64748B;--axis:#97144D;--axis2:#AE275F;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1220;--card:#131C2E;--bd:#243049;--tx:#E5EAF3;--mu:#94A3B8;--navy:#0E1E44;--navy2:#09142E}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden;font-variant-numeric:tabular-nums}
+.app{display:flex;min-height:100vh}
+nav{width:230px;background:var(--navy);color:#CBD5E1;padding:16px 12px;flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+nav h1{font-size:18px;color:#fff;margin:0 8px 18px;display:flex;gap:10px;align-items:center}
+nav button{display:flex;gap:10px;align-items:center;width:100%;background:none;border:0;color:inherit;padding:10px 12px;border-radius:10px;font:inherit;font-weight:500;cursor:pointer;transition:background .15s,transform .12s}
+nav button:hover{background:rgba(255,255,255,.1);color:#fff}
+nav button.on{background:var(--blue);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.32)}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+main{flex:1;min-width:0;padding:0;display:flex;flex-direction:column}
+.page-body{padding:20px 22px 28px;max-width:1280px;width:100%;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.top h2{margin:0;font-size:21px;font-weight:700;color:var(--tx)}
+select,input,button.b{font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx)}
+select:focus,input:focus{outline:2px solid #2563EB33;border-color:var(--blue)}
+button.b{background:var(--navy);color:#fff;border-color:var(--navy);cursor:pointer;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;transition:opacity .15s,transform .12s}
+button.b.g{background:var(--card);color:var(--tx);border-color:var(--bd)}
+button.b:hover{opacity:.92}button.b:active{transform:scale(.97)}
+button.b:disabled{opacity:.5;cursor:not-allowed}
+.b.axis{background:var(--axis);border-color:var(--axis);color:#fff}.b.axis:hover{background:var(--axis2);opacity:1}
+.b.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.b.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+.kpi b{display:block;font-size:24px;margin-top:4px}.mu{color:var(--mu)}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:left;padding:10px 10px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mu);font-weight:600;font-size:12px}
+td.n,th.n{text-align:right}
+.card table tr:hover td{background:rgba(37,99,235,.05)}
+.pill{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;display:inline-block}
+.P,.Approved,.Disbursed,.Active,.Settled{background:#05966922;color:var(--ok)}
+.A,.Rejected,.Suspended,.Frozen,.Revoked{background:#DC262622;color:var(--bad)}
+.H,.Pending{background:#D9770622;color:var(--warn)}
+.L,.Sanctioned{background:#1D4ED822;color:var(--blue)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.sec{margin-bottom:14px}h3{margin:0 0 12px;font-size:17px}
+#toast{position:fixed;right:16px;bottom:calc(74px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;z-index:80}
+#toast div{background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 8px 20px rgba(15,23,42,.22);animation:in .18s ease-out,out .2s ease-in 2.4s forwards}
+.mask{position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:60;padding:14px}
+.modal{background:var(--card);border-radius:18px;padding:20px;width:min(580px,100%);max-height:90vh;overflow:auto;box-shadow:0 20px 50px rgba(15,23,42,.28);border:1px solid var(--bd)}
+.mhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)}
+.mhd h3{margin:0}
+.mclose{background:var(--bg);border:0;color:var(--mu);width:32px;height:32px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.mclose:hover{color:var(--tx);background:var(--bd)}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.lb{display:grid;gap:5px;font-size:12px;color:var(--mu);font-weight:500}.lb input,.lb select{width:100%}
+.av{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.nm{display:inline-flex;gap:8px;align-items:center}
+.chip{display:inline-flex;gap:6px;align-items:center;font-size:12px;margin:0 12px 6px 0}.chip s{width:10px;height:10px;border-radius:2px;display:inline-block}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:4px;min-width:330px}.cal b{font-size:11px;color:var(--mu);text-align:center}
+.cd{min-height:60px;border:1px solid var(--bd);border-left-width:3px;border-radius:8px;padding:4px 5px;text-align:left;font:inherit;font-size:11px;background:var(--card);color:var(--tx);cursor:pointer;overflow:hidden;transition:transform .12s,box-shadow .15s}
+.cd:hover{transform:translateY(-2px);box-shadow:0 4px 10px rgba(15,23,42,.12)}.cd i{display:block;font-style:normal;font-weight:700;font-size:13px}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;background:var(--card);padding:6px;border-radius:12px;border:1px solid var(--bd)}
+.subtabs button{background:none;border:0;color:var(--mu);padding:8px 14px;border-radius:8px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .15s,color .15s}
+.subtabs button.on{background:var(--navy);color:#fff}
+
+/* App Bar & Profile Menu */
+.appbar{position:sticky;top:0;z-index:30;background:var(--navy);color:#fff;height:58px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 12px rgba(15,23,42,.16)}
+.appbar-l{display:flex;align-items:center;gap:12px}
+.appbar-brand{font-size:18px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+.icon-btn{background:rgba(255,255,255,.1);border:0;color:#fff;width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.icon-btn:hover{background:rgba(255,255,255,.2)}
+.prof-wrap{position:relative}
+.prof-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;color:#fff;cursor:pointer;padding:4px 6px;border-radius:99px}
+.prof-btn:hover{background:rgba(255,255,255,.12)}
+.prof-av{width:34px;height:34px;border-radius:50%;background:#FFFFFF;color:var(--navy);font-weight:800;font-size:13px;display:inline-flex;align-items:center;justify-content:center}
+.prof-menu{position:absolute;right:0;top:46px;width:240px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:14px;padding:8px;box-shadow:0 14px 36px rgba(15,23,42,.22);z-index:55;display:none}
+.prof-menu.open{display:block;animation:pop .16s ease-out}
+.prof-head{padding:8px 10px 10px;border-bottom:1px solid var(--bd);margin-bottom:6px}
+.prof-menu button{width:100%;display:flex;align-items:center;gap:9px;background:none;border:0;color:var(--tx);padding:9px 10px;border-radius:8px;font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
+.prof-menu button:hover{background:var(--bg)}.prof-menu button.danger{color:var(--bad)}
+
+/* Login Screen */
+.login-shell{min-height:100vh;width:100%;background:linear-gradient(180deg,#F5F7FC 0%,#EEF2FA 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .login-shell{background:linear-gradient(180deg,#0B1220 0%,#0E1729 100%)}}
+.login-wave{width:100%;max-width:480px;position:relative;overflow:hidden}.login-wave svg{width:100%;height:auto;display:block}
+.login-brand-overlay{position:absolute;top:36px;left:28px;display:flex;align-items:center;gap:14px;color:#fff}
+.login-brand-bar{width:2px;height:58px;background:rgba(255,255,255,.85);border-radius:2px}
+.login-brand-txt{font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-.4px}
+.login-tagline{text-align:center;color:#334155;font-size:13.5px;font-weight:500;letter-spacing:.4px;margin:4px 0 18px}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .login-tagline{color:#94A3B8}}
+.login-card{width:min(410px,calc(100% - 28px));background:var(--card);border-radius:22px;padding:28px 24px 24px;box-shadow:0 16px 40px rgba(19,38,82,.10);border:1px solid var(--bd);display:grid;gap:14px;animation:pop .28s ease-out}
+.login-card h2{margin:0;font-size:24px;font-weight:800;color:var(--tx)}
+.inp-wrap{position:relative;display:flex;align-items:center}
+.inp-wrap .l-ic{position:absolute;left:13px;color:var(--mu);display:inline-flex;pointer-events:none}
+.inp-wrap input{width:100%;padding:12px 40px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-size:15px}
+.inp-wrap .r-btn{position:absolute;right:8px;background:none;border:0;color:var(--mu);cursor:pointer;padding:6px;display:inline-flex;border-radius:8px}
+.login-submit{width:100%;padding:13px;border-radius:12px;background:var(--navy);color:#fff;border:0;font-size:15.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 20px rgba(19,38,82,.25)}
+.login-foot{padding:18px;font-size:12px;color:var(--mu);text-align:center}
+
+/* Dashboard */
+.dash-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.dash-greet{font-size:24px;font-weight:800;line-height:1.2;margin:0;color:var(--tx)}
+.date-pill{display:inline-flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--bd);padding:8px 13px;border-radius:12px;font-size:12.5px;font-weight:600;color:var(--tx)}
+.kpi-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:18px}
+@media(min-width:980px){.kpi-grid2{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kpi-tile{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;box-shadow:0 4px 14px rgba(15,23,42,.05);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;min-height:118px;transition:transform .15s,box-shadow .15s,border-color .15s;text-align:left;width:100%;font:inherit;color:var(--tx)}
+.kpi-tile:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(19,38,82,.10);border-color:#93C5FD}
+.kpi-tile .k-ic{color:var(--navy);margin-bottom:8px;display:inline-flex}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .kpi-tile .k-ic{color:#60A5FA}}
+.kpi-tile .k-ic svg{width:24px;height:24px}
+.kpi-tile .k-lbl{font-size:13px;color:var(--mu);font-weight:500;line-height:1.25}
+.kpi-tile .k-bot{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.kpi-tile .k-val{font-size:24px;font-weight:800;letter-spacing:-.4px}.kpi-tile .k-arr{color:var(--mu)}
+.dept-card{background:var(--card);border:1px solid var(--bd);border-radius:16px;overflow:hidden;box-shadow:0 4px 14px rgba(15,23,42,.05);margin-bottom:18px}
+.dept-card-hd{background:var(--navy);color:#fff;padding:12px 16px;font-weight:700;font-size:14.5px;display:flex;align-items:center;gap:9px}
+.dept-card-bd{padding:14px 16px;display:grid;gap:12px}
+.dept-row{display:grid;grid-template-columns:120px 1fr 28px;align-items:center;gap:12px;font-size:13.5px;font-weight:500}
+.dept-bar-bg{height:10px;border-radius:99px;background:#E6ECF7;overflow:hidden}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .dept-bar-bg{background:#1E293B}}
+.dept-bar-fg{height:100%;border-radius:99px;background:linear-gradient(90deg,#1E40AF,#3B82F6);transform-origin:left;animation:grow .45s ease-out both}
+.qa-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.qa-hd b{font-size:16px}.qa-hd button{background:none;border:0;color:var(--blue);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.qa-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:540px){.qa-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qa-tile{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:var(--tx);transition:transform .14s,border-color .15s}
+.qa-tile:hover{transform:translateY(-2px);border-color:var(--blue)}.qa-tile svg{width:22px;height:22px;color:var(--navy)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .qa-tile svg{color:#60A5FA}}
+
+/* Mobile Bottom Nav & Pop-Up */
+.bnav{display:none;position:fixed;left:0;right:0;bottom:0;z-index:35;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 18px rgba(15,23,42,.08)}
+@media(max-width:820px){nav{display:none!important}.page-body{padding:14px 14px 86px}.bnav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}}
+.bnav button{background:none;border:0;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;font:inherit;font-size:11px;font-weight:600;cursor:pointer;border-radius:10px}
+.bnav button.on{color:var(--blue)}.bnav button svg{width:20px;height:20px}
+.pop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:8px}
+.pop-tile{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left}
+.pop-tile:hover{border-color:var(--blue);background:var(--card)}.pop-tile.axis-pop{border-color:#97144D55;background:#97144D12;color:var(--axis)}
+
+/* Axis Bank Loans & Permissions */
+.axis-hero{position:relative;overflow:hidden;background:linear-gradient(125deg,#7A0E3D 0%,#97144D 52%,#B62865 100%);color:#fff;border:0;border-radius:16px;padding:18px 20px;margin-bottom:16px;box-shadow:0 8px 24px rgba(151,20,77,.24)}
+.axis-hero::after{content:"";position:absolute;inset:-40% -20%;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.14) 50%,transparent 65%);transform:translateX(-100%);animation:axisSheen 4.5s ease-in-out infinite}
+@keyframes axisSheen{0%,55%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.axis-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);padding:5px 12px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid rgba(255,255,255,.25)}
+.axis-dot{width:8px;height:8px;border-radius:50%;background:#34D399;animation:axisPulse 1.8s infinite}
+@keyframes axisPulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.7)}70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+.loan-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:start;margin-bottom:16px}
+@media(max-width:960px){.loan-grid{grid-template-columns:1fr}}
+.gauge-track{height:10px;border-radius:99px;background:var(--bd);overflow:hidden;margin:6px 0}
+.gauge-fill{height:100%;border-radius:99px;transition:width .35s ease,background .3s}
+.metric-box{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.metric-box b{display:block;font-size:18px;margin-top:2px}
+.axis-highlight{background:linear-gradient(135deg,#97144D14,#AE275F0A);border:1px solid #97144D55}
+.perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:6px}
+.perm-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);cursor:pointer;font-size:13px}
+.perm-item input{width:16px;height:16px;margin:0;accent-color:var(--blue)}
+.emp-pick{max-height:170px;overflow:auto;border:1px solid var(--bd);border-radius:8px;padding:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;background:var(--bg)}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:#1D4ED818;color:var(--blue);margin:2px 3px 2px 0}
+.tag.axis-t{background:#97144D1E;color:var(--axis)}
+.kpi-ic{display:flex;justify-content:space-between;align-items:center}
+.kpi-ic .ico{width:34px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:#97144D18;color:var(--axis)}
+.chk-list{display:grid;gap:6px;margin-top:8px}.chk-row{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 8px;border-radius:8px;background:var(--bg)}
+input[type="range"]{padding:0;border:0;background:transparent;accent-color:var(--axis);cursor:pointer}
+.nav-axis{border-left:3px solid #F472B6!important;background:rgba(151,20,77,.28)!important;color:#fff!important}
+.nav-axis.on{background:var(--axis)!important}
+
+/* Animations & A4 Payslip */
+@keyframes in{from{opacity:0;transform:translateY(6px)}}@keyframes out{to{opacity:0;transform:translateY(6px)}}@keyframes viewIn{from{opacity:0;transform:translateY(6px)}}@keyframes pop{from{opacity:0;transform:scale(.96) translateY(6px)}}@keyframes grow{from{transform:scaleX(0)}}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.shake{animation:shake .3s}
+.a4wrap{margin:0 auto;overflow:hidden}.slip.a4{width:794px;height:1123px;max-width:none;margin:0;padding:40px 44px;border:1px solid #CBD5E1;background:#fff;color:#111;font-size:12px;line-height:1.4;transform-origin:top left;display:flex;flex-direction:column;overflow:hidden}.slip.a4 table{width:100%;border-collapse:collapse;min-width:0}.slip.a4 td,.slip.a4 th{border:1px solid #1f2937;padding:5px 8px;color:#111;text-align:left;white-space:normal;font-size:12px}.slip.a4 th{background:#E2E8F0;font-weight:700}.slip.a4 .r{text-align:right;font-variant-numeric:tabular-nums}.slip.a4 .lbl{color:#475569;width:19%}.slip.a4 .sm{font-size:11px;color:#334155}.slip.a4 .sp{margin-top:10px}.slip.a4 .hd{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #0F172A;padding-bottom:10px;margin-bottom:8px}
+.slip{background:#fff;color:#000;width:100%;max-width:760px;margin:auto;padding:24px;border:1px solid #000;font-size:13px}.slip table{min-width:0}.slip td,.slip th{border:1px solid #999;color:#000;white-space:normal}
+@media print{@page{size:A4;margin:0}.app,#toast,.a4bar,.bnav,.appbar{display:none!important}.mask{position:static!important;display:block!important;padding:0!important;background:none!important;overflow:visible!important}.modal{max-height:none!important;overflow:visible!important;padding:0!important;width:auto!important;box-shadow:none!important;border:0!important}.a4wrap{width:210mm!important;height:297mm!important}.slip.a4{transform:none!important;position:static!important;width:210mm;height:297mm;border:0}}
+</style></head><body>
+<div class="app"><nav id="nav"></nav><main id="main"></main></div><div id="toast"></div>
+<script>
+/* Safe storage helpers (prevents white screen in sandboxed iframes / restricted browsers) */
+function lsGet(k){try{return window.localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{window.localStorage.setItem(k,v)}catch(e){}}
+function lsDel(k){try{window.localStorage.removeItem(k)}catch(e){}}
+
+const IC={
+  dash:'<path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
+  emp:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M17 4.5a3 3 0 010 6M21.5 20c0-2.5-1.5-4.5-4-5.3"/>',
+  att:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h2M12 14h2M16 14h0M8 18h2M12 18h2"/>',
+  lv:'<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>',
+  pay:'<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h4M2 9h20"/>',
+  log:'<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>',
+  usr:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',
+  co:'<path d="M4 21V5l8-2v18M12 9h8v12M8 8h1M8 12h1M8 16h1"/>',
+  exp:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+  desk:'<path d="M4 5h16v11H9l-5 4z"/>',
+  loan:'<path d="M3 10h18M5 10V7l7-4 7 4v3M6 10v8M10 10v8M14 10v8M18 10v8M3 18h18M2 21h20"/>',
+  calc:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M12 10h2M16 10h0M8 14h2M12 14h2M16 14h0M8 18h2M12 18h4"/>',
+  shield:'<path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  dept:'<rect x="9" y="2" width="6" height="4" rx="1"/><rect x="2" y="16" width="6" height="4" rx="1"/><rect x="9" y="16" width="6" height="4" rx="1"/><rect x="16" y="16" width="6" height="4" rx="1"/><path d="M12 6v5M5 16v-3a2 2 0 012-2h10a2 2 0 012 2v3M12 11v5"/>',
+  check:'<path d="M20 6L9 17l-5-5"/>',
+  warn:'<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
+  doc:'<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+  menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+  more:'<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+  eye:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeOff:'<path d="M17.9 17.9A10.5 10.5 0 0112 18c-6.5 0-10-6-10-6a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c6.5 0 10 6 10 6a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/>',
+  chevR:'<path d="M9 6l6 6-6 6"/>',
+  chevD:'<path d="M6 9l6 6 6-6"/>',
+  bars:'<path d="M4 20v-7M10 20V10M16 20V5M21 20h-19"/>',
+  dir:'<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M19 4l2 2"/>',
+  out:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
+  close:'<path d="M18 6L6 18M6 6l12 12"/>',
+  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+  snow:'<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1L19.1 4.9"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>'
+};
+const ic=(k,cls='i')=>`<svg class="${cls}" viewBox="0 0 24 24">${IC[k]||''}</svg>`;
+const MONTH=new Date().toISOString().slice(0,7), TODAY=new Date().toISOString().slice(0,10);
+const LT=['CL','SL','EL'];
+
+let S;
+function seed(){
+  const e=(n,d,sd,des,b)=>({id:n,name:'',dept:d,sub:sd,des,basic:b,status:'Active',mgr:null,doj:'2024-04-01',pan:'',uan:'',bank:'',ifsc:''});
+  const E=[['Aarav Mehta','Engineering','Backend','Engineering Manager',60000],['Isha Nair','Engineering','Frontend','Software Engineer',42000],['Rohan Das','Operations','Facilities','Operations Lead',32000],['Meera Iyer','Human Resources','Talent','HR Admin',38000],['Kabir Singh','Finance','Payroll','Payroll Admin',45000]];
+  S={emps:E.map((r,i)=>({...e(i+1,r[1],r[2],r[3],r[4]),name:r[0],code:'ARC-2026-'+String(i+1).padStart(4,'0'),email:r[0].split(' ')[0].toLowerCase()+'@arctic.com',mgr:i==0?null:1,pan:'ABCDE'+(1000+i)+'F',uan:'1002003'+i+'00',bank:'5010002233'+i,ifsc:'HDFC0001234',hra:.4,da:.1,hostel:1000,conv:1600,adv:0})),
+  att:{},leaves:[],bal:{},audit:[],payroll:{},role:'Super Admin',me:2,next:1};
+  S.emps.forEach(x=>S.bal[x.id]={CL:{open:6,acc:0,used:0},SL:{open:6,acc:0,used:0},EL:{open:12,acc:0,used:0}});
+  log('System','Arctic initialised with sample company');
+}
+try{S=JSON.parse(lsGet('arctic')||'null')}catch(e){S=null}
+if(!S||!Array.isArray(S.emps))seed();
+const save=()=>lsSet('arctic',JSON.stringify(S));
+function log(a,d){S.audit=S.audit||[];S.audit.unshift({t:new Date().toLocaleString(),by:S.role||'System',a,d});S.audit=S.audit.slice(0,300)}
+const toast_=document.getElementById('toast');
+function toast(m){const d=document.createElement('div');d.textContent=m;toast_.append(d);setTimeout(()=>d.remove(),2600)}
+const emp=id=>S.emps.find(e=>e.id==id);
+const inr=n=>'₹'+Math.round(n||0).toLocaleString('en-IN');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function reportees(id){const o=[];const w=m=>S.emps.filter(e=>e.mgr==m).forEach(e=>{o.push(e.id);w(e.id)});w(id);return o}
+let tab='dash',payTab='orig',payM=MONTH;
+function go(t){tab=t;closeAll();render()}
+function modal(h){const m=document.createElement('div');m.className='mask';m.innerHTML=`<div class="modal">${h}</div>`;m.onclick=e=>{if(e.target==m)m.remove()};document.body.append(m);return m}
+const closeM=()=>document.querySelector('.mask')?.remove();
+const closeAll=()=>document.querySelectorAll('.mask').forEach(m=>m.remove());
+function daysIn(m){const[y,mo]=m.split('-').map(Number);return new Date(y,mo,0).getDate()}
+
+/* ===== Migrations ===== */
+const DEF_SA={id:'6002299445',pw:'@Ngajit12345',name:'Super Admin',banned:false};
+const DEF_ACCT={id:'200526',pw:'Welcome@123',name:'Accounts Team',dept:'Accounts & Finance',banned:false,banReason:''};
+const DEPT_PERMS=[
+  ['viewEmp','View employees'],['editEmp','Add / edit employees'],
+  ['viewAtt','View attendance'],['editAtt','Edit attendance & regularize'],
+  ['approveLv','Approve / reject leaves'],['approveExp','Approve / reject expenses'],
+  ['viewSal','View salary & payroll'],['resolveTix','Resolve helpdesk tickets']
+];
+const DEPT_LEVELS=['General Manager','HOD','Department Manager','Assistant Manager','Team Lead','Supervisor'];
+const ROLES=['Employee','Manager','General Manager','HR Admin','Finance / Payroll Admin'];
+const LOAN_PRODUCTS=[
+  {n:'Personal Loan (Corporate Tie-Up)',r:10.49,maxMult:18,fee:1.0},
+  {n:'Salary Advance Loan',r:9.50,maxMult:6,fee:0.5},
+  {n:'Two-Wheeler / Vehicle Loan',r:10.99,maxMult:12,fee:1.0},
+  {n:'Medical Emergency Loan',r:9.25,maxMult:10,fee:0.0},
+  {n:'Home Improvement Loan',r:8.95,maxMult:20,fee:0.75}
+];
+
+function ensureAll(){
+  S.admins=S.admins||[];if(!S.admins.find(a=>a.id==DEF_SA.id))S.admins.push({...DEF_SA});
+  S.acctUsers=S.acctUsers||[];if(!S.acctUsers.find(a=>a.id==DEF_ACCT.id))S.acctUsers.push({...DEF_ACCT});
+  S.deptUsers=S.deptUsers||[];S.loans=S.loans||[];
+  S.mandates=S.mandates||[];S.deductions=S.deductions||[];S.penalties=S.penalties||[];S.neft=S.neft||{};
+  S.company=S.company||null;S.sess=S.sess||null;S.exp=S.exp||[];S.tix=S.tix||[];S.ann=S.ann||[];S.reg=S.reg||[];S.payroll=S.payroll||{};S.att=S.att||{};S.leaves=S.leaves||[];S.bal=S.bal||{};S.audit=S.audit||[];
+  S.holidays=S.holidays||[{d:'2026-12-25',n:'Christmas'},{d:'2027-01-01',n:'New Year'},{d:'2027-01-26',n:'Republic Day'}];
+  S.shifts=S.shifts||[{n:'General',s:'09:30',e:'18:30',g:15},{n:'Evening',s:'14:00',e:'23:00',g:15},{n:'Night',s:'22:00',e:'07:00',g:15}];
+  S.depts=S.depts||[{n:'Engineering',subs:['Frontend','Backend','QA'],arch:false},{n:'Operations',subs:['Facilities','Procurement'],arch:false},{n:'Human Resources',subs:['Talent'],arch:false},{n:'Finance',subs:['Payroll'],arch:false}];
+  S.emps.forEach(e=>{
+    e.pw=e.pw||'Welcome@123';e.role=e.role||(e.id==1?'Manager':e.id==4?'HR Admin':e.id==5?'Finance / Payroll Admin':'Employee');
+    e.banned=!!e.banned;e.frozen=!!e.frozen;e.freezeReason=e.freezeReason||'';
+    e.shift=e.shift||'General';e.wo=e.wo||[0];e.bonus=e.bonus||{};e.hist=e.hist||[];
+    ['phone','pemail','gender','dob','addr','emg'].forEach(k=>e[k]=e[k]||'');
+    if(!S.bal[e.id])S.bal[e.id]={CL:{open:6,acc:0,used:0},SL:{open:6,acc:0,used:0},EL:{open:12,acc:0,used:0}};
+  });
+}
+ensureAll();
+
+/* ===== Roles & Permissions ===== */
+const isSA=()=>S.role=='Super Admin';
+const isAcct=()=>S.role=='Accounts Team';
+const isGM=()=>S.role=='General Manager';
+const isHR=()=>S.role=='HR Admin';
+const isDept=()=>S.role=='Dept User';
+const isEmp=()=>S.role=='Employee';
+const admin=()=>isSA()||isHR();
+const fin=()=>isSA()||S.role=='Finance / Payroll Admin'||isAcct();
+const curDU=()=>isDept()?S.deptUsers.find(u=>u.id==S.sess.id):null;
+const duPerm=k=>{const u=curDU();return !!(u&&u.perms&&u.perms[k])};
+
+const TABS2=[
+  ['dash','Home','dash'],
+  ['emp','Employees','emp'],
+  ['att','Attendance','att'],
+  ['lv','Leave','lv'],
+  ['pay','Payroll & Accounts','pay'],
+  ['loans','Axis Bank Loans','loan'],
+  ['exp','Expenses','exp'],
+  ['desk','Helpdesk & Wall','desk'],
+  ['usr','Users & Access','usr'],
+  ['co','Company Setup','co'],
+  ['log','Audit Log','log']
+];
+const PERM={
+  dash:()=>1,
+  emp:()=>isEmp()?0:(isDept()?(duPerm('viewEmp')||duPerm('editEmp')):1),
+  att:()=>isAcct()?0:(isDept()?(duPerm('viewAtt')||duPerm('editAtt')):1),
+  lv:()=>isAcct()?0:(isDept()?(duPerm('approveLv')||duPerm('viewEmp')):1),
+  pay:()=>isSA()||isHR()||fin()||isEmp()||(isDept()&&duPerm('viewSal')),
+  loans:()=>isAcct()||isEmp(),
+  exp:()=>isDept()?duPerm('approveExp'):1,
+  desk:()=>isAcct()?0:(isDept()?duPerm('resolveTix'):1),
+  usr:()=>isSA(),
+  co:()=>admin(),
+  log:()=>isSA()
+};
+
+const refresh=id=>{closeAll();render();if(id)openEmp(id)};
+const shiftM=(m,n)=>{const[y,mo]=m.split('-').map(Number);const d=new Date(y,mo-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const ST=[['P','Present'],['A','Absent / LOP'],['H','Half-day'],['WFH','WFH'],['OD','On duty'],['L','Leave'],['WO','Weekly off'],['HOL','Holiday']];
+const SC={P:['Present','#059669'],A:['Absent','#DC2626'],H:['Half-day','#D97706'],L:['Leave','#1D4ED8'],WFH:['WFH','#0891B2'],OD:['On duty','#0F766E'],WO:['Week off','#94A3B8'],HOL:['Holiday','#7C3AED']};
+
+const logoSvg=s=>`<svg width="${s}" height="${s}" viewBox="0 0 48 48" style="flex-shrink:0"><rect width="48" height="48" rx="11" fill="#2563EB"/><path d="M7 36 19 14l7 11 4-6 11 17z" fill="#fff"/><path d="M26 25l4-6 11 17H26z" fill="#BFDBFE"/><path d="M7 41h34" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".85"/></svg>`;
+const av=n=>`<span class="av">${esc(String(n||'').split(' ').map(w=>w[0]||'').slice(0,2).join('').toUpperCase())}</span>`;
+const axisLogoSvg=(h=34,dark=false)=>`<span style="display:inline-flex;align-items:center;gap:10px;vertical-align:middle"><svg height="${h}" viewBox="0 0 180 44" style="display:block;flex-shrink:0"><g transform="translate(2,3)"><polygon points="18,0 0,36 10.5,36 23.2,10.5" fill="${dark?'#FFFFFF':'#97144D'}"/><polygon points="18,0 23.2,10.5 31.5,27 20.5,27 25.5,36 37,36" fill="${dark?'#F8BBD0':'#AE275F'}"/></g><text x="48" y="29" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="22" letter-spacing="1.2" fill="${dark?'#FFFFFF':'#97144D'}">AXIS BANK</text></svg></span>`;
+
+function ask(title,fs,cb,btn='Save'){
+  const m=modal(`<div class="mhd"><h3>${title}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="fg">${fs.map(f=>`<label class="lb">${f.l}${f.o?`<select id="q_${f.i}">${f.o.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:`<input id="q_${f.i}" type="${f.t||'text'}" value="${esc(f.v)}" placeholder="${esc(f.p)}">`}</label>`).join('')}</div><div class="row" style="margin-top:16px;margin-bottom:0"><button class="b" id="q_ok">${btn}</button><button class="b g" id="q_no">Cancel</button></div>`);
+  m.querySelector('#q_no').onclick=()=>m.remove();
+  m.querySelector('#q_ok').onclick=()=>{const v={};fs.forEach(f=>v[f.i]=m.querySelector('#q_'+f.i).value.trim());if(cb(v)!==false)m.remove()};
+}
+function showText(t,x){modal(`<div class="mhd"><h3>${t}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><textarea readonly style="width:100%;height:220px;font:12px monospace;border-radius:10px;padding:10px;border:1px solid var(--bd)" onfocus="this.select()">${esc(x)}</textarea><div class="row" style="margin-top:12px;margin-bottom:0"><button class="b g" onclick="closeM()">Close</button></div>`)}
+
+/* ===== Session & Login ===== */
+function applySess(){
+  ensureAll();
+  const s=S.sess;if(!s)return false;
+  if(s.t=='sa'){const a=S.admins.find(x=>x.id==s.id);if(!a||a.banned){S.sess=null;return false}S.role='Super Admin';S.me=null;S.uname=a.name;return true}
+  if(s.t=='acct'){const u=S.acctUsers.find(x=>x.id==s.id);if(!u||u.banned){S.sess=null;return false}S.role='Accounts Team';S.me=null;S.uname=u.name;return true}
+  if(s.t=='dept'){const u=S.deptUsers.find(x=>x.id==s.id);if(!u||u.banned){S.sess=null;return false}S.role='Dept User';S.me=null;S.uname=u.name+' ('+u.title+')';return true}
+  const e=emp(s.id);if(!e||e.banned||e.status=='Exited'){S.sess=null;return false}S.role=e.role;S.me=e.id;S.uname=e.name;return true;
+}
+function logout(){log('Signed out',S.uname);S.sess=null;closeAll();render()}
+function togglePwVis(){const inp=document.getElementById('lp'),btn=document.getElementById('lp_eye');if(!inp)return;const show=inp.type=='password';inp.type=show?'text':'password';btn.innerHTML=ic(show?'eye':'eyeOff')}
+function forgotPwHelp(){modal(`<div class="mhd"><h3>Reset Password</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><p style="margin-top:0">Contact your <b>Super Admin</b> to reset your password from <b>Users & Access</b>.</p><p class="mu">Default password for employees, departmental users, and Accounts Team (200526) is <b>Welcome@123</b>.</p><div class="row" style="margin-bottom:0"><button class="b" onclick="closeM()">Got it</button></div>`)}
+
+function loginV(){
+  const remId=lsGet('arctic_rem_id')||'';
+  return `<div class="login-shell"><div style="width:100%;display:flex;flex-direction:column;align-items:center"><div class="login-wave"><svg viewBox="0 0 420 210" preserveAspectRatio="none"><path d="M0,0 L420,0 L420,70 C360,185 210,175 0,200 Z" fill="#CBD8F0" opacity="0.55"/><path d="M0,0 L350,0 C285,120 245,175 0,165 Z" fill="#132652"/></svg><div class="login-brand-overlay"><div class="login-brand-bar"></div><div class="login-brand-txt">Arctic<br>HRMS</div></div></div><div class="login-tagline">People &nbsp;•&nbsp; Progress &nbsp;•&nbsp; Performance</div><form class="login-card" onsubmit="return doLogin(event)"><div><h2>Welcome Back</h2><div class="mu" style="margin-top:3px">Sign in to access your account</div></div><div class="inp-wrap"><span class="l-ic">${ic('usr')}</span><input id="li" value="${esc(remId)}" placeholder="Username or Employee ID" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div><div class="inp-wrap"><span class="l-ic">${ic('lock')}</span><input id="lp" type="password" placeholder="Password" autocomplete="current-password" autocapitalize="none" autocorrect="off"><button type="button" id="lp_eye" class="r-btn" onclick="togglePwVis()">${ic('eyeOff')}</button></div><div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="lrem" ${remId?'checked':''} style="width:16px;height:16px;accent-color:var(--navy)"> Remember Me</label><button type="button" onclick="forgotPwHelp()" style="background:none;border:0;color:var(--blue);font:inherit;font-weight:600;cursor:pointer;padding:0">Forgot Password?</button></div><div id="lerr" style="color:var(--bad);font-size:13px;min-height:18px;margin:-4px 0"></div><button class="login-submit">Sign In &rarr;</button><div class="mu" style="font-size:12px;text-align:center">${S.company?esc(S.company.name)+' workspace active':'Sign in as Super Admin to onboard your company'}</div></form></div><div class="login-foot">&copy; ${new Date().getFullYear()} Arctic HRMS. All rights reserved.</div></div>`;
+}
+
+function doLogin(ev){
+  ev.preventDefault();ensureAll();
+  const G=i=>document.getElementById(i),id=G('li').value.trim(),pw=G('lp').value,er=m=>{G('lerr').textContent=m;const f=G('lerr').closest('form');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');return false};
+  if(G('lrem')?.checked)lsSet('arctic_rem_id',id);else lsDel('arctic_rem_id');
+  const a=S.admins.find(x=>x.id==id);
+  if(a){if(a.pw!==pw)return er('Incorrect user ID or password.');if(a.banned)return er('This account is banned.');S.sess={t:'sa',id:a.id}}
+  else{
+    const ac=S.acctUsers.find(x=>x.id.toLowerCase()==id.toLowerCase());
+    if(ac){if(ac.pw!==pw)return er('Incorrect user ID or password.');if(ac.banned)return er('This account is banned.');S.sess={t:'acct',id:ac.id}}
+    else{
+      const du=S.deptUsers.find(x=>x.id.toLowerCase()==id.toLowerCase());
+      if(du){if(du.pw!==pw)return er('Incorrect user ID or password.');if(du.banned)return er('This account is banned.');S.sess={t:'dept',id:du.id}}
+      else{
+        const e=S.emps.find(x=>x.code.toLowerCase()==id.toLowerCase()||x.email==id.toLowerCase());
+        if(!e||e.pw!==pw)return er('Incorrect user ID or password.');
+        if(e.banned)return er('This account is banned'+(e.banReason?': '+e.banReason:'')+'.');
+        if(e.status=='Exited')return er('This employee has left the company.');
+        S.sess={t:'e',id:e.id};
+      }
+    }
+  }
+  tab=(S.company||!a)?'dash':'co';
+  applySess();log('Signed in',S.uname);toast('Welcome, '+S.uname);render();return false;
+}
+
+function visible(){
+  if(isEmp())return [S.me];
+  if(S.role=='Manager')return [S.me,...reportees(S.me)];
+  if(isDept()){
+    const u=curDU();if(!u)return [];
+    if(u.scope=='dept'){const set=new Set(S.emps.filter(e=>e.dept==u.dept).map(e=>e.id));(u.empIds||[]).forEach(i=>{if(emp(i))set.add(i)});return [...set]}
+    return (u.empIds||[]).filter(i=>!!emp(i));
+  }
+  return S.emps.map(e=>e.id);
+}
+
+/* ===== Chrome & Render ===== */
+function initials(n){return String(n||'AR').split(' ').map(w=>w[0]||'').slice(0,2).join('').toUpperCase()}
+function toggleProfMenu(ev){ev.stopPropagation();document.getElementById('profMenu')?.classList.toggle('open')}
+document.addEventListener('click',()=>document.getElementById('profMenu')?.classList.remove('open'));
+
+function openNavPopup(){
+  const allowed=TABS2.filter(t=>PERM[t[0]]());
+  modal(`<div class="mhd"><div><h3>Portal Menu</h3><div class="mu" style="font-size:12px">${esc(S.uname)} · <b>${esc(S.role)}</b></div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="pop-grid">${allowed.map(t=>`<button class="pop-tile ${t[0]=='loans'?'axis-pop':''}" style="${tab==t[0]?'border-color:var(--blue);background:#2563EB12':''}" onclick="go('${t[0]}')">${ic(t[2])}<span>${t[0]=='loans'&&isEmp()?'My Loans':t[0]=='pay'&&isEmp()?'My Payslips':t[1]}</span></button>`).join('')}</div><div class="row" style="margin-top:16px;margin-bottom:0;justify-content:space-between;border-top:1px solid var(--bd);padding-top:12px"><button class="b g" onclick="closeM();chpw()">${ic('key')} Change password</button><button class="b g" style="color:var(--bad)" onclick="logout()">${ic('out')} Sign out</button></div>`);
+}
+
+function appBarHtml(){
+  const c=S.company;
+  return `<header class="appbar"><div class="appbar-l"><button class="icon-btn" onclick="openNavPopup()">${ic('menu')}</button><div class="appbar-brand">${c&&c.logo?`<img src="${c.logo}" style="width:26px;height:26px;object-fit:contain;background:#fff;border-radius:6px;padding:2px">`:''}<span>Arctic HRMS</span></div></div><div class="prof-wrap"><button class="prof-btn" onclick="toggleProfMenu(event)"><span class="prof-av">${esc(initials(S.uname))}</span>${ic('chevD')}</button><div id="profMenu" class="prof-menu" onclick="event.stopPropagation()"><div class="prof-head"><div style="font-weight:700;font-size:14px">${esc(S.uname)}</div><div class="mu" style="font-size:12px">${esc(S.role)}</div></div>${S.me?`<button onclick="document.getElementById('profMenu').classList.remove('open');openEmp(${S.me})">${ic('usr')} My Profile</button>`:''}<button onclick="document.getElementById('profMenu').classList.remove('open');chpw()">${ic('key')} Change Password</button><button class="danger" onclick="logout()">${ic('out')} Sign Out</button></div></div></header>`;
+}
+
+function bottomNavHtml(){
+  const allowed=TABS2.filter(t=>PERM[t[0]]());
+  const primaryKeys=isAcct()?['dash','pay','loans','exp']:isEmp()?['dash','att','lv','loans']:['dash','att','lv','pay'];
+  const shown=primaryKeys.map(k=>allowed.find(t=>t[0]==k)).filter(Boolean);
+  const hasMore=allowed.length>shown.length;
+  return `<div class="bnav">${shown.map(t=>`<button class="${tab==t[0]?'on':''}" onclick="go('${t[0]}')">${ic(t[2])}<span>${t[0]=='loans'?'Loans':t[0]=='pay'?'Payroll':t[1]}</span></button>`).join('')}${hasMore?`<button class="${!shown.some(s=>s[0]==tab)?'on':''}" onclick="openNavPopup()">${ic('more')}<span>More</span></button>`:''}</div>`;
+}
+
+function head(t,extra=''){return `<div class="top"><h2>${t}</h2><div class="row" style="margin:0">${extra}</div></div>`}
+
+function render(){
+  try{
+    ensureAll();
+    const n=document.getElementById('nav'),m=document.getElementById('main');
+    if(!applySess()){n.style.display='none';m.innerHTML=loginV();save();return}
+    n.style.display='';
+    if(!PERM[tab]||!PERM[tab]())tab='dash';
+    const c=S.company,allowed=TABS2.filter(t=>PERM[t[0]]());
+    n.innerHTML=`<h1>${c&&c.logo?`<img src="${c.logo}" style="width:26px;height:26px;object-fit:contain;background:#fff;border-radius:6px">`:logoSvg(28)}Arctic HRMS</h1>${c?`<div style="margin:-12px 10px 14px;font-size:12px;opacity:.8">${esc(c.name)}</div>`:''}<div style="margin:0 10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.7px;opacity:.65">${esc(S.role)}</div>`+
+      allowed.map(t=>`<button class="${tab==t[0]?'on':''} ${t[0]=='loans'?'nav-axis':''}" onclick="go('${t[0]}')">${ic(t[2])}${t[0]=='loans'&&isEmp()?'My Loans':t[0]=='pay'&&isEmp()?'My Payslips':t[1]}</button>`).join('');
+    const views={dash,emp:empV,att:attV,lv:lvV,pay:payV,loans:loansV,exp:expV,desk:deskV,usr:usrV,co:coV,log:logV};
+    const bodyHtml=(views[tab]||dash)();
+    m.innerHTML=appBarHtml()+`<div class="page-body">${bodyHtml}</div>`+bottomNavHtml();
+    if(tab=='loans'&&isAcct())updateLoanCalc();
+    save();
+  }catch(err){
+    document.getElementById('main').innerHTML=`<div style="padding:24px"><div class="card"><h3>Display Error</h3><p class="mu">${esc(err.message||err)}</p><button class="b" onclick="S.sess=null;render()">Back to Login</button></div></div>`;
+  }
+}
+
+/* ===== Dashboard ===== */
+function greetWord(){const h=new Date().getHours();return h<12?'Good Morning':h<17?'Good Afternoon':'Good Evening'}
+function niceDate(){return new Date().toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}
+
+function dash(){
+  const ids=visible(),act=S.emps.filter(e=>e.status=='Active'&&ids.includes(e.id));
+  const pres=act.filter(e=>['P','H','WFH','OD'].includes(status(e.id,TODAY))).length;
+  const pend=S.leaves.filter(l=>l.st=='Pending'&&ids.includes(l.emp)).length;
+  const pendExp=S.exp.filter(x=>x.st=='Pending'&&ids.includes(x.emp)).length;
+  const burn=act.reduce((a,e)=>a+(e.frozen?0:calc(e,MONTH).net),0);
+  const firstName=String(S.uname||'User').split(' ')[0];
+
+  let kpis=[];
+  if(isEmp()){
+    const myM=muster(S.me,MONTH),myBal=S.bal[S.me]||{CL:{open:0,acc:0,used:0},SL:{open:0,acc:0,used:0},EL:{open:0,acc:0,used:0}};
+    const totBal=LT.reduce((a,t)=>a+(myBal[t].open+myBal[t].acc-myBal[t].used),0);
+    const myPay=calc(emp(S.me),MONTH).net;
+    const myLoans=S.loans.filter(l=>l.empId==S.me).length;
+    kpis=[
+      {ic:'att',lbl:'Present This Month',val:myM.P+' d',go:'att'},
+      {ic:'lv',lbl:'Leave Balance',val:totBal+' d',go:'lv'},
+      {ic:'loan',lbl:'My Loan Requests',val:myLoans,go:'loans'},
+      {ic:'pay',lbl:'Est. Net Salary',val:inr(myPay),go:'pay'}
+    ];
+  }else if(isAcct()){
+    const pendLoans=S.loans.filter(l=>l.status=='Pending').length;
+    const frozenCnt=act.filter(e=>e.frozen).length;
+    kpis=[
+      {ic:'pay',lbl:'Net NEFT Payable',val:inr(burn),go:'pay'},
+      {ic:'loan',lbl:'Pending Loan Apps',val:pendLoans,go:'loans'},
+      {ic:'snow',lbl:'Frozen Salaries',val:frozenCnt,go:'pay'},
+      {ic:'exp',lbl:'Pending Expenses',val:pendExp,go:'exp'}
+    ];
+  }else{
+    const showPay=isSA()||isHR()||fin()||(isDept()&&duPerm('viewSal'));
+    kpis=[
+      {ic:'emp',lbl:isDept()||S.role=='Manager'?'My Team Active':'Active Employees',val:act.length,go:PERM.emp()?'emp':'dash'},
+      {ic:'att',lbl:'Present Today',val:pres,go:PERM.att()?'att':'dash'},
+      {ic:'lv',lbl:'Pending Leave Approvals',val:pend,go:PERM.lv()?'lv':'dash'},
+      showPay?{ic:'pay',lbl:'Monthly Payroll',val:inr(burn),go:'pay'}:{ic:'exp',lbl:'Pending Expenses',val:pendExp,go:PERM.exp()?'exp':'dash'}
+    ];
+  }
+
+  let deptBlock='';
+  if(!isEmp()){
+    const depts={};act.forEach(e=>depts[e.dept]=(depts[e.dept]||0)+1);
+    const entries=Object.entries(depts),mx=Math.max(...Object.values(depts),1);
+    deptBlock=`<div class="dept-card"><div class="dept-card-hd">${ic('bars')} Department Overview</div><div class="dept-card-bd">${entries.map(([k,n])=>`<div class="dept-row"><span>${esc(k)}</span><div class="dept-bar-bg"><div class="dept-bar-fg" style="width:${Math.max(12,Math.round(n/mx*100))}%"></div></div><b style="text-align:right">${n}</b></div>`).join('')||'<div class="mu">No active employees.</div>'}</div></div>`;
+  }
+
+  const qa=[];
+  if(isAcct()){
+    qa.push({ic:'pay',lbl:'Salary Origination',fn:"payTab='orig';go('pay')"});
+    qa.push({ic:'send',lbl:'NEFT Bulk Schedule',fn:"payTab='neft';go('pay')"});
+    qa.push({ic:'loan',lbl:'Axis Bank Loans',fn:"go('loans')"});
+    qa.push({ic:'shield',lbl:'e-NACH Mandates',fn:"payTab='mandate';go('pay')"});
+  }else if(isEmp()){
+    qa.push({ic:'att',lbl:'Mark Attendance',fn:'punch()'});
+    qa.push({ic:'lv',lbl:'Apply Leave',fn:'applyL()'});
+    qa.push({ic:'loan',lbl:'Apply for Loan',fn:"go('loans')"});
+    qa.push({ic:'doc',lbl:'View Payslip',fn:`slip(${S.me})`});
+  }else{
+    if(PERM.att())qa.push({ic:'att',lbl:'Attendance',fn:"go('att')"});
+    if(PERM.lv())qa.push({ic:'lv',lbl:'Manage Leave',fn:"go('lv')"});
+    if(PERM.pay())qa.push({ic:'pay',lbl:'Run Payroll',fn:"go('pay')"});
+    if(PERM.emp())qa.push({ic:'dir',lbl:'Employee Directory',fn:"go('emp')"});
+  }
+
+  return `<div class="dash-head"><div><h2 class="dash-greet">${greetWord()},<br>${esc(firstName)}!</h2><div class="mu" style="margin-top:4px">${isAcct()?'Accounting, Salary Origination, NEFT & Axis Bank Loan Desk.':'Here\'s what\'s happening today.'}</div></div><div class="date-pill">${ic('att')} ${niceDate()}</div></div>
+  <div class="kpi-grid2">${kpis.map(k=>`<button class="kpi-tile" onclick="go('${k.go}')"><div><span class="k-ic">${ic(k.ic)}</span><div class="k-lbl">${k.lbl}</div></div><div class="k-bot"><span class="k-val">${k.val}</span><span class="k-arr">${ic('chevR')}</span></div></button>`).join('')}</div>
+  ${deptBlock}
+  <div class="qa-hd"><b>Quick Actions</b><button onclick="openNavPopup()">View All &rarr;</button></div>
+  <div class="qa-grid">${qa.slice(0,4).map(q=>`<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>`;
+}
+
+/* ===== Password & Account Lookup ===== */
+function chpw(){
+  const sa=S.sess.t=='sa';
+  ask('Change password',[...(sa?[]:[{i:'o',l:'Current password',t:'password'}]),{i:'n',l:'New password (8+ characters)',t:'password'},{i:'c',l:'Confirm new password',t:'password'}],v=>{
+    const u=S.sess.t=='sa'?S.admins.find(a=>a.id==S.sess.id):S.sess.t=='acct'?S.acctUsers.find(a=>a.id==S.sess.id):S.sess.t=='dept'?S.deptUsers.find(a=>a.id==S.sess.id):emp(S.sess.id);
+    if(!sa&&u.pw!==v.o){toast('Current password is incorrect');return false}
+    if(v.n.length<8||v.n!==v.c){toast('New passwords must match and be 8+ characters');return false}
+    u.pw=v.n;log('Password changed',S.uname);toast('Password changed');
+  });
+}
+function acct(k,id){if(k=='a')return S.admins.find(a=>a.id==id);if(k=='acct')return S.acctUsers.find(a=>a.id==id);if(k=='dept')return S.deptUsers.find(a=>a.id==id);return emp(id)}
+
+/* ===== Payroll & Full Accounts Operations Suite ===== */
+function sumCustDed(empId,m){return S.deductions.filter(x=>x.emp==empId&&x.m==m).reduce((a,x)=>a+x.amt,0)}
+function sumPenal(empId,m){return S.penalties.filter(x=>x.emp==empId&&x.m==m).reduce((a,x)=>a+x.amt,0)}
+
+function calc(e,m){
+  const dim=daysIn(m),s=muster(e.id,m),lop=e.status=='Suspended'?0:(m<=MONTH?s.A+s.H*.5:0),pd=dim-lop,f=pd/dim,R=Math.round;
+  const basic=R(e.basic*f),da=R(e.basic*(e.da||0)*f),hra=R(e.basic*(e.hra||0)*f),host=R((e.hostel||0)*f),conv=R((e.conv||0)*f),spec=R(e.basic*.1*f);
+  const fixed=basic+da+hra+host+conv+spec,bonus=R((e.bonus&&e.bonus[m])||0);
+  const reimb=S.exp.filter(x=>x.emp==e.id&&x.st=='Approved'&&(!x.paid||x.paid==m)).reduce((a,x)=>a+x.amt,0);
+  const gross=fixed+bonus+reimb;
+  const pf=R(Math.min(basic+da,15000)*.12),esic=fixed<=21000?R(fixed*.0075):0,pt=fixed>15000?200:0;
+  const adv=R(e.adv||0),custDed=R(sumCustDed(e.id,m)),penal=R(sumPenal(e.id,m));
+  const ded=pf+esic+pt+adv+custDed+penal;
+  return{dim,lop,pd,basic,da,hra,host,conv,spec,bonus,reimb,gross,pf,esic,pt,adv,custDed,penal,ded,net:Math.max(0,gross-ded)};
+}
+
+function payV(){
+  const ids=visible();
+  if(isEmp()){
+    const e=emp(S.me),c=calc(e,payM);
+    return head('My Payslips',`<input type="month" value="${payM}" onchange="payM=this.value||payM;render()">`)+
+    `<div class="card tw"><table><tr><th>Month</th><th class="n">Payable Days</th><th class="n">Gross</th><th class="n">Deductions</th><th class="n">Penal</th><th class="n">Net Pay</th><th>Status</th><th></th></tr><tr><td><b>${payM}</b></td><td class="n">${c.pd}</td><td class="n">${inr(c.gross)}</td><td class="n">${inr(c.ded-c.penal)}</td><td class="n">${inr(c.penal)}</td><td class="n"><b>${e.frozen?'Frozen':inr(c.net)}</b></td><td><span class="pill ${e.frozen?'Frozen':'Approved'}">${e.frozen?'Frozen':'Active'}</span></td><td><button class="b g" onclick="slip(${e.id},'${payM}')">A4 Salary Slip</button></td></tr></table></div>`;
+  }
+
+  const canOps=admin()||fin();
+  const rows=S.emps.filter(e=>ids.includes(e.id)).map(e=>({e,c:calc(e,payM)}));
+  const run=S.payroll[payM],neftRun=S.neft[payM];
+  const totGross=rows.reduce((a,r)=>a+(r.e.status=='Active'&&!r.e.frozen?r.c.gross:0),0);
+  const totNet=rows.reduce((a,r)=>a+(r.e.status=='Active'&&!r.e.frozen?r.c.net:0),0);
+  const totDed=rows.reduce((a,r)=>a+(r.e.status=='Active'&&!r.e.frozen?r.c.ded:0),0);
+  const frozenCnt=rows.filter(r=>r.e.frozen).length;
+
+  const tabsHtml=canOps?`<div class="subtabs">
+    <button class="${payTab=='orig'?'on':''}" onclick="payTab='orig';render()">${ic('pay')} Salary Origination & Freeze</button>
+    <button class="${payTab=='neft'?'on':''}" onclick="payTab='neft';render()">${ic('send')} NEFT Bulk Schedule</button>
+    <button class="${payTab=='adj'?'on':''}" onclick="payTab='adj';render()">${ic('calc')} Deductions, Bonuses & Penal</button>
+    <button class="${payTab=='mandate'?'on':''}" onclick="payTab='mandate';render()">${ic('shield')} e-NACH Mandates</button>
+  </div>`:'';
+
+  let content='';
+  if(payTab=='orig'||!canOps){
+    content=`<div class="grid">
+      <div class="card kpi"><span class="mu">Total Gross (${payM})</span><b>${inr(totGross)}</b></div>
+      <div class="card kpi"><span class="mu">Deductions & Penal</span><b style="color:var(--warn)">${inr(totDed)}</b></div>
+      <div class="card kpi"><span class="mu">Net NEFT Payable</span><b style="color:var(--ok)">${inr(totNet)}</b></div>
+      <div class="card kpi"><span class="mu">Frozen Salaries</span><b style="color:var(--bad)">${frozenCnt}</b></div>
+    </div>
+    <div class="card tw">
+      <div class="row" style="justify-content:space-between">
+        <b>Salary Origination Sheet — ${payM}</b>
+        ${canOps?`<div class="row" style="margin:0"><button class="b" ${run?'disabled':''} onclick="originatePayroll()">${run?'Originated & Locked':'Originate & Lock Salary'}</button></div>`:''}
+      </div>
+      <table>
+        <tr><th>Employee</th><th class="n">Paid/LOP</th><th class="n">Gross</th><th class="n">Bonus</th><th class="n">Ded + Penal</th><th class="n">NEFT Net</th><th>Status</th><th>Actions</th></tr>
+        ${rows.map(({e,c})=>`<tr>
+          <td><span class="nm">${av(e.name)}<span><b>${esc(e.name)}</b><br><span class="mu" style="font-size:11px">${e.code}</span></span></span></td>
+          <td class="n">${c.pd} / ${c.lop}</td>
+          <td class="n">${inr(c.gross)}</td>
+          <td class="n">${inr(c.bonus)}</td>
+          <td class="n">${inr(c.ded)}</td>
+          <td class="n"><b>${e.status=='Suspended'||e.frozen?'Held':inr(c.net)}</b></td>
+          <td><span class="pill ${e.frozen?'Frozen':e.status}">${e.frozen?'Frozen':e.status}</span></td>
+          <td>
+            ${canOps?`<button class="b g" onclick="toggleFreeze(${e.id})">${e.frozen?'Unfreeze':'Freeze'}</button> `:''}
+            <button class="b g" onclick="slip(${e.id},'${payM}')">A4 Slip</button>
+          </td>
+        </tr>`).join('')}
+      </table>
+    </div>`;
+  }else if(payTab=='neft'){
+    const list=run||rows.filter(r=>r.e.status=='Active'&&!r.e.frozen).map(({e,c})=>({code:e.code,name:e.name,bank:e.bank,ifsc:e.ifsc,net:Math.round(c.net)}));
+    const batchTot=list.reduce((a,x)=>a+x.net,0);
+    content=`<div class="card tw sec">
+      <div class="row" style="justify-content:space-between">
+        <div><b>NEFT Bulk Salary Schedule — ${payM}</b><div class="mu" style="font-size:12px">${neftRun?'Batch '+neftRun.batchId+' settled on '+neftRun.date:'Ready for NEFT origination ('+list.length+' active, non-frozen accounts)'}</div></div>
+        <div class="row" style="margin:0">
+          ${!neftRun?`<button class="b ok" onclick="executeNeft()">${ic('send')} Execute NEFT Bulk Payout (${inr(batchTot)})</button>`:`<span class="pill Settled">Settled · ${esc(neftRun.batchId)}</span>`}
+          <button class="b g" onclick="exportNeftCsv()">Download NEFT CSV</button>
+        </div>
+      </div>
+      <table>
+        <tr><th>Code</th><th>Beneficiary Name</th><th>Bank Account No.</th><th>IFSC Code</th><th class="n">NEFT Amount</th><th>Mode</th><th>Status</th></tr>
+        ${list.map(r=>`<tr><td>${r.code}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.bank||'Missing A/C')}</td><td>${esc(r.ifsc||'—')}</td><td class="n"><b>${inr(r.net)}</b></td><td>NEFT Bulk</td><td><span class="pill ${neftRun?'Settled':'Pending'}">${neftRun?'Settled':'Scheduled'}</span></td></tr>`).join('')||'<tr><td colspan="7" class="mu">No eligible employees for NEFT payout.</td></tr>'}
+      </table>
+    </div>`;
+  }else if(payTab=='adj'){
+    const deds=S.deductions.filter(x=>x.m==payM),pens=S.penalties.filter(x=>x.m==payM);
+    const bons=S.emps.filter(e=>e.bonus&&e.bonus[payM]>0);
+    content=`<div class="row">
+      <button class="b ok" onclick="addBonusQuick()">${ic('plus')} Add Bonus</button>
+      <button class="b" onclick="addDedQuick()">${ic('plus')} Add Deduction</button>
+      <button class="b bad" onclick="addPenalQuick()">${ic('warn')} Levy Penal Charge</button>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      <div class="card tw"><b>Bonuses (${payM})</b><table><tr><th>Employee</th><th class="n">Amount</th><th></th></tr>${bons.map(e=>`<tr><td>${esc(e.name)}</td><td class="n"><b>${inr(e.bonus[payM])}</b></td><td><button class="b g" onclick="delete emp(${e.id}).bonus['${payM}'];render()">Remove</button></td></tr>`).join('')||'<tr><td colspan="3" class="mu">No bonuses this month.</td></tr>'}</table></div>
+      <div class="card tw"><b>Custom Deductions (${payM})</b><table><tr><th>Employee</th><th>Type / Note</th><th class="n">Amount</th><th></th></tr>${deds.map(x=>{const idx=S.deductions.indexOf(x);return `<tr><td>${esc(emp(x.emp)?.name||'')}</td><td>${esc(x.cat)}${x.note?' · '+esc(x.note):''}</td><td class="n"><b>${inr(x.amt)}</b></td><td><button class="b g" onclick="S.deductions.splice(${idx},1);render()">Del</button></td></tr>`}).join('')||'<tr><td colspan="4" class="mu">No custom deductions.</td></tr>'}</table></div>
+      <div class="card tw"><b>Penal Charges (${payM})</b><table><tr><th>Employee</th><th>Reason</th><th class="n">Charge</th><th></th></tr>${pens.map(x=>{const idx=S.penalties.indexOf(x);return `<tr><td>${esc(emp(x.emp)?.name||'')}</td><td>${esc(x.reason)}</td><td class="n"><b style="color:var(--bad)">${inr(x.amt)}</b></td><td><button class="b g" onclick="S.penalties.splice(${idx},1);render()">Del</button></td></tr>`}).join('')||'<tr><td colspan="4" class="mu">No penal charges.</td></tr>'}</table></div>
+    </div>`;
+  }else if(payTab=='mandate'){
+    content=`<div class="card tw">
+      <div class="row" style="justify-content:space-between">
+        <div><b>e-NACH / Auto-Debit Mandates</b><div class="mu" style="font-size:12px">Corporate salary deduction & Axis Bank loan repayment mandates</div></div>
+        <button class="b axis" onclick="createMandate()">${ic('plus')} Create Mandate</button>
+      </div>
+      <table>
+        <tr><th>UMRN ID</th><th>Employee</th><th>Bank A/C & IFSC</th><th>Purpose</th><th class="n">Max Limit</th><th>Start Date</th><th>Status</th><th></th></tr>
+        ${S.mandates.map((m,i)=>`<tr><td><b>${esc(m.umrn)}</b></td><td>${esc(emp(m.emp)?.name||m.empName)}</td><td>${esc(m.bank)} / ${esc(m.ifsc)}</td><td>${esc(m.purpose)}</td><td class="n"><b>${inr(m.maxAmt)}</b></td><td>${m.start}</td><td><span class="pill ${m.status}">${m.status}</span></td><td><button class="b g" onclick="S.mandates[${i}].status=S.mandates[${i}].status=='Active'?'Revoked':'Active';log('Mandate '+S.mandates[${i}].status,S.mandates[${i}].umrn);render()">${m.status=='Active'?'Revoke':'Activate'}</button></td></tr>`).join('')||'<tr><td colspan="8" class="mu">No mandates created yet. Click "Create Mandate" to set up e-NACH.</td></tr>'}
+      </table>
+    </div>`;
+  }
+
+  return head('Payroll & Accounts',`<input type="month" value="${payM}" onchange="payM=this.value||payM;render()">`)+tabsHtml+content;
+}
+
+function originatePayroll(){
+  S.payroll[payM]=S.emps.filter(e=>e.status=='Active'&&!e.frozen).map(e=>({code:e.code,name:e.name,bank:e.bank,ifsc:e.ifsc,net:Math.round(calc(e,payM).net)}));
+  S.exp.forEach(x=>{if(x.st=='Approved'&&!x.paid)x.paid=payM});
+  log('Salary Originated',payM+' for '+S.payroll[payM].length+' employees');
+  toast('Salary originated & locked for '+payM);render();
+}
+function toggleFreeze(id){
+  const e=emp(id);
+  if(e.frozen){e.frozen=false;e.freezeReason='';log('Salary Unfrozen',e.name);toast('Salary unfrozen for '+e.name);render();return}
+  ask('Freeze Salary — '+e.name,[{i:'r',l:'Reason for freeze *',p:'e.g. Pending asset clearance / compliance hold'}],v=>{
+    if(!v.r){toast('Enter a reason');return false}
+    e.frozen=true;e.freezeReason=v.r;e.hist.push({d:TODAY,t:'Salary Frozen',n:v.r});
+    log('Salary Frozen',e.name+': '+v.r);toast('Salary frozen for '+e.name);render();
+  },'Freeze Salary');
+}
+function executeNeft(){
+  if(!S.payroll[payM])originatePayroll();
+  const batchId='NEFT-'+payM.replace('-','')+'-'+String(Math.floor(1000+Math.random()*9000));
+  S.neft[payM]={batchId,date:TODAY,count:S.payroll[payM].length,total:S.payroll[payM].reduce((a,x)=>a+x.net,0)};
+  log('NEFT Bulk Executed',batchId+' · '+S.neft[payM].count+' accounts · '+inr(S.neft[payM].total));
+  toast('NEFT Bulk Payout settled: '+batchId);render();
+}
+function exportNeftCsv(){
+  const list=S.payroll[payM]||S.emps.filter(e=>e.status=='Active'&&!e.frozen).map(e=>({code:e.code,name:e.name,bank:e.bank,ifsc:e.ifsc,net:Math.round(calc(e,payM).net)}));
+  showText('NEFT Bulk Schedule CSV ('+payM+')','Code,Beneficiary,AccountNo,IFSC,NEFT_Amount,Mode\n'+list.map(x=>[x.code,x.name,x.bank,x.ifsc,x.net,'NEFT'].join(',')).join('\n'));
+}
+function addBonusQuick(){
+  ask('Add Bonus ('+payM+')',[{i:'e',l:'Employee',o:S.emps.map(e=>e.code+' '+e.name)},{i:'a',l:'Bonus Amount (₹) *',t:'number'},{i:'r',l:'Remark'}],v=>{
+    if(!(+v.a>0)){toast('Enter amount > 0');return false}
+    const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);
+    e.bonus[payM]=(e.bonus[payM]||0)+ +v.a;
+    e.hist.push({d:TODAY,t:'Bonus',n:inr(v.a)+' in '+payM+(v.r?' ('+v.r+')':'')});
+    log('Bonus added',e.name+' '+inr(v.a));toast('Bonus added');render();
+  },'Add Bonus');
+}
+function addDedQuick(){
+  ask('Add Custom Deduction ('+payM+')',[{i:'e',l:'Employee',o:S.emps.map(e=>e.code+' '+e.name)},{i:'c',l:'Category',o:['TDS / Tax','Canteen / Welfare','Asset Recovery','Advance Recovery','Other']},{i:'a',l:'Amount (₹) *',t:'number'},{i:'n',l:'Note'}],v=>{
+    if(!(+v.a>0)){toast('Enter amount > 0');return false}
+    const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);
+    S.deductions.push({emp:e.id,m:payM,cat:v.c,amt:+v.a,note:v.n});
+    log('Deduction added',e.name+' '+inr(v.a)+' ('+v.c+')');toast('Deduction added');render();
+  },'Add Deduction');
+}
+function addPenalQuick(){
+  ask('Levy Penal Charge ('+payM+')',[{i:'e',l:'Employee',o:S.emps.map(e=>e.code+' '+e.name)},{i:'a',l:'Penal Amount (₹) *',t:'number'},{i:'r',l:'Reason *',p:'e.g. NACH bounce / Late EMI / Policy penalty'}],v=>{
+    if(!(+v.a>0)||!v.r){toast('Enter amount and reason');return false}
+    const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);
+    S.penalties.push({emp:e.id,m:payM,amt:+v.a,reason:v.r});
+    e.hist.push({d:TODAY,t:'Penal Charge',n:inr(v.a)+' in '+payM+' ('+v.r+')'});
+    log('Penal charge levied',e.name+' '+inr(v.a)+' ('+v.r+')');toast('Penal charge applied');render();
+  },'Apply Penal Charge');
+}
+function createMandate(){
+  ask('Create e-NACH Auto-Debit Mandate',[{i:'e',l:'Employee',o:S.emps.map(e=>e.code+' '+e.name)},{i:'p',l:'Purpose',o:['Axis Bank Loan EMI','Salary Advance Recovery','Corporate Credit Line']},{i:'a',l:'Max Monthly Debit Limit (₹) *',t:'number',v:'25000'},{i:'d',l:'Start Date',t:'date',v:TODAY}],v=>{
+    if(!(+v.a>0)){toast('Enter a valid limit');return false}
+    const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);
+    const umrn='AXISNACH'+new Date().getFullYear()+String(S.mandates.length+1001);
+    S.mandates.unshift({umrn,emp:e.id,empName:e.name,bank:e.bank||'On file',ifsc:e.ifsc||'On file',purpose:v.p,maxAmt:+v.a,start:v.d||TODAY,status:'Active'});
+    log('Mandate Created',umrn+' · '+e.name+' ('+inr(v.a)+')');toast('Mandate created: '+umrn);render();
+  },'Create Mandate');
+}
+
+/* ===== A4 Salary Slip (Includes Custom Deductions & Penal Charges) ===== */
+const W=n=>{n=Math.round(n);const a='One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '),b='_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');const f=x=>x<20?(x?a[x-1]:''):b[Math.floor(x/10)]+(x%10?' '+a[x%10-1]:'');const g=x=>x>99?a[Math.floor(x/100)-1]+' Hundred '+f(x%100):f(x);let s='';const l=Math.floor(n/100000),th=Math.floor(n%100000/1000),r=n%1000;if(l)s+=f(l)+' Lakh ';if(th)s+=f(th)+' Thousand ';if(r)s+=g(r);return(s.trim()||'Zero')+' Rupees Only'};
+const fmt=n=>(+n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dm=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'';
+function slip(id,m,z){m=m||MONTH;const e=emp(id),c=calc(e,m),co=S.company||{},s=muster(id,m),bal=S.bal[id]||{},[y,mo]=m.split('-').map(Number),last=daysIn(m),mn=new Date(y,mo-1,1).toLocaleString('en-IN',{month:'long',year:'numeric'}),
+nm=co.legal||co.name||'Company name not set',addr=[co.addr,co.city,co.state,co.pin,co.country].filter(Boolean).join(', '),contact=[co.phone&&'Phone: '+co.phone,co.mobile&&'Mobile: '+co.mobile,co.cemail&&'Email: '+co.cemail].filter(Boolean).join('   |   '),
+stat=[['GSTIN',co.gstin],['CIN',co.cin],['PAN',co.pan],['TAN',co.tan],['PF code',co.pf],['ESIC code',co.esic]].filter(x=>x[1]).map(x=>`<b>${x[0]}:</b> ${esc(x[1])}`).join('&nbsp;&nbsp;|&nbsp;&nbsp;'),fx=c.gross-c.bonus-c.reimb,
+E=[['Basic salary',c.basic,1],['Dearness allowance (DA)',c.da,1],['House rent allowance (HRA)',c.hra,1],['Hostel allowance',c.host,0],['Conveyance allowance',c.conv,1],['Special allowance',c.spec,1],['Performance bonus',c.bonus,0],['Expense reimbursements',c.reimb,0]].filter(r=>r[2]||r[1]>0),
+D=[['Provident fund (12%)',c.pf,1],['ESIC (0.75%)',c.esic,1],['Professional tax',c.pt,1],['Loan EMI / Advance recovery',c.adv,0],['Other deductions',c.custDed,0],['Penal charges',c.penal,0]].filter(r=>r[2]||r[1]>0),n=Math.max(E.length,D.length,8);
+let rows='';for(let i=0;i<n;i++){const a=E[i],d=D[i];rows+=`<tr><td>${a?a[0]:'&nbsp;'}</td><td class="r">${a?fmt(a[1]):''}</td><td>${d?d[0]:''}</td><td class="r">${d?fmt(d[1]):''}</td></tr>`}
+const P=(a,b,c2,d)=>`<tr><td class="lbl">${a}</td><td>${esc(b)||'-'}</td><td class="lbl">${c2}</td><td>${esc(d)||'-'}</td></tr>`,k=z=='full'?1:Math.min(1,(innerWidth-48)/794),no='PS/'+e.code+'/'+m.replace('-',''),erESIC=fx<=21000?Math.round(fx*.0325):0,lb=LT.map(t=>t+' '+(bal[t]?bal[t].open+bal[t].acc-bal[t].used:0)).join(', ');
+const mk=modal(`<div class="a4bar row"><input type="month" value="${m}" onchange="closeAll();slip(${id},this.value||'${m}','${z||''}')"><button class="b g" onclick="closeAll();slip(${id},'${m}','${z=='full'?'fit':'full'}')">${z=='full'?'Fit to screen':'Actual size'}</button><button class="b" onclick="window.print()">Print / PDF</button><button class="b g" onclick="closeM()">Close</button></div><div class="a4wrap" style="width:${794*k}px;height:${1123*k}px"><div class="slip a4" style="transform:scale(${k})">`+
+`<div class="hd"><div style="display:flex;gap:12px;align-items:center">${co.logo?`<img src="${co.logo}" style="height:58px;max-width:120px;object-fit:contain">`:''}<div><div style="font-size:18px;font-weight:700">${esc(nm)}</div><div>${esc(addr)}</div><div>${esc(contact)}</div></div></div><div style="text-align:right"><div style="font-size:22px;font-weight:700">PAYSLIP</div><div>${mn}</div><div class="sm">No. ${no}</div></div></div>`+
+`<div class="sm" style="padding-bottom:8px">${stat||'Statutory details are not added in Company setup.'}</div>`+
+`<table>${P('Employee name',e.name,'Employee code',e.code)}${P('Designation',e.des,'Department',e.dept+' / '+e.sub)}${P('Date of joining',dm(e.doj),'Shift',e.shift)}${P('PAN',e.pan,'UAN / PF number',e.uan)}${P('Bank account number',e.bank,'IFSC',e.ifsc)}${P('Mobile',e.phone,'Work location',co.city)}${P('Pay period',dm(m+'-01')+' to '+dm(m+'-'+String(last).padStart(2,'0')),'Payment mode','NEFT Bank transfer')}</table>`+
+`<table class="sp"><tr><th>Calendar days</th><th>Paid days</th><th>LOP days</th><th>Days present</th><th>Leave days</th></tr><tr><td class="r">${last}</td><td class="r">${c.pd}</td><td class="r">${c.lop}</td><td class="r">${s.P}</td><td class="r">${s.L}</td></tr></table>`+
+`<table class="sp"><tr><th style="width:32%">Earnings</th><th class="r" style="width:18%">Amount (INR)</th><th style="width:32%">Deductions</th><th class="r" style="width:18%">Amount (INR)</th></tr>${rows}<tr><td><b>Gross earnings</b></td><td class="r"><b>${fmt(c.gross)}</b></td><td><b>Total deductions</b></td><td class="r"><b>${fmt(c.ded)}</b></td></tr></table>`+
+`<table class="sp"><tr><td class="lbl" style="font-size:14px"><b>Net pay (INR)</b></td><td class="r" style="font-size:16px"><b>${fmt(c.net)}</b></td></tr><tr><td class="lbl">Amount in words</td><td>${W(c.net)}</td></tr></table>`+
+`<div class="sm sp"><b>Employer contributions:</b> PF ${fmt(c.pf)}, ESIC ${fmt(erESIC)}.<br><b>Leave balance:</b> ${lb}.<br><b>Status:</b> ${e.frozen?'Salary Frozen ('+esc(e.freezeReason)+')':S.payroll[m]?'Originated & Locked':'Provisional'}.</div>`+
+`<div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div class="sm">Computer-generated payslip.<br>${esc(nm)}</div><div style="text-align:center;min-width:170px;border-top:1px solid #1f2937;padding-top:4px">Authorised signatory</div></div></div></div>`);
+const md=mk.querySelector('.modal');md.style.width='fit-content';md.style.maxWidth='100%';md.style.padding='10px'}
+
+/* ===== Axis Bank Loans (Employee Apply + Accounts Team Credit Appraisal) ===== */
+let loanState={empId:null,prodIdx:0,cibil:745,extEmi:0,reqAmt:150000,rate:10.49,tenure:24,feePct:1.0,appIdx:null};
+function calcEmi(p,annualRate,months){if(p<=0||months<=0)return 0;const r=(annualRate/12)/100;if(r===0)return p/months;const f=Math.pow(1+r,months);return (p*r*f)/(f-1)}
+function calcMaxLoan(maxEmi,annualRate,months){if(maxEmi<=0||months<=0)return 0;const r=(annualRate/12)/100;if(r===0)return maxEmi*months;const f=Math.pow(1+r,months);return (maxEmi*(f-1))/(r*f)}
+function monthsSince(d){if(!d)return 0;const a=new Date(d+'T12:00:00'),b=new Date(TODAY+'T12:00:00');return Math.max(0,(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth()))}
+
+function empApplyLoan(){
+  const e=emp(S.me),prodIdx=+document.getElementById('el_prod').value,amt=+document.getElementById('el_amt').value,ten=+document.getElementById('el_ten').value,purp=document.getElementById('el_purp').value.trim();
+  if(!(amt>=5000)){toast('Enter a loan amount of at least ₹5,000');return}
+  const p=LOAN_PRODUCTS[prodIdx],estEmi=Math.round(calcEmi(amt,p.r,ten));
+  const ref='AXIS-APP-'+new Date().getFullYear()+'-'+String(S.loans.length+1).padStart(4,'0');
+  S.loans.unshift({ref,date:TODAY,empId:e.id,empName:e.name,empCode:e.code,product:p.n,prodIdx,cibil:0,reqAmt:amt,maxEligible:0,sanctionedAmt:0,rate:p.r,tenure:ten,emi:estEmi,procFee:Math.round(amt*(p.fee/100)),foir:0,status:'Pending',remarks:purp||'Employee self-application',linkPayroll:true,by:'Employee Self-Service'});
+  log('Employee Loan Applied',ref+' · '+e.name+' ('+inr(amt)+')');
+  toast('Loan application submitted: '+ref);render();
+}
+
+function loadAppForAppraisal(idx){
+  const l=S.loans[idx];if(!l)return;
+  loanState.empId=l.empId;loanState.reqAmt=l.reqAmt;loanState.tenure=l.tenure;
+  loanState.prodIdx=l.prodIdx!=null?l.prodIdx:0;
+  loanState.rate=LOAN_PRODUCTS[loanState.prodIdx].r;loanState.feePct=LOAN_PRODUCTS[loanState.prodIdx].fee;
+  loanState.appIdx=idx;
+  toast('Loaded '+l.ref+' into Credit Appraisal');render();
+}
+
+function loansV(){
+  if(isEmp()){
+    const mine=S.loans.filter(l=>l.empId==S.me);
+    return head('My Corporate Loans')+
+    `<div class="axis-hero"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div>${axisLogoSvg(28,true)}<div style="margin-top:6px;font-size:13px;opacity:.92">Apply for instant corporate salary & personal loans. Your request goes directly to the Accounts Team for credit appraisal.</div></div><div class="axis-badge"><span class="axis-dot"></span> Employee Loan Portal</div></div></div>`+
+    `<div class="card sec"><h3>Apply for Axis Bank Loan</h3><div class="fg">
+      <label class="lb">Loan Product<select id="el_prod">${LOAN_PRODUCTS.map((p,i)=>`<option value="${i}">${esc(p.n)} (${p.r}% p.a.)</option>`).join('')}</select></label>
+      <label class="lb">Requested Amount (₹) *<input id="el_amt" type="number" min="5000" step="5000" value="50000"></label>
+      <label class="lb">Tenure (Months)<select id="el_ten">${[6,12,18,24,36,48].map(m=>`<option value="${m}" ${m==12?'selected':''}>${m} months</option>`).join('')}</select></label>
+      <label class="lb">Purpose / Remarks<input id="el_purp" placeholder="e.g. Medical / Personal / Two-wheeler"></label>
+    </div><div class="row" style="margin-top:14px;margin-bottom:0"><button class="b axis" onclick="empApplyLoan()">Submit Loan Application</button></div></div>`+
+    `<div class="card tw"><b>My Loan Applications</b><table><tr><th>Ref ID</th><th>Product</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Tenure</th><th>Status</th><th></th></tr>${mine.map(l=>{const i=S.loans.indexOf(l);return `<tr><td><b>${esc(l.ref)}</b><br><span class="mu" style="font-size:11px">${l.date}</span></td><td>${esc(l.product)}</td><td class="n">${inr(l.reqAmt)}</td><td class="n"><b>${l.sanctionedAmt?inr(l.sanctionedAmt):'—'}</b></td><td class="n">${l.sanctionedAmt?inr(l.emi)+' × '+l.tenure+'m':'Est. '+inr(l.emi)}</td><td><span class="pill ${l.status}">${l.status}</span></td><td>${['Sanctioned','Disbursed'].includes(l.status)?`<button class="b g" onclick="sanctionLetter(${i})">Sanction Letter</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No loan applications yet.</td></tr>'}</table></div>`;
+  }
+
+  if(!isAcct())return head('Access Restricted')+'<div class="card">Exclusive to Accounts Team.</div>';
+  if(!S.emps.length)return head('Axis Bank Loans')+'<div class="card mu">No employees available.</div>';
+  if(!loanState.empId||!emp(loanState.empId))loanState.empId=S.emps[0].id;
+  const pendApps=S.loans.filter(l=>l.status=='Pending');
+  const activeLoans=S.loans.filter(l=>['Sanctioned','Disbursed'].includes(l.status));
+  const totalVol=activeLoans.reduce((a,l)=>a+l.sanctionedAmt,0),disbursedVol=S.loans.filter(l=>l.status=='Disbursed').reduce((a,l)=>a+l.sanctionedAmt,0);
+
+  return head('Axis Bank Loan & Credit Appraisal Desk')+
+  `<div class="axis-hero"><div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${axisLogoSvg(32,true)}<span style="opacity:.6;font-size:18px">×</span><span style="font-weight:700;font-size:16px">${esc(S.company?S.company.name:'Arctic HRMS')}</span></div><div style="margin-top:8px;font-size:13px;opacity:.92">Exclusive Accounts Team Credit Appraisal, Limit Calculator & Employee Loan Approval Desk</div></div><div class="axis-badge"><span class="axis-dot"></span> Axis Bank Tie-Up Active</div></div></div>`+
+  (pendApps.length?`<div class="card tw sec" style="border-color:#D9770666"><div class="row" style="justify-content:space-between"><b style="color:var(--warn)">${ic('warn')} Incoming Employee Loan Applications (${pendApps.length})</b><span class="mu">Click Appraise to load into calculator</span></div><table><tr><th>Ref ID</th><th>Employee</th><th>Product</th><th class="n">Requested</th><th>Tenure</th><th>Purpose</th><th></th></tr>${pendApps.map(l=>{const idx=S.loans.indexOf(l);return `<tr><td><b>${esc(l.ref)}</b></td><td>${esc(l.empName)}</td><td>${esc(l.product)}</td><td class="n"><b>${inr(l.reqAmt)}</b></td><td>${l.tenure}m</td><td>${esc(l.remarks)}</td><td><button class="b axis" onclick="loadAppForAppraisal(${idx})">Appraise &rarr;</button></td></tr>`}).join('')}</table></div>`:'')+
+  `<div class="grid"><div class="card kpi"><div class="kpi-ic"><span class="mu">Pending Queue</span><span class="ico">${ic('doc')}</span></div><b>${pendApps.length}</b></div><div class="card kpi"><div class="kpi-ic"><span class="mu">Sanctioned / Active</span><span class="ico">${ic('shield')}</span></div><b>${activeLoans.length}</b></div><div class="card kpi"><div class="kpi-ic"><span class="mu">Sanctioned Pool</span><span class="ico">${ic('loan')}</span></div><b style="color:var(--axis)">${inr(totalVol)}</b></div><div class="card kpi"><div class="kpi-ic"><span class="mu">Disbursed</span><span class="ico">${ic('check')}</span></div><b style="color:var(--ok)">${inr(disbursedVol)}</b></div></div>`+
+  `<div class="loan-grid"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="display:inline-flex;align-items:center;gap:6px;font-size:15px;color:var(--axis)">${ic('calc')} Credit Appraisal & Limit Calculator</b>${axisLogoSvg(20,false)}</div><div class="fg"><label class="lb">Select Employee *<select id="ln_emp" onchange="loanState.empId=+this.value;loanState.appIdx=null;updateLoanCalc()">${S.emps.map(e=>`<option value="${e.id}" ${e.id==loanState.empId?'selected':''}>${esc(e.name)} (${e.code})</option>`).join('')}</select></label><label class="lb">Axis Bank Loan Product<select id="ln_prod" onchange="onLoanProdChange(+this.value)">${LOAN_PRODUCTS.map((p,i)=>`<option value="${i}" ${i==loanState.prodIdx?'selected':''}>${esc(p.n)} (${p.r}%)</option>`).join('')}</select></label></div><div id="ln_snap" style="margin:12px 0"></div><div class="fg"><label class="lb">CIBIL Score: <b id="ln_cibil_v" style="color:var(--axis)">${loanState.cibil}</b><input id="ln_cibil" type="range" min="300" max="900" step="5" value="${loanState.cibil}" oninput="loanState.cibil=+this.value;updateLoanCalc()"></label><label class="lb">Existing EMIs (₹)<input id="ln_ext" type="number" min="0" value="${loanState.extEmi}" oninput="loanState.extEmi=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Requested Amount (₹)<input id="ln_req" type="number" min="5000" step="5000" value="${loanState.reqAmt}" oninput="loanState.reqAmt=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Interest Rate (% p.a.)<input id="ln_rate" type="number" min="5" max="28" step="0.05" value="${loanState.rate}" oninput="loanState.rate=Math.max(0,+this.value||0);updateLoanCalc()"></label><label class="lb">Tenure (Months)<select id="ln_ten" onchange="loanState.tenure=+this.value;updateLoanCalc()">${[6,12,18,24,36,48,60].map(m=>`<option value="${m}" ${m==loanState.tenure?'selected':''}>${m} months</option>`).join('')}</select></label><label class="lb">Processing Fee (%)<input id="ln_fee" type="number" min="0" max="5" step="0.25" value="${loanState.feePct}" oninput="loanState.feePct=Math.max(0,+this.value||0);updateLoanCalc()"></label></div></div><div class="card" id="ln_res_card"></div></div>`+
+  `<div class="card tw"><b>Axis Bank Loan Portfolio Register</b><table><tr><th>Ref ID</th><th>Employee</th><th>Product</th><th class="n">CIBIL</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Tenure</th><th>Status</th><th></th></tr>${S.loans.map((l,i)=>`<tr><td><b>${esc(l.ref)}</b><br><span class="mu" style="font-size:11px">${l.date}</span></td><td>${esc(l.empName)}</td><td>${esc(l.product)}</td><td class="n">${l.cibil||'—'}</td><td class="n">${inr(l.reqAmt)}</td><td class="n"><b style="color:var(--axis)">${l.sanctionedAmt?inr(l.sanctionedAmt):'—'}</b></td><td class="n">${l.sanctionedAmt?inr(l.emi)+' × '+l.tenure+'m':'—'}</td><td><span class="pill ${l.status}">${l.status}</span></td><td>${l.status=='Pending'?`<button class="b axis" onclick="loadAppForAppraisal(${i})">Appraise</button>`:''}${l.status=='Sanctioned'?`<button class="b ok" onclick="disburseLoan(${i})">Disburse</button> `:''}${['Sanctioned','Disbursed'].includes(l.status)?`<button class="b g" onclick="sanctionLetter(${i})">Letter</button> <button class="b g" onclick="showAmort(${l.sanctionedAmt},${l.rate},${l.tenure},'${esc(l.ref)}')">Schedule</button>`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">No loan records yet.</td></tr>'}</table></div>`;
+}
+
+function onLoanProdChange(idx){loanState.prodIdx=idx;const p=LOAN_PRODUCTS[idx];loanState.rate=p.r;loanState.feePct=p.fee;const rEl=document.getElementById('ln_rate'),fEl=document.getElementById('ln_fee');if(rEl)rEl.value=p.r;if(fEl)fEl.value=p.fee;updateLoanCalc()}
+function appraiseEmployee(){
+  const e=emp(loanState.empId),c=calc(e,MONTH),prod=LOAN_PRODUCTS[loanState.prodIdx],tenureMo=monthsSince(e.doj),netPay=Math.max(0,c.net),cibil=loanState.cibil;
+  let tier='High Risk',tierCol='var(--bad)',maxFoir=0.35,cibilMult=0.5;
+  if(cibil>=750){tier='Excellent (Prime)';tierCol='var(--ok)';maxFoir=0.55;cibilMult=1.0}
+  else if(cibil>=700){tier='Good (Standard)';tierCol='var(--blue)';maxFoir=0.50;cibilMult=0.9}
+  else if(cibil>=650){tier='Fair (Watchlist)';tierCol='var(--warn)';maxFoir=0.40;cibilMult=0.7}
+  const existingOblig=loanState.extEmi+(e.adv||0),availEmi=Math.max(0,(netPay*maxFoir)-existingOblig),emiBasedMax=calcMaxLoan(availEmi,loanState.rate,loanState.tenure),salaryCap=netPay*prod.maxMult*cibilMult;
+  let maxEligible=Math.floor(Math.min(emiBasedMax,salaryCap)/1000)*1000;
+  if(e.status!='Active'||cibil<600)maxEligible=0;
+  const emi=calcEmi(loanState.reqAmt,loanState.rate,loanState.tenure),totalPay=emi*loanState.tenure,totalInt=Math.max(0,totalPay-loanState.reqAmt),procFee=Math.round(loanState.reqAmt*(loanState.feePct/100)),foir=netPay>0?((existingOblig+emi)/netPay)*100:100;
+  const checks=[{ok:e.status=='Active',txt:'Employment: '+e.status},{ok:cibil>=700,warn:cibil>=650&&cibil<700,txt:`CIBIL ${cibil} — ${tier}`},{ok:foir<=maxFoir*100,warn:foir<=maxFoir*100+8,txt:`Post-Loan FOIR: ${foir.toFixed(1)}% (Cap ${(maxFoir*100).toFixed(0)}%)`}];
+  let verdict='Recommended for Approval',vCls='Approved';
+  if(e.status!='Active'||cibil<600||maxEligible<=0){verdict='Decline Recommended';vCls='Rejected'}
+  else if(loanState.reqAmt>maxEligible||foir>maxFoir*100){verdict='Cap Limit to '+inr(maxEligible);vCls='Pending'}
+  return {e,c,prod,tenureMo,netPay,tier,tierCol,maxFoir,existingOblig,availEmi,maxEligible,emi,totalPay,totalInt,procFee,foir,checks,verdict,vCls};
+}
+function updateLoanCalc(){
+  const a=appraiseEmployee(),cv=document.getElementById('ln_cibil_v'),snap=document.getElementById('ln_snap'),res=document.getElementById('ln_res_card');
+  if(cv){cv.textContent=loanState.cibil+' ('+a.tier+')';cv.style.color=a.tierCol}
+  if(snap)snap.innerHTML=`<div class="grid" style="margin-bottom:0;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div class="metric-box"><span class="mu" style="font-size:11px">Monthly Net Pay</span><b>${inr(a.netPay)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Department</span><b style="font-size:13px">${esc(a.e.dept)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Service</span><b style="font-size:13px">${a.tenureMo} mos</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Existing EMI/Adv</span><b style="font-size:13px">${inr(a.e.adv||0)}/mo</b></div></div>`;
+  if(res){
+    const foirClamped=Math.min(100,Math.max(0,a.foir)),gaugeCol=a.foir<=45?'var(--ok)':a.foir<=55?'var(--warn)':'var(--bad)',suggestedSanction=a.maxEligible>0?Math.min(loanState.reqAmt,a.maxEligible):0;
+    res.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="display:inline-flex;align-items:center;gap:6px;font-size:15px">${ic('shield')} Appraisal Verdict</b><span class="pill ${a.vCls}">${esc(a.verdict)}</span></div><div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><div class="metric-box axis-highlight"><span class="mu" style="font-size:11px">Max Eligible Limit</span><b style="color:var(--axis);font-size:21px">${inr(a.maxEligible)}</b></div><div class="metric-box"><span class="mu" style="font-size:11px">Estimated EMI</span><b style="font-size:21px">${inr(a.emi)}</b></div></div><div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>FOIR Utilization</span><b style="color:${gaugeCol}">${a.foir.toFixed(1)}%</b></div><div class="gauge-track"><div class="gauge-fill" style="width:${foirClamped}%;background:${gaugeCol}"></div></div></div><div class="chk-list">${a.checks.map(ch=>`<div class="chk-row"><span style="color:${ch.ok?'var(--ok)':ch.warn?'var(--warn)':'var(--bad)'};display:inline-flex">${ic(ch.ok?'check':'warn')}</span><span>${esc(ch.txt)}</span></div>`).join('')}</div><hr style="border:0;border-top:1px solid var(--bd);margin:12px 0"><div class="fg"><label class="lb">Sanction Limit (₹)<input id="ln_sanc" type="number" min="0" step="1000" value="${suggestedSanction}"></label><label class="lb">Remarks<input id="ln_rem" placeholder="Verified salary & CIBIL"></label></div><label class="chip" style="margin-top:8px"><input type="checkbox" id="ln_link" checked> Auto-deduct EMI from payroll on disbursement</label><div class="row" style="margin-top:10px;margin-bottom:0"><button class="b axis" onclick="submitLoanDecision('Sanctioned')">Approve & Sanction</button><button class="b g" onclick="showAmort(+document.getElementById('ln_sanc').value||loanState.reqAmt,loanState.rate,loanState.tenure,'Preview')">Schedule</button><button class="b g" style="color:var(--bad)" onclick="submitLoanDecision('Rejected')">Decline</button></div>`;
+  }
+}
+function submitLoanDecision(status){
+  const a=appraiseEmployee(),sancAmt=Math.max(0,+(document.getElementById('ln_sanc')?.value||0)),rem=(document.getElementById('ln_rem')?.value||'').trim(),linkPayroll=!!document.getElementById('ln_link')?.checked;
+  if(status=='Sanctioned'&&sancAmt<=0){toast('Enter a sanctioned limit > 0');return}
+  const finalEmi=Math.round(calcEmi(sancAmt,loanState.rate,loanState.tenure)),finalFoir=a.netPay>0?((a.existingOblig+finalEmi)/a.netPay)*100:100;
+  if(loanState.appIdx!=null&&S.loans[loanState.appIdx]){
+    Object.assign(S.loans[loanState.appIdx],{cibil:loanState.cibil,maxEligible:a.maxEligible,sanctionedAmt:status=='Rejected'?0:sancAmt,rate:loanState.rate,tenure:loanState.tenure,emi:status=='Rejected'?0:finalEmi,procFee:Math.round(sancAmt*(loanState.feePct/100)),foir:finalFoir,status,remarks:rem||S.loans[loanState.appIdx].remarks,linkPayroll,by:S.uname});
+    log('Axis Bank Loan '+status,S.loans[loanState.appIdx].ref+' · '+a.e.name);
+    loanState.appIdx=null;
+  }else{
+    const ref='AXIS-ARC-'+new Date().getFullYear()+'-'+String(S.loans.length+1).padStart(4,'0');
+    S.loans.unshift({ref,date:TODAY,empId:a.e.id,empName:a.e.name,empCode:a.e.code,product:a.prod.n,cibil:loanState.cibil,reqAmt:loanState.reqAmt,maxEligible:a.maxEligible,sanctionedAmt:status=='Rejected'?0:sancAmt,rate:loanState.rate,tenure:loanState.tenure,emi:status=='Rejected'?0:finalEmi,procFee:Math.round(sancAmt*(loanState.feePct/100)),foir:finalFoir,status,remarks:rem,linkPayroll,by:S.uname});
+    log('Axis Bank Loan '+status,ref+' · '+a.e.name);
+  }
+  toast('Loan '+status.toLowerCase());render();
+}
+function disburseLoan(idx){const l=S.loans[idx];if(!l||l.status!='Sanctioned')return;l.status='Disbursed';l.disbursedOn=TODAY;const e=emp(l.empId);if(e&&l.linkPayroll){e.adv=(e.adv||0)+l.emi;e.hist.push({d:TODAY,t:'Axis Bank Loan Disbursed',n:l.ref+' · '+inr(l.sanctionedAmt)+' (EMI '+inr(l.emi)+'/mo)'})}log('Axis Bank Loan Disbursed',l.ref+' · '+l.empName);toast('Disbursed '+inr(l.sanctionedAmt));render()}
+function showAmort(principal,rate,months,title){if(!(principal>0)){toast('Enter amount > 0');return}const emi=calcEmi(principal,rate,months),r=(rate/12)/100;let bal=principal,rows='';for(let m=1;m<=months;m++){const intr=bal*r,prin=Math.min(bal,emi-intr);bal=Math.max(0,bal-prin);rows+=`<tr><td>Month ${m}</td><td class="n">${inr(emi)}</td><td class="n">${inr(prin)}</td><td class="n">${inr(intr)}</td><td class="n">${inr(bal)}</td></tr>`}const mk=modal(`<div class="mhd"><div style="display:flex;align-items:center;gap:10px"><h3>Repayment Schedule — ${esc(title)}</h3>${axisLogoSvg(20,false)}</div><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="tw" style="max-height:55vh;overflow:auto"><table><tr><th>Installment</th><th class="n">EMI</th><th class="n">Principal</th><th class="n">Interest</th><th class="n">Balance</th></tr>${rows}</table></div><div class="row" style="margin-top:12px;margin-bottom:0"><button class="b g" onclick="closeM()">Close</button></div>`);mk.querySelector('.modal').style.width='min(660px,100%)'}
+function sanctionLetter(idx){const l=S.loans[idx],e=emp(l.empId)||{},co=S.company||{name:'Arctic HRMS'};const mk=modal(`<div class="a4bar row"><button class="b axis" onclick="window.print()">Print / Save PDF</button><button class="b g" onclick="closeM()">Close</button></div><div class="slip" style="border:2px solid #97144D;max-width:740px"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #97144D;padding-bottom:12px;margin-bottom:14px">${axisLogoSvg(32,false)}<div style="text-align:right"><div style="font-weight:700;font-size:15px;color:#97144D">CORPORATE LOAN SANCTION LETTER</div><div style="font-size:12px">Ref: ${esc(l.ref)} · Date: ${dm(l.date)}</div></div></div><p><b>To:</b> ${esc(l.empName)} (${esc(l.empCode)})<br><b>Employer:</b> ${esc(co.legal||co.name)}</p><table style="margin:12px 0"><tr><td><b>Loan Product</b></td><td>${esc(l.product)}</td><td><b>Status</b></td><td><b>${esc(l.status)}</b></td></tr><tr><td><b>Sanctioned Limit</b></td><td><b>${inr(l.sanctionedAmt)}</b></td><td><b>Interest Rate</b></td><td>${l.rate}% p.a.</td></tr><tr><td><b>Monthly EMI</b></td><td><b>${inr(l.emi)}</b></td><td><b>Tenure</b></td><td>${l.tenure} Months</td></tr><tr><td><b>Bank A/C</b></td><td>${esc(e.bank||'On file')}</td><td><b>IFSC</b></td><td>${esc(e.ifsc||'On file')}</td></tr></table><p><b>Amount in Words:</b> ${W(l.sanctionedAmt)}</p><div style="display:flex;justify-content:space-between;margin-top:34px"><div><b>Sanctioned By</b><br>${esc(l.by)}</div><div style="text-align:right"><b>Axis Bank Corporate Desk</b><br>Authorised Signatory</div></div></div>`);mk.querySelector('.modal').style.width='min(790px,100%)'}
+
+/* ===== Attendance, Leave, Employees, Users, Expenses, Helpdesk, Setup, Audit ===== */
+function status(id,d){const k=S.att[id+'|'+d];if(k)return k.s;const e=emp(id);if(!e||d<e.doj)return '';if((e.wo||[0]).includes(new Date(d+'T12:00:00').getDay()))return 'WO';if(S.holidays.some(h=>h.d==d))return 'HOL';return d>=TODAY?'':'A'}
+function muster(id,m){const r={P:0,A:0,H:0,L:0};for(let i=1;i<=daysIn(m);i++){const s=status(id,m+'-'+String(i).padStart(2,'0'));if(s=='P'||s=='WFH'||s=='OD')r.P++;else if(s=='H')r.H++;else if(s=='L')r.L++;else if(s=='A')r.A++}return r}
+function punch(){if(!S.me){toast('Punch in is for employee accounts');return}const k=S.me+'|'+TODAY;if(S.att[k]&&S.att[k].out){toast('Already punched out today');return}if(S.att[k]){S.att[k].out=new Date().toTimeString().slice(0,5);toast('Punched out at '+S.att[k].out);render();return}ask('Punch in',[{i:'w',l:'Work mode',o:['Office','WFH','Field / on duty']}],v=>{const n=new Date(),t=n.toTimeString().slice(0,5),e=emp(S.me),sh=S.shifts.find(x=>x.n==e.shift)||S.shifts[0],[h,mi]=sh.s.split(':').map(Number),late=n.getHours()*60+n.getMinutes()>h*60+mi+(+sh.g||0);S.att[k]={s:v.w=='WFH'?'WFH':v.w.startsWith('Field')?'OD':'P',in:t,late};toast('Punched in at '+t+(late?' (late)':''));render()},'Punch in')}
+let aE=null,aM=MONTH;
+function attV(){const ids=visible(),canEditAtt=admin()||isGM()||duPerm('editAtt');if(!ids.length)return head('Attendance')+'<div class="card mu">No employees in scope.</div>';if(!aE||!ids.includes(aE))aE=ids.includes(S.me)?S.me:ids[0];const e=emp(aE),sm=muster(aE,aM),first=new Date(aM+'-01T12:00:00').getDay();let cells=['S','M','T','W','T','F','S'].map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(first);for(let i=1;i<=daysIn(aM);i++){const d=aM+'-'+String(i).padStart(2,'0'),s=status(aE,d),r=S.att[aE+'|'+d],c=SC[s],h=S.holidays.find(x=>x.d==d);cells+=`<button class="cd" style="${c?`border-left-color:${c[1]};background:${c[1]}1A`:''}" onclick="dayClick('${d}')"><i>${i}</i>${c?c[0]:''}${r&&r.in&&r.in!='—'&&r.in!='reg'?`<br>${r.in}${r.out?'-'+r.out:''}`:''}${r&&r.late?'<br>Late':''}${h?'<br>'+esc(h.n):''}</button>`}const pk=S.att[S.me+'|'+TODAY],RG=S.reg.filter(r=>ids.includes(r.emp)),canDecideReg=canEditAtt||S.role=='Manager';return head('Attendance')+(S.me?`<div class="card sec"><div class="row" style="margin:0"><b>Today ${TODAY}</b><span class="pill ${pk&&pk.s=='A'?'A':'P'}">${pk?pk.in+(pk.out?' to '+pk.out:' (on shift)'):'Not punched in'}</span><button class="b" onclick="punch()">${pk&&!pk.out?'Punch out':'Punch in'}</button></div></div>`:'')+`<div class="card sec"><div class="row">${ids.length>1?`<select onchange="aE=+this.value;render()">${ids.map(i=>`<option value="${i}" ${i==aE?'selected':''}>${esc(emp(i).name)} (${emp(i).code})</option>`).join('')}</select>`:`<b>${esc(e.name)}</b>`}<button class="b g" onclick="aM=shiftM(aM,-1);render()">Previous</button><input type="month" value="${aM}" onchange="aM=this.value||aM;render()"><button class="b g" onclick="aM=shiftM(aM,1);render()">Next</button>${canEditAtt?'<button class="b g" onclick="manualAtt()">Manual entry</button><button class="b g" onclick="bulkMark()">Bulk mark</button>':''}</div><div class="tw"><div class="cal">${cells}</div></div><p>Present ${sm.P}, LOP ${sm.A}, half-days ${sm.H}, leave ${sm.L}.</p></div><div class="card tw sec"><b>Regularization requests</b><table><tr><th>Employee</th><th>Date</th><th>Requested</th><th>Reason</th><th>Status</th><th></th></tr>${RG.map(r=>{const i=S.reg.indexOf(r);return `<tr><td>${esc(emp(r.emp).name)}</td><td>${r.d}</td><td>${SC[r.s][0]}</td><td>${esc(r.why)}</td><td><span class="pill ${r.st}">${r.st}</span></td><td>${r.st=='Pending'&&r.emp!=S.me&&canDecideReg?`<button class="b" onclick="regDec(${i},1)">Approve</button> <button class="b g" onclick="regDec(${i},0)">Reject</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="mu">No requests.</td></tr>'}</table></div>`}
+function dayClick(d){const own=aE==S.me,mgr=S.role=='Manager'&&!own,canEdit=admin()||isGM()||duPerm('editAtt')||mgr;if(canEdit)ask('Edit '+d+' for '+emp(aE).name,[{i:'s',l:'Status',o:ST.map(x=>x[1])},{i:'r',l:'Remark'}],v=>{S.att[aE+'|'+d]={s:ST.find(x=>x[1]==v.s)[0],in:'—'};log('Attendance edited',emp(aE).name+' '+d);toast('Updated');render()});else if(own&&d<=TODAY)ask('Correction request for '+d,[{i:'s',l:'Correct status',o:ST.slice(0,5).map(x=>x[1])},{i:'r',l:'Reason'}],v=>{S.reg.push({emp:aE,d,s:ST.find(x=>x[1]==v.s)[0],why:v.r,st:'Pending'});toast('Request sent');render()},'Send request')}
+function regDec(i,ok){const r=S.reg[i];r.st=ok?'Approved':'Rejected';if(ok)S.att[r.emp+'|'+r.d]={s:r.s,in:'reg'};toast(r.st);render()}
+function manualAtt(){const pool=S.emps.filter(e=>visible().includes(e.id));ask('Manual attendance',[{i:'e',l:'Employee',o:pool.map(e=>e.code+' '+e.name)},{i:'d',l:'Date',t:'date',v:TODAY},{i:'s',l:'Status',o:ST.map(x=>x[1])}],v=>{const e=S.emps.find(x=>x.code==v.e.split(' ')[0]);S.att[e.id+'|'+v.d]={s:ST.find(x=>x[1]==v.s)[0],in:'—'};toast('Saved');render()})}
+function bulkMark(){const ids=visible();ask('Bulk attendance',[{i:'d',l:'Date',t:'date',v:TODAY},{i:'s',l:'Status',o:ST.map(x=>x[1])},{i:'g',l:'Department',o:['All',...S.depts.map(d=>d.n)]}],v=>{const L=S.emps.filter(e=>ids.includes(e.id)&&e.status=='Active'&&(v.g=='All'||e.dept==v.g));L.forEach(e=>S.att[e.id+'|'+v.d]={s:ST.find(x=>x[1]==v.s)[0],in:'—'});toast(L.length+' updated');render()})}
+
+function lvV(){const ids=visible(),mine=isEmp()?[S.me]:ids,canApprove=!isEmp()&&(!isDept()||duPerm('approveLv'));const bal=S.emps.filter(e=>mine.includes(e.id)).map(e=>`<tr><td>${esc(e.name)}</td>${LT.map(t=>{const b=S.bal[e.id][t];return `<td class="n">${b.open+b.acc-b.used}</td>`}).join('')}</tr>`).join('');const ls=S.leaves.filter(l=>ids.includes(l.emp));return head('Leave',`<button class="b" onclick="applyL()">Apply for leave</button>`+(admin()||duPerm('approveLv')?'<button class="b g" onclick="adjust()">Adjust balance</button>':''))+`<div class="card tw sec"><b>Closing balances</b><table><tr><th>Employee</th><th class="n">CL</th><th class="n">SL</th><th class="n">EL</th></tr>${bal}</table></div><div class="card tw"><b>Requests</b><table><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th class="n">Days</th><th>Status</th><th></th></tr>${ls.map(l=>`<tr><td>${esc(emp(l.emp).name)}</td><td>${l.t}</td><td>${l.f}</td><td>${l.to}</td><td class="n">${l.n}</td><td><span class="pill ${l.st}">${l.st}</span></td><td>${l.st=='Pending'&&canApprove&&l.emp!=S.me?`<button class="b" onclick="decide(${S.leaves.indexOf(l)},1)">Approve</button> <button class="b g" onclick="decide(${S.leaves.indexOf(l)},0)">Reject</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">No requests.</td></tr>'}</table></div>`}
+function applyL(){const who=isEmp()?`<input type="hidden" id="le" value="${S.me}">`:`<select id="le">${S.emps.filter(e=>visible().includes(e.id)).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>`;modal(`<div class="mhd"><h3>Apply for leave</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="row">${who}<select id="lt">${LT.map(t=>`<option>${t}</option>`).join('')}<option value="LOP">Unpaid (LOP)</option></select></div><div class="row"><input id="lf" type="date" value="${TODAY}"><input id="lo" type="date" value="${TODAY}"></div><div class="row" style="margin-bottom:0"><button class="b" onclick="saveL()">Submit</button><button class="b g" onclick="closeM()">Cancel</button></div>`)}
+function saveL(){const g=i=>document.getElementById(i).value,f=g('lf'),to=g('lo');if(to<f){toast('Invalid dates');return}let n=0;for(let d=new Date(f);d<=new Date(to);d.setDate(d.getDate()+1))if(d.getDay()!=0)n++;const t=g('lt'),id=+g('le');if(t!='LOP'){const b=S.bal[id][t];if(b.open+b.acc-b.used<n){toast('Insufficient balance');return}}S.leaves.push({emp:id,t,f,to,n,st:'Pending'});closeM();toast('Submitted');render()}
+function decide(i,ok){const l=S.leaves[i];l.st=ok?'Approved':'Rejected';if(ok){if(l.t!='LOP')S.bal[l.emp][l.t].used+=l.n;for(let d=new Date(l.f);d<=new Date(l.to);d.setDate(d.getDate()+1)){const k=d.toISOString().slice(0,10);if(d.getDay()!=0)S.att[l.emp+'|'+k]={s:l.t=='LOP'?'A':'L',in:'—'}}}toast('Leave '+l.st.toLowerCase());render()}
+function adjust(){modal(`<div class="mhd"><h3>Adjust leave balance</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="row"><select id="ae">${S.emps.filter(e=>visible().includes(e.id)).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select><select id="at">${LT.map(t=>`<option>${t}</option>`).join('')}</select><input id="av" type="number" placeholder="+/- days"></div><div class="row" style="margin-bottom:0"><button class="b" onclick="saveAdj()">Save</button><button class="b g" onclick="closeM()">Cancel</button></div>`)}
+function saveAdj(){const g=i=>document.getElementById(i).value;if(!+g('av'))return;S.bal[g('ae')][g('at')].acc+=+g('av');closeM();toast('Updated');render()}
+
+let eq='',ed='All';
+function empV(){const ids=visible(),sal=admin()||fin()||duPerm('viewSal'),canAdd=admin()||isGM()||duPerm('editEmp'),L=S.emps.filter(e=>ids.includes(e.id)&&(ed=='All'||e.dept==ed)&&(!eq||(e.name+e.code+e.des).toLowerCase().includes(eq.toLowerCase())));return head(isAcct()?'Employees (Financial & Bank Info)':'Employees',canAdd?'<button class="b" onclick="modal(empForm(isDept()?{dept:curDU().dept}:{}))">Add employee</button>':'')+`<div class="row"><input placeholder="Search name, code or role" value="${esc(eq)}" onchange="eq=this.value;render()"><select onchange="ed=this.value;render()"><option>All</option>${S.depts.map(d=>`<option ${d.n==ed?'selected':''}>${esc(d.n)}</option>`).join('')}</select></div><div class="card tw"><table><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Role</th><th class="n">Basic</th><th>Status</th><th></th></tr>${L.map(e=>`<tr><td>${e.code}</td><td><span class="nm">${av(e.name)}${esc(e.name)}</span></td><td>${esc(e.dept)}</td><td>${esc(e.des)}</td><td>${e.role}</td><td class="n">${sal||e.id==S.me?inr(e.basic):'—'}</td><td><span class="pill ${e.banned?'Suspended':e.frozen?'Frozen':e.status}">${e.banned?'Banned':e.frozen?'Frozen':e.status}</span></td><td><button class="b g" onclick="openEmp(${e.id})">Open</button></td></tr>`).join('')||'<tr><td colspan="8" class="mu">No employees.</td></tr>'}</table></div>`}
+function empForm(e){e=e||{};const sa=isSA(),I=(i,l,t,p)=>`<label class="lb">${l}<input id="f_${i}" type="${t||'text'}" value="${esc(e[i])}" placeholder="${p||''}"></label>`,Sl=(i,l,o,v,dis)=>`<label class="lb">${l}<select id="f_${i}" ${dis?'disabled':''}>${o.map(x=>`<option value="${esc(x[0])}" ${x[0]==v?'selected':''}>${esc(x[1])}</option>`).join('')}</select></label>`;return `<div class="mhd"><h3>${e.id?'Edit '+esc(e.name):'Add employee'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><datalist id="dl">${S.depts.filter(d=>!d.arch).map(d=>`<option value="${esc(d.n)}">`).join('')}</datalist><div class="fg">${I('name','Full name *')}<label class="lb">Department *<input id="f_dept" list="dl" value="${esc(e.dept)}"></label>${I('sub','Sub-department')}${I('des','Designation')}${Sl('mgr','Reporting manager',[['','None'],...S.emps.filter(x=>x.id!=e.id).map(x=>[x.id,x.name])],e.mgr||'')}${I('doj','Date of joining','date')}${Sl('shift','Shift',S.shifts.map(s=>[s.n,s.n]),e.shift||'General')}${I('basic','Monthly basic *','number')}${I('hostel','Hostel allowance','number')}${Sl('role','Access role',ROLES.map(r=>[r,r]),e.role||'Employee',!sa)}${I('phone','Phone')}${I('pan','PAN')}${I('uan','UAN')}${I('bank','Bank A/C')}${I('ifsc','IFSC')}</div><div class="row" style="margin-top:16px;margin-bottom:0"><button class="b" onclick="saveEmpF(${e.id||0})">${e.id?'Save':'Create'}</button><button class="b g" onclick="closeM()">Cancel</button></div>`}
+function saveEmpF(id){const g=i=>document.getElementById('f_'+i)?.value.trim()||'';if(!g('name')||!g('dept')||!(+g('basic')>0)){toast('Name, department & basic required');return}const o={name:g('name'),dept:g('dept'),sub:g('sub')||'General',des:g('des')||'Staff',mgr:g('mgr')?+g('mgr'):null,doj:g('doj')||TODAY,shift:g('shift'),basic:+g('basic'),hostel:+g('hostel')||0,phone:g('phone'),pan:g('pan').toUpperCase(),uan:g('uan'),bank:g('bank'),ifsc:g('ifsc').toUpperCase()};if(isSA())o.role=g('role');if(!S.depts.find(d=>d.n==o.dept))S.depts.push({n:o.dept,subs:[],arch:false});if(id){Object.assign(emp(id),o);toast('Updated');refresh(id)}else{const e=mkEmp(o);if(isDept()){const u=curDU();if(u&&!u.empIds.includes(e.id))u.empIds.push(e.id)}toast('Created '+e.code+' (pw: Welcome@123)');refresh()}}
+function openEmp(id){const e=emp(id),ad=admin()||isGM()||duPerm('editEmp'),sa=isSA(),sal=admin()||fin()||duPerm('viewSal')||S.me==id,c=calc(e,MONTH),kv=(a,b)=>`<div class="lb">${a}<span style="color:var(--tx);font-size:14px">${esc(b)||'—'}</span></div>`,bt=(l,f,g)=>`<button class="b ${g?'g':''}" onclick="${f}">${l}</button>`;modal(`<div class="mhd"><h3>${esc(e.name)} <span class="pill ${e.banned?'Suspended':e.frozen?'Frozen':e.status}">${e.banned?'Banned':e.frozen?'Frozen':e.status}</span></h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="fg">${kv('Code',e.code)}${kv('Role',e.role)}${kv('Department',e.dept+' / '+e.sub)}${kv('Designation',e.des)}${kv('PAN',e.pan)}${kv('Bank',e.bank?e.bank+' / '+e.ifsc:'')}${sal?kv('Basic',inr(e.basic)):''}${sal?kv('Net Pay',inr(c.net)):''}</div><div class="row" style="margin-top:16px;margin-bottom:0">${ad?bt('Edit','closeAll();modal(empForm(emp('+id+')))'):''}${admin()||fin()?bt('Revise salary','revise('+id+')','g')+bt(e.frozen?'Unfreeze':'Freeze salary','closeM();toggleFreeze('+id+')','g'):''}${sa?bt('Reset pw','resetPw(\'e\','+id+')','g')+bt(e.banned?'Unban':'Ban','banToggle(\'e\','+id+')','g'):''}<button class="b g" onclick="closeM()">Close</button></div>`)}
+function revise(id){const e=emp(id);ask('Revise salary — '+e.name,[{i:'t',l:'Type',o:['Percent','Flat amount']},{i:'v',l:'Value',t:'number'}],v=>{const n=+v.v;if(!(n>0))return false;e.basic=v.t=='Percent'?Math.round(e.basic*(1+n/100)):Math.round(e.basic+n);toast('Salary revised');refresh(id)})}
+function resetPw(k,id){const u=acct(k,id);ask('Reset password — '+u.name,[{i:'p',l:'New password',v:'Welcome@123'}],v=>{if(v.p.length<6)return false;u.pw=v.p;toast('Password reset');refresh(k=='e'?id:0)})}
+function banToggle(k,id){const u=acct(k,id);if(k=='a'&&S.sess.t=='sa'&&S.sess.id==id){toast('Cannot ban yourself');return}u.banned=!u.banned;toast(u.banned?'Banned':'Unbanned');refresh(k=='e'?id:0)}
+
+function idTaken(id,ignore){const l=id.toLowerCase();if(ignore&&ignore.toLowerCase()==l)return false;return S.admins.some(a=>a.id.toLowerCase()==l)||S.acctUsers.some(a=>a.id.toLowerCase()==l)||S.deptUsers.some(a=>a.id.toLowerCase()==l)||S.emps.some(e=>e.code.toLowerCase()==l)}
+function usrV(){
+  const sa=isSA();
+  const duRows=S.deptUsers.map(u=>`<tr><td><b>${esc(u.id)}</b></td><td>${esc(u.name)}</td><td>${esc(u.dept)}</td><td><span class="tag">${esc(u.level)}</span> ${esc(u.title)}</td><td>${u.scope=='dept'?'All in '+esc(u.dept):(u.empIds||[]).length+' selected'}</td><td><span class="pill ${u.banned?'Suspended':'Approved'}">${u.banned?'Banned':'Active'}</span></td><td><button class="b g" onclick="openDeptUserForm('${esc(u.id)}')">Edit / Perms</button> <button class="b g" onclick="resetPw('dept','${esc(u.id)}')">Reset pw</button></td></tr>`).join('');
+  const acctRows=S.acctUsers.map(u=>`<tr><td><b>${esc(u.id)}</b></td><td>${esc(u.name)}</td><td><span class="tag axis-t">Accounts · Payroll, NEFT, Mandates & Axis Loans</span></td><td><span class="pill ${u.banned?'Suspended':'Approved'}">${u.banned?'Banned':'Active'}</span></td><td><button class="b g" onclick="resetPw('acct','${esc(u.id)}')">Reset pw</button></td></tr>`).join('');
+  return head('Users & Access',sa?`<button class="b" onclick="openDeptUserForm()">${ic('dept')} Add departmental user</button><button class="b axis" onclick="addAcctUser()">${ic('loan')} Add Accounts user</button><button class="b g" onclick="addSA()">Add Super Admin</button>`:'')+
+  `<div class="card tw sec"><b>Departmental Users</b><table><tr><th>User ID</th><th>Name</th><th>Dept</th><th>Title</th><th>Scope</th><th>Status</th><th></th></tr>${duRows||'<tr><td colspan="7" class="mu">No departmental users yet.</td></tr>'}</table></div>`+
+  `<div class="card tw sec"><b style="color:var(--axis)">Accounts Team Users (ID: 200526 · Default: Welcome@123)</b><table><tr><th>User ID</th><th>Name</th><th>Access</th><th>Status</th><th></th></tr>${acctRows}</table></div>`+
+  `<div class="card tw"><b>Super Admins & Employees</b><table><tr><th>User ID</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr>${S.admins.map(a=>`<tr><td>${esc(a.id)}</td><td>${esc(a.name)}</td><td>Super Admin</td><td><span class="pill Approved">Active</span></td><td><button class="b g" onclick="resetPw('a','${esc(a.id)}')">Reset pw</button></td></tr>`).join('')}${S.emps.map(e=>`<tr><td>${e.code}</td><td>${esc(e.name)}</td><td><select onchange="setRole(${e.id},this.value)">${ROLES.map(r=>`<option ${r==e.role?'selected':''}>${r}</option>`).join('')}</select></td><td><span class="pill ${e.banned?'Suspended':'Approved'}">${e.banned?'Banned':'Active'}</span></td><td><button class="b g" onclick="resetPw('e',${e.id})">Reset pw</button></td></tr>`).join('')}</table></div>`;
+}
+function setRole(id,r){emp(id).role=r;toast('Role updated');render()}
+function addSA(){ask('Add Super Admin',[{i:'n',l:'Name'},{i:'u',l:'User ID'},{i:'p',l:'Password',t:'password'}],v=>{if(!v.n||!v.u||v.p.length<8||idTaken(v.u))return false;S.admins.push({id:v.u,pw:v.p,name:v.n,banned:false});toast('Added');render()})}
+function addAcctUser(){ask('Add Accounts User',[{i:'n',l:'Name'},{i:'u',l:'User ID'},{i:'p',l:'Password',v:'Welcome@123'}],v=>{if(!v.n||!v.u||idTaken(v.u))return false;S.acctUsers.push({id:v.u,pw:v.p,name:v.n,dept:'Accounts',banned:false});toast('Added');render()})}
+function openDeptUserForm(editId){const u=editId?S.deptUsers.find(x=>x.id==editId):null,defPerms=u?u.perms:{viewEmp:true,viewAtt:true,editAtt:true,approveLv:true},defDept=u?u.dept:(S.depts[0]?.n||'Operations'),defLevel=u?u.level:'HOD',defTitle=u?u.title:(defLevel+' of '+defDept),defScope=u?u.scope:'selected',defEmps=u?(u.empIds||[]):[];const m=modal(`<div class="mhd"><h3>${u?'Edit':'Add'} Departmental User</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><div class="fg"><label class="lb">Name *<input id="du_n" value="${esc(u?u.name:'')}"></label><label class="lb">User ID *<input id="du_id" value="${esc(u?u.id:'')}" ${u?'readonly':''}></label><label class="lb">Department<select id="du_dept" onchange="duAutoTitle()">${S.depts.map(d=>`<option ${d.n==defDept?'selected':''}>${esc(d.n)}</option>`).join('')}</select></label><label class="lb">Level<select id="du_lvl" onchange="duAutoTitle()">${DEPT_LEVELS.map(l=>`<option ${l==defLevel?'selected':''}>${esc(l)}</option>`).join('')}</select></label><label class="lb">Title<input id="du_title" value="${esc(defTitle)}"></label>${u?'':`<label class="lb">Password<input id="du_pw" value="Welcome@123"></label>`}</div><div style="margin-top:12px"><b>Employees Under This User</b><div class="row" style="margin:6px 0"><label class="chip"><input type="radio" name="du_scope" value="selected" ${defScope=='selected'?'checked':''} onchange="document.getElementById('du_epick').style.display='grid'"> Specific</label><label class="chip"><input type="radio" name="du_scope" value="dept" ${defScope=='dept'?'checked':''} onchange="document.getElementById('du_epick').style.display='none'"> Entire Dept</label></div><div id="du_epick" class="emp-pick" style="display:${defScope=='selected'?'grid':'none'}">${S.emps.map(e=>`<label class="perm-item"><input type="checkbox" class="du_ec" value="${e.id}" ${defEmps.includes(e.id)?'checked':''}><span>${esc(e.name)} (${esc(e.dept)})</span></label>`).join('')}</div></div><div style="margin-top:12px"><b>Portal Permissions</b><div class="perm-grid">${DEPT_PERMS.map(([k,l])=>`<label class="perm-item"><input type="checkbox" id="du_p_${k}" ${defPerms[k]?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div><div class="row" style="margin-top:14px;margin-bottom:0"><button class="b" onclick="saveDeptUser(${u?`'${esc(u.id)}'`:'null'})">Save</button><button class="b g" onclick="closeM()">Cancel</button></div>`);m.querySelector('.modal').style.width='min(680px,100%)'}
+function duAutoTitle(){const d=document.getElementById('du_dept').value,l=document.getElementById('du_lvl').value,t=document.getElementById('du_title');if(t)t.value=l+' of '+d}
+function saveDeptUser(editId){const G=i=>document.getElementById(i)?.value.trim()||'',name=G('du_n'),id=G('du_id'),dept=G('du_dept'),level=G('du_lvl'),title=G('du_title')||(level+' of '+dept);if(!name||!id||idTaken(id,editId)){toast('Fill unique ID & name');return}const scope=document.querySelector('input[name="du_scope"]:checked')?.value||'selected',empIds=[...document.querySelectorAll('.du_ec:checked')].map(x=>+x.value),perms={};DEPT_PERMS.forEach(([k])=>perms[k]=!!document.getElementById('du_p_'+k)?.checked);if(editId)Object.assign(S.deptUsers.find(x=>x.id==editId),{name,dept,level,title,scope,empIds,perms});else S.deptUsers.push({id,pw:G('du_pw')||'Welcome@123',name,dept,level,title,scope,empIds,perms,banned:false});closeM();toast('Saved');render()}
+
+function expV(){const ids=visible(),L=S.exp.filter(x=>ids.includes(x.emp)),canApprove=!isEmp()&&(!isDept()||duPerm('approveExp'));return head('Expenses',S.me?'<button class="b" onclick="newExp()">New claim</button>':'')+`<div class="card tw"><table><tr><th>Employee</th><th>Date</th><th>Category</th><th>Note</th><th class="n">Amount</th><th>Status</th><th></th></tr>${L.map(x=>{const i=S.exp.indexOf(x);return `<tr><td>${esc(emp(x.emp).name)}</td><td>${x.d}</td><td>${x.cat}</td><td>${esc(x.note)}</td><td class="n">${inr(x.amt)}</td><td><span class="pill ${x.st}">${x.st}</span></td><td>${x.st=='Pending'&&x.emp!=S.me&&canApprove?`<button class="b" onclick="expDec(${i},1)">Approve</button> <button class="b g" onclick="expDec(${i},0)">Reject</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="mu">No claims.</td></tr>'}</table></div>`}
+function newExp(){ask('New expense claim',[{i:'c',l:'Category',o:['Travel','Food','Client','Internet','Other']},{i:'a',l:'Amount',t:'number'},{i:'d',l:'Date',t:'date',v:TODAY},{i:'n',l:'Note'}],v=>{if(!(+v.a>0))return false;S.exp.push({emp:S.me,cat:v.c,amt:+v.a,d:v.d||TODAY,note:v.n,st:'Pending'});toast('Submitted');render()})}
+function expDec(i,ok){S.exp[i].st=ok?'Approved':'Rejected';toast(S.exp[i].st);render()}
+
+function deskV(){const ids=visible(),T=S.tix.filter(t=>admin()||fin()||isGM()||ids.includes(t.emp)),canRes=!isEmp()&&(!isDept()||duPerm('resolveTix'));return head('Helpdesk & Wall',(S.me?'<button class="b" onclick="newTix()">Raise ticket</button>':'')+(admin()||isGM()?'<button class="b g" onclick="newAnn()">Post announcement</button>':''))+`<div class="card sec"><b>Announcements</b>${S.ann.map(a=>`<p><b>${esc(a.t)}</b> — ${esc(a.b)} <span class="mu">(${a.d})</span></p>`).join('')||'<p class="mu">No announcements.</p>'}</div><div class="card tw"><b>Tickets</b><table><tr><th>Raised by</th><th>Category</th><th>Subject</th><th>Status</th><th>Reply</th><th></th></tr>${T.map(t=>{const i=S.tix.indexOf(t);return `<tr><td>${esc(emp(t.emp)?.name||'')}</td><td>${t.c}</td><td>${esc(t.s)}</td><td><span class="pill ${t.st=='Open'?'Pending':'Approved'}">${t.st}</span></td><td>${esc(t.r)}</td><td>${t.st=='Open'&&canRes?`<button class="b" onclick="resTix(${i})">Resolve</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="mu">No tickets.</td></tr>'}</table></div>`}
+function newTix(){ask('Raise ticket',[{i:'c',l:'Category',o:['Payroll','HR','IT']},{i:'s',l:'Subject'}],v=>{if(!v.s)return false;S.tix.push({emp:S.me,c:v.c,s:v.s,st:'Open',r:''});toast('Raised');render()})}
+function resTix(i){ask('Resolve ticket',[{i:'r',l:'Reply'}],v=>{S.tix[i].st='Resolved';S.tix[i].r=v.r;toast('Resolved');render()})}
+function newAnn(){ask('Post announcement',[{i:'t',l:'Title'},{i:'b',l:'Message'}],v=>{if(!v.t)return false;S.ann.unshift({t:v.t,b:v.b,d:TODAY});toast('Posted');render()})}
+
+let pendLogo=null;
+const CF=[['name','Company name *'],['legal','Legal entity *'],['ind','Industry *'],['gstin','GSTIN'],['pan','PAN'],['city','City *'],['state','State *'],['addr','Address']];
+function mkEmp(o){const id=S.emps.length?Math.max(...S.emps.map(e=>e.id))+1:1;const e={id,code:((S.company&&S.company.prefix)||'ARC')+'-'+new Date().getFullYear()+'-'+String(id).padStart(4,'0'),status:'Active',role:'Employee',banned:false,frozen:false,freezeReason:'',pw:'Welcome@123',mgr:null,doj:TODAY,hra:.4,da:.1,hostel:0,conv:1600,adv:0,shift:'General',wo:[0],bonus:{},hist:[],pan:'',uan:'',bank:'',ifsc:'',phone:'',pemail:'',gender:'',dob:'',addr:'',emg:'',...o};e.email=e.email||(e.name.split(' ')[0].toLowerCase()+id+'@arctic.com');S.bal[id]={CL:{open:6,acc:0,used:0},SL:{open:6,acc:0,used:0},EL:{open:12,acc:0,used:0}};S.emps.push(e);return e}
+function coV(){const c=S.company;return head('Company Setup',admin()?'<button class="b" onclick="editCo()">'+(c?'Edit':'Setup')+' Company</button>':'')+`<div class="card sec">${c?`<b>${esc(c.name)}</b> (${esc(c.legal)})<br><span class="mu">${esc(c.addr||'')}, ${esc(c.city)}, ${esc(c.state)}</span>`:'<span class="mu">No company configured yet.</span>'}</div><div class="card tw"><b>Departments</b><div class="row" style="margin-top:8px"><button class="b g" onclick="addDept()">Add Department</button></div><table><tr><th>Department</th><th>Headcount</th></tr>${S.depts.map(d=>`<tr><td>${esc(d.n)}</td><td>${S.emps.filter(e=>e.dept==d.n&&e.status=='Active').length}</td></tr>`).join('')}</table></div>`}
+function editCo(){const c=S.company||{};ask('Company Details',CF.map(([k,l])=>({i:k,l,v:c[k]||''})),v=>{if(!v.name||!v.legal||!v.city||!v.state){toast('Fill required fields');return false}S.company={...(S.company||{}),...v};toast('Company saved');render()})}
+function addDept(){ask('Add Department',[{i:'n',l:'Name'}],v=>{if(!v.n)return false;S.depts.push({n:v.n,subs:[],arch:false});render()})}
+function logV(){return head('Audit Log')+`<div class="card tw"><table><tr><th>Time</th><th>Role</th><th>Action</th><th>Detail</th></tr>${S.audit.map(a=>`<tr><td>${a.t}</td><td>${a.by}</td><td>${a.a}</td><td>${a.d}</td></tr>`).join('')}</table></div>`}
+
+render();
+</script></body></html>
