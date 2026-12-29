@@ -440,6 +440,7 @@ function handleLogin(ev) {
   if (sa) {
     if (!verifyPw(pw, sa.pwHash)) return fail('Incorrect credentials.');
     if (sa.banned) return fail('This Super Admin account is disabled.');
+    sa.lastLogin = nowStamp();
     SESS = { type: 'sa', id: sa.id, companyId: null, viewingCompanyId: null };
     tab = 'sa_dash';
     addPlatformAudit('Super Admin Login', `${sa.name} (${sa.id})`);

@@ -92,8 +92,13 @@ function openEmpFormModal(coId, empId = null) {
   m.querySelector('#ef_ok').onclick = () => {
     const g = id => (m.querySelector('#' + id)?.value || '').trim();
     const name = g('ef_name'), deptId = g('ef_dept'), des = g('ef_des') || 'Staff', basic = Number(g('ef_basic'));
-    if (!name || !(basic >= 0) || g('ef_basic') === '') { toast('Name and monthly basic pay are required', 'err'); return; }
+      if (!name || !(basic >= 0) || g('ef_basic') === '') { toast('Name and monthly basic pay are required', 'err'); return; }
     if (!activeDepts.length) { toast('Create a department in Org & Hierarchy first', 'err'); return; }
+    if (!e && DB.platform.settings?.enforceSeatLimits) {
+      const actCnt = co.emps.filter(x => x.status !== 'Exited').length;
+      const maxSeats = co.subscription?.maxEmployees || 100;
+      if (actCnt >= maxSeats) { toast(`Seat limit reached (${actCnt}/${maxSeats}). Upgrade plan in Super Admin.`, 'err'); return; }
+    }
     if (e) {
       Object.assign(e, {
         name, email: (g('ef_email') || e.email).toLowerCase(),
@@ -379,6 +384,7 @@ function deskV() {
   const canAnn = canPerm('postAnn', co);
   const ids = visibleEmpIds(co);
   const tix = co.tickets.filter(t => canRes || ids.includes(t.empId)).slice().reverse();
+  const platBcs = (DB.platform.broadcasts || []).filter(b => b.active && (b.target === 'all' || (Array.isArray(b.target) && b.target.includes(co.id))));
   return `<div class="top">
     <div><h2>Helpdesk & Announcements</h2><div class="sub">Company notices, policy updates, and threaded employee support tickets</div></div>
     <div class="row">
@@ -386,6 +392,7 @@ function deskV() {
       ${canAnn ? `<button class="b g" onclick="openNewAnnModal()">${ic('plus')} Post Announcement</button>` : ''}
     </div>
   </div>
+  ${platBcs.length ? `<div class="callout warn mb16">${ic('warn')}<div style="display:grid;gap:4px"><b>Platform Notices</b>${platBcs.map(b => `<div><b>${esc(b.title)}:</b> ${esc(b.body)} <span class="xs-t">(${esc(b.date)})</span></div>`).join('')}</div></div>` : ''}
   <div class="card sec">
     <div class="card-hd"><h3>Announcements (${co.announcements.length})</h3></div>
     ${co.announcements.length ? `<div class="timeline">${co.announcements.map((a, i) => `<div class="tl-item" style="justify-content:space-between"><div><div class="row" style="gap:6px">${a.pinned ? '<span class="pill warn">Pinned</span>' : ''}<b>${esc(a.title)}</b><span class="mu xs-t">${esc(a.date)} · ${esc(a.by)}</span></div><div class="mt8" style="color:var(--tx-2)">${esc(a.body)}</div></div>${canAnn ? `<button class="b bad-g sm" onclick="curCo().announcements.splice(${i},1);saveDB();render()">${ic('trash')}</button>` : ''}</div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}

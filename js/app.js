@@ -90,9 +90,14 @@ function dash() {
     </div>`;
   }
 
-  // Announcements block
+  // Announcements block (includes active platform broadcasts targeting this org)
+  const platNotices = (DB.platform.broadcasts || []).filter(b => b.active && (b.target === 'all' || (Array.isArray(b.target) && b.target.includes(co.id))));
+  const combinedAnn = [
+    ...platNotices.map(b => ({ title: `[Platform] ${b.title}`, body: b.body, date: b.date, pinned: b.priority === 'Urgent' || b.priority === 'Notice' })),
+    ...co.announcements
+  ];
   const annBlock = `<div class="card"><div class="card-hd"><h3>Announcements</h3>${canModule('desk', co) ? `<button class="b g sm" onclick="go('desk')">View All &rarr;</button>` : ''}</div>
-    ${co.announcements.length ? `<div class="timeline">${co.announcements.slice(0, 3).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
+    ${combinedAnn.length ? `<div class="timeline">${combinedAnn.slice(0, 3).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
   </div>`;
 
   // Quick actions
@@ -122,9 +127,16 @@ function dash() {
 /* Navigation Definitions */
 const SA_NAV = [
   { key: 'sa_dash', label: 'Platform Overview', icon: 'dash', grp: 'Platform' },
-  { key: 'sa_cos', label: 'Companies', icon: 'co', grp: 'Tenants' },
-  { key: 'sa_modules', label: 'Module Defaults', icon: 'grid', grp: 'Config' },
-  { key: 'sa_admins', label: 'Super Admins', icon: 'shield', grp: 'Config' },
+  { key: 'sa_cos', label: 'Organizations', icon: 'co', grp: 'Platform' },
+  { key: 'sa_plans', label: 'Plans & Billing', icon: 'pay', grp: 'Platform' },
+  { key: 'sa_users', label: 'Global Users', icon: 'emp', grp: 'Directory & Access' },
+  { key: 'sa_modules', label: 'Modules Matrix', icon: 'grid', grp: 'Directory & Access' },
+  { key: 'sa_admins', label: 'Super Admins', icon: 'shield', grp: 'Directory & Access' },
+  { key: 'sa_approvals', label: 'Cross-Org Approvals', icon: 'appr', grp: 'Governance' },
+  { key: 'sa_broadcast', label: 'Broadcasts & Notices', icon: 'desk', grp: 'Governance' },
+  { key: 'sa_templates', label: 'Global Templates', icon: 'doc', grp: 'Governance' },
+  { key: 'sa_reports', label: 'Platform Reports', icon: 'rep', grp: 'Operations' },
+  { key: 'sa_security', label: 'Security & Policies', icon: 'settings', grp: 'Operations' },
   { key: 'sa_cloud', label: 'Cloud DB & Backups', icon: 'cloud', grp: 'System' },
   { key: 'sa_audit', label: 'Global Audit Log', icon: 'log', grp: 'System' }
 ];
@@ -175,21 +187,30 @@ function render() {
     nav.className = inSA ? 'sa-mode' : '';
 
     if (inSA) {
-      if (!['sa_dash', 'sa_cos', 'sa_co_detail', 'sa_modules', 'sa_admins', 'sa_cloud', 'sa_audit'].includes(tab)) tab = 'sa_dash';
-      nav.innerHTML = `<div class="nav-brand">${logoSvg(32)}<div class="nav-brand-txt"><b>Arctic HRMS</b><span>Super Admin Console</span></div></div>
+      const saValidTabs = ['sa_dash', 'sa_cos', 'sa_co_detail', 'sa_plans', 'sa_users', 'sa_modules', 'sa_admins', 'sa_approvals', 'sa_broadcast', 'sa_templates', 'sa_reports', 'sa_security', 'sa_cloud', 'sa_audit'];
+      if (!saValidTabs.includes(tab)) tab = 'sa_dash';
+      const totalCrossPend = DB.companies.reduce((a, c) => a + collectAllApprovalItems(c).filter(x => x.status === 'Pending').length, 0);
+      const saBadges = totalCrossPend ? { sa_approvals: totalCrossPend } : {};
+      nav.innerHTML = `<div class="nav-brand">${logoSvg(32)}<div class="nav-brand-txt"><b>${esc(DB.platform.name || 'Arctic HRMS')}</b><span>Super Admin Console</span></div></div>
         <div style="padding:0 8px 8px"><span class="sa-pill-badge">${ic('shield')} Platform Control</span></div>
-        ${renderNavGroups(SA_NAV, tab === 'sa_co_detail' ? 'sa_cos' : tab)}
+        ${renderNavGroups(SA_NAV, tab === 'sa_co_detail' ? 'sa_cos' : tab, saBadges)}
         <div class="nav-foot">
-          <button onclick="openOnboardWizard()" style="background:rgba(99,102,241,.22);color:#E0E7FF"><span class="nl">${ic('plus')}<span>Onboard Company</span></span></button>
+          <button onclick="openOnboardWizard()" style="background:rgba(99,102,241,.22);color:#E0E7FF"><span class="nl">${ic('plus')}<span>Onboard Organization</span></span></button>
           <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
         </div>`;
 
-      const saViews = { sa_dash: saDashV, sa_cos: saCompaniesV, sa_co_detail: saCoDetailV, sa_modules: saModulesV, sa_admins: saAdminsV, sa_cloud: saCloudV, sa_audit: saAuditV };
+      const saViews = {
+        sa_dash: saDashV, sa_cos: saCompaniesV, sa_co_detail: saCoDetailV,
+        sa_plans: saPlansV, sa_users: saUsersV, sa_modules: saModulesV,
+        sa_admins: saAdminsV, sa_approvals: saApprovalsV, sa_broadcast: saBroadcastV,
+        sa_templates: saTemplatesV, sa_reports: saReportsV, sa_security: saSecurityV,
+        sa_cloud: saCloudV, sa_audit: saAuditV
+      };
       const bodyHtml = (saViews[tab] || saDashV)();
       main.innerHTML = `<header class="appbar sa-bar">
         <div class="appbar-l">
           <button class="icon-btn mob-menu-btn" onclick="openNavPopup()">${ic('menu')}</button>
-          <span class="appbar-title">Arctic HRMS · Super Admin Platform</span>
+          <span class="appbar-title">${esc(DB.platform.name || 'Arctic HRMS')} · Super Admin Platform</span>
         </div>
         <div class="appbar-r">
           <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
@@ -197,7 +218,8 @@ function render() {
             <button class="prof-btn" onclick="toggleProfMenu(event)"><span class="prof-av">${esc(initials(currentActorName()))}</span><span class="prof-meta"><b>${esc(currentActorName())}</b><span>Super Admin</span></span>${ic('chevD')}</button>
             <div id="profMenu" class="prof-menu" onclick="event.stopPropagation()">
               <div class="prof-head"><b>${esc(currentActorName())}</b><div class="mu xs-t">Platform Super Admin</div></div>
-              <button onclick="go('sa_cloud')">${ic('cloud')} Cloud DB & Backups</button>
+              <button onclick="go('sa_security')">${ic('settings')} Security &amp; Policies</button>
+              <button onclick="go('sa_cloud')">${ic('cloud')} Cloud DB &amp; Backups</button>
               <button onclick="document.getElementById('profMenu').classList.remove('open');changePwModal(false)">${ic('key')} Change Password</button>
               <button class="danger" onclick="logout()">${ic('out')} Sign Out</button>
             </div>
@@ -207,8 +229,9 @@ function render() {
       <div class="page-body">${bodyHtml}</div>
       <div class="bnav">
         <button class="${tab === 'sa_dash' ? 'on' : ''}" onclick="go('sa_dash')">${ic('dash')}<span>Home</span></button>
-        <button class="${['sa_cos', 'sa_co_detail'].includes(tab) ? 'on' : ''}" onclick="go('sa_cos')">${ic('co')}<span>Companies</span></button>
-        <button class="${tab === 'sa_cloud' ? 'on' : ''}" onclick="go('sa_cloud')">${ic('cloud')}<span>Cloud</span></button>
+        <button class="${['sa_cos', 'sa_co_detail'].includes(tab) ? 'on' : ''}" onclick="go('sa_cos')">${ic('co')}<span>Orgs</span></button>
+        <button class="${tab === 'sa_users' ? 'on' : ''}" onclick="go('sa_users')">${ic('emp')}<span>Users</span></button>
+        <button class="${tab === 'sa_security' ? 'on' : ''}" onclick="go('sa_security')">${ic('settings')}<span>Policies</span></button>
         <button onclick="openNavPopup()">${ic('more')}<span>More</span></button>
       </div>`;
       saveDB(true);
@@ -220,7 +243,7 @@ function render() {
     const allowedMods = ALL_MODULES.filter(m => canModule(m.key, co));
     const pendAppr = pendingApprovalsForMeCount(co);
     const badgeMap = pendAppr ? { appr: pendAppr } : {};
-    nav.innerHTML = `<div class="nav-brand">${co.logo ? `<img src="${co.logo}" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:8px;padding:2px">` : logoSvg(32)}<div class="nav-brand-txt"><b>${esc(co.name)}</b><span>Arctic HRMS Workspace</span></div></div>
+    nav.innerHTML = `<div class="nav-brand">${co.logo ? `<img src="${co.logo}" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:8px;padding:2px">` : logoSvg(32)}<div class="nav-brand-txt"><b>${esc(co.name)}</b><span>${esc(DB.platform.name || 'Arctic HRMS')} Workspace</span></div></div>
       ${renderNavGroups(allowedMods, tab, badgeMap)}
       <div class="nav-foot">
         ${isViewingCo() ? `<button onclick="exitCompanyWorkspace()" style="background:rgba(99,102,241,.28);color:#fff"><span class="nl">${ic('chevL')}<span>Super Admin Console</span></span></button>` : ''}
@@ -231,10 +254,11 @@ function render() {
     const bodyHtml = (views[tab] || dash)();
     const me = curEmp();
 
+    const mntBanner = DB.platform.settings?.maintenanceMode ? `<div class="sa-banner" style="background:linear-gradient(90deg,#92400E 0%,#B45309 100%)"><div>${ic('warn')} <b>Maintenance Notice:</b> ${esc(DB.platform.settings.maintenanceMsg || 'Scheduled maintenance in progress.')}</div></div>` : '';
     const saBanner = isViewingCo() ? `<div class="sa-banner"><div>${ic('shield')} Super Admin viewing workspace: <b>${esc(co.name)}</b> (${esc(co.prefix)})</div><button class="b g sm" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#fff" onclick="exitCompanyWorkspace()">&larr; Return to Super Admin Console</button></div>` : '';
 
     const primaryMob = ['dash', 'att', 'lv', 'pay'].filter(k => canModule(k, co));
-    main.innerHTML = `${saBanner}
+    main.innerHTML = `${mntBanner}${saBanner}
       <header class="appbar">
         <div class="appbar-l">
           <button class="icon-btn mob-menu-btn" onclick="openNavPopup()">${ic('menu')}</button>

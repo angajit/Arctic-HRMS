@@ -357,6 +357,7 @@ function saCoDetailV() {
   if (!co) { tab = 'sa_cos'; return saCompaniesV(); }
   const tabs = [
     ['overview', 'Profile & Statutory', 'co'],
+    ['plan', 'Plan & Billing', 'pay'],
     ['modules', 'Modules Matrix', 'grid'],
     ['org', 'Departments & GMs', 'org'],
     ['shifts', 'Shifts & Codes', 'shift'],
@@ -364,10 +365,13 @@ function saCoDetailV() {
     ['employees', `Employees (${co.emps.length})`, 'emp'],
     ['users', `Users & Perms (${co.users.length})`, 'usr'],
     ['approvals', 'Approval Rules', 'appr'],
-    ['payroll', 'Payroll Defaults', 'pay']
+    ['payroll', 'Payroll Defaults', 'settings'],
+    ['desk', `Desk (${co.tickets.length})`, 'desk'],
+    ['audit', `Audit (${co.audit.length})`, 'log']
   ];
   let content = '';
   if (saCoSubTab === 'overview') content = companySettingsFormHtml(co, true);
+  else if (saCoSubTab === 'plan') content = saCoPlanHtml(co);
   else if (saCoSubTab === 'modules') content = saCoModulesHtml(co);
   else if (saCoSubTab === 'org') content = orgContentHtml(co, true);
   else if (saCoSubTab === 'shifts') content = shiftsContentHtml(co, 'codes');
@@ -376,6 +380,8 @@ function saCoDetailV() {
   else if (saCoSubTab === 'users') content = usersAccessHtml(co, true);
   else if (saCoSubTab === 'approvals') content = approvalRulesHtml(co);
   else if (saCoSubTab === 'payroll') content = payrollSettingsHtml(co);
+  else if (saCoSubTab === 'desk') content = saCoDeskHtml(co);
+  else if (saCoSubTab === 'audit') content = saCoAuditHtml(co);
 
   return `
   <div class="top">
@@ -455,13 +461,14 @@ function saAdminsV() {
     <button class="b sa" onclick="addSuperAdminModal()">${ic('plus')} Add Super Admin</button>
   </div>
   <div class="card flush"><div class="tw"><table>
-    <thead><tr><th>User ID</th><th>Name</th><th>Email</th><th>Status</th><th>Credential Note</th><th></th></tr></thead>
+    <thead><tr><th>User ID</th><th>Name</th><th>Email</th><th>Last Login</th><th>Status</th><th>Credential</th><th></th></tr></thead>
     <tbody>${DB.platform.superAdmins.map(a => `<tr>
       <td class="mono"><b>${esc(a.id)}</b></td>
       <td>${esc(a.name)}</td>
       <td>${esc(a.email || '—')}</td>
+      <td class="xs-t">${esc(a.lastLogin || 'Never')}</td>
       <td><span class="pill ${a.banned ? 'Banned' : 'Active'}">${a.banned ? 'Disabled' : 'Active'}</span></td>
-      <td>${a.isDefaultCredential ? '<span class="pill warn">Default Password</span>' : '<span class="pill ok">Custom Password</span>'}</td>
+      <td>${a.isDefaultCredential ? '<span class="pill warn">Default Pw</span>' : '<span class="pill ok">Custom Pw</span>'}</td>
       <td class="n">
         <button class="b g sm" onclick="resetAccountPwModal(null,'sa','${esc(a.id)}')">Reset Pw</button>
         ${a.id !== SESS.id ? `<button class="b bad-g sm" onclick="toggleSABan('${esc(a.id)}')">${a.banned ? 'Enable' : 'Disable'}</button>` : ''}
@@ -482,7 +489,7 @@ function addSuperAdminModal() {
     const n = m.querySelector('#nsa_n').value.trim(), id = m.querySelector('#nsa_id').value.trim(), em = m.querySelector('#nsa_em').value.trim(), pw = m.querySelector('#nsa_pw').value;
     if (!n || !id || pw.length < 8) { toast('Name, ID, and 8+ char password required', 'err'); return; }
     if (isGlobalIdTaken(id)) { toast('That ID is already in use', 'err'); return; }
-    DB.platform.superAdmins.push({ id, name: n, email: em, pwHash: hashPw(pw), isDefaultCredential: false, banned: false, createdAt: todayLocal() });
+    DB.platform.superAdmins.push({ id, name: n, email: em, pwHash: hashPw(pw), isDefaultCredential: false, banned: false, lastLogin: '', createdAt: todayLocal() });
     addPlatformAudit('Super Admin Added', `${n} (${id})`);
     saveDB(); m.remove(); toast('Super Admin created', 'ok'); render();
   };
@@ -495,15 +502,17 @@ function toggleSABan(id) {
   saveDB(); toast(a.banned ? 'Disabled' : 'Enabled', 'ok'); render();
 }
 
-/* Super Admin — Global Module Defaults */
+/* Super Admin — Global Module Defaults & Live Cross-Org Matrix */
 function saModulesV() {
   return `<div class="top">
-    <div><h2>Default Module Template</h2><div class="sub">Choose which modules are ON by default whenever a new company is onboarded</div></div>
-    <button class="b sa" onclick="savePlatformDefaultModules()">Save Template</button>
+    <div><h2>Modules &amp; Feature Matrix</h2><div class="sub">Set default modules for new organizations and toggle live module access across existing tenants</div></div>
+    <button class="b sa" onclick="savePlatformDefaultModules()">Save Default Template</button>
   </div>
   <div class="card">
+    <div class="card-hd"><h3>Default Template (New Organizations)</h3></div>
     <div class="perm-grid">${ALL_MODULES.map(m => `<label class="perm-item"><input type="checkbox" class="pm_def" value="${m.key}" ${DB.platform.defaultModules[m.key] !== false ? 'checked' : ''} ${m.key === 'dash' ? 'disabled checked' : ''}><span><b>${esc(m.label)}</b><br><span class="mu xs-t">${m.grp}</span></span></label>`).join('')}</div>
-  </div>`;
+  </div>
+  ${crossOrgModulesMatrixHtml()}`;
 }
 function savePlatformDefaultModules() {
   document.querySelectorAll('.pm_def').forEach(cb => { DB.platform.defaultModules[cb.value] = cb.checked; });

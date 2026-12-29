@@ -127,32 +127,22 @@ function createEmptyCompany(overrides = {}) {
       idPattern: `${prefix}-{YYYY}-{SEQ4}`,
       currency: 'INR',
       fyStart: '04',
-      pfRate: 12,
-      pfErRate: 12,
-      pfCap: 15000,
-      pfApplyCap: true,
-      esicEmpRate: 0.75,
-      esicErRate: 3.25,
-      esicThreshold: 21000,
-      ptDefault: 200,
-      ptThreshold: 15000,
+      ...(DB?.platform?.templates?.payroll || {
+        pfRate: 12, pfErRate: 12, pfCap: 15000, pfApplyCap: true,
+        esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
+        ptDefault: 200, ptThreshold: 15000, payDayOfMonth: 1
+      }),
       autoLopFromAtt: true,
       overtimeMultiplier: 1.5,
-      payDayOfMonth: 1,
       ...(overrides.settings || {})
     },
     approvals: defaultApprovalsConfig(),
     rolesConfig: Object.fromEntries(ROLES.map(r => [r, defaultRolePerms(r)])),
     depts: overrides.depts || [],
-    shifts: overrides.shifts || defaultShifts(),
+    shifts: overrides.shifts || (DB?.platform?.templates?.shifts?.length ? DB.platform.templates.shifts.map(s => ({ ...s, id: uid('sh') })) : defaultShifts()),
     roster: {},
-    holidays: overrides.holidays || [
-      { id: uid('hol'), date: `${year}-01-26`, name: 'Republic Day', type: 'National', optional: false },
-      { id: uid('hol'), date: `${year}-08-15`, name: 'Independence Day', type: 'National', optional: false },
-      { id: uid('hol'), date: `${year}-10-02`, name: 'Gandhi Jayanti', type: 'National', optional: false },
-      { id: uid('hol'), date: `${year}-12-25`, name: 'Christmas Day', type: 'Festival', optional: false }
-    ],
-    leavePolicies: overrides.leavePolicies || defaultLeavePolicies(),
+    holidays: overrides.holidays || (DB?.platform?.templates?.holidays ? DB.platform.templates.holidays.map(h => ({ ...h, id: uid('hol') })) : []),
+    leavePolicies: overrides.leavePolicies || (DB?.platform?.templates?.leavePolicies?.length ? DB.platform.templates.leavePolicies.map(p => ({ ...p, id: uid('lp') })) : defaultLeavePolicies()),
     leaveAccrualRuns: {},
     users: [],
     emps: [],
@@ -165,7 +155,68 @@ function createEmptyCompany(overrides = {}) {
     salaryRevisions: [],
     tickets: [],
     announcements: [],
-    audit: []
+    audit: [],
+    subscription: overrides.subscription || {
+      planId: 'plan_growth',
+      status: 'Active',
+      billingCycle: 'Monthly',
+      renewalDate: shiftM(monthLocal(), 1) + '-01',
+      maxEmployees: 100,
+      maxAdmins: 10,
+      notes: ''
+    }
+  };
+}
+
+function defaultPlans() {
+  return [
+    {
+      id: 'plan_starter', code: 'STR', name: 'Starter', priceMonthly: 1999,
+      maxEmployees: 25, maxAdmins: 3, desc: 'Essential HR, attendance, shifts & leave management for small teams.',
+      modules: { dash: true, emp: true, org: true, att: true, shifts: true, lv: true, appr: true, pay: false, exp: false, desk: true, rep: true, usr: true, co: true, log: true }
+    },
+    {
+      id: 'plan_growth', code: 'GRW', name: 'Growth', priceMonthly: 4999,
+      maxEmployees: 100, maxAdmins: 10, desc: 'Complete HR suite including editable payroll, A4 payslips & expenses.',
+      modules: { ...DEFAULT_MODULES_ON }
+    },
+    {
+      id: 'plan_enterprise', code: 'ENT', name: 'Enterprise', priceMonthly: 9999,
+      maxEmployees: 1000, maxAdmins: 50, desc: 'Unlimited scale, full modules, multi-level governance & priority support.',
+      modules: { ...DEFAULT_MODULES_ON }
+    }
+  ];
+}
+
+function defaultPlatformTemplates() {
+  const year = new Date().getFullYear();
+  return {
+    shifts: defaultShifts(),
+    leavePolicies: defaultLeavePolicies(),
+    holidays: [
+      { id: uid('hol'), date: `${year}-01-26`, name: 'Republic Day', type: 'National', optional: false },
+      { id: uid('hol'), date: `${year}-08-15`, name: 'Independence Day', type: 'National', optional: false },
+      { id: uid('hol'), date: `${year}-10-02`, name: 'Gandhi Jayanti', type: 'National', optional: false },
+      { id: uid('hol'), date: `${year}-12-25`, name: 'Christmas Day', type: 'Festival', optional: false }
+    ],
+    payroll: {
+      pfRate: 12, pfErRate: 12, pfCap: 15000, pfApplyCap: true,
+      esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
+      ptDefault: 200, ptThreshold: 15000, payDayOfMonth: 1
+    }
+  };
+}
+
+function defaultPlatformSettings() {
+  return {
+    supportEmail: 'support@arctichrms.portal',
+    footerText: 'Protected access · Activity is logged for security',
+    minPasswordLength: 8,
+    sessionTimeoutMin: 480,
+    maintenanceMode: false,
+    maintenanceMsg: 'Scheduled maintenance is in progress. Only Platform Super Admins may make changes.',
+    enforceSeatLimits: false,
+    allowCompanyLogoUpload: true
   };
 }
 
@@ -174,9 +225,13 @@ function createFreshDB() {
     version: 2,
     platform: {
       name: 'Arctic HRMS',
-      tagline: 'Multi-Company HR, Time & Payroll Platform',
+      tagline: 'Workforce & Payroll Platform',
       defaultPassword: DEFAULT_TEMP_PW,
       forceFirstLoginPwChange: true,
+      settings: defaultPlatformSettings(),
+      plans: defaultPlans(),
+      broadcasts: [],
+      templates: defaultPlatformTemplates(),
       cloudConfig: {
         provider: 'none', // 'none' | 'firestore' | 'supabase' | 'custom_rest'
         url: '',
@@ -195,12 +250,13 @@ function createFreshDB() {
           pwHash: hashPw('@Ngajit12345'),
           isDefaultCredential: true,
           banned: false,
+          lastLogin: '',
           createdAt: todayLocal()
         }
       ],
       defaultModules: { ...DEFAULT_MODULES_ON },
       audit: [
-        { id: uid('au'), t: nowStamp(), by: 'System', role: 'Platform', action: 'Platform Initialised', detail: 'Arctic HRMS portal ready to onboard client companies (0 Arctic employees).' }
+        { id: uid('au'), t: nowStamp(), by: 'System', role: 'Platform', action: 'Platform Initialised', detail: 'Arctic HRMS portal ready to onboard client organizations.' }
       ]
     },
     // Strictly EMPTY on fresh launch — employees belong only to onboarded client companies.
@@ -213,6 +269,16 @@ function ensureDB() {
     DB = createFreshDB();
   }
   DB.platform = DB.platform || createFreshDB().platform;
+  DB.platform.settings = { ...defaultPlatformSettings(), ...(DB.platform.settings || {}) };
+  DB.platform.plans = Array.isArray(DB.platform.plans) && DB.platform.plans.length ? DB.platform.plans : defaultPlans();
+  DB.platform.broadcasts = Array.isArray(DB.platform.broadcasts) ? DB.platform.broadcasts : [];
+  const defTpl = defaultPlatformTemplates();
+  DB.platform.templates = {
+    shifts: (DB.platform.templates?.shifts?.length ? DB.platform.templates.shifts : defTpl.shifts),
+    leavePolicies: (DB.platform.templates?.leavePolicies?.length ? DB.platform.templates.leavePolicies : defTpl.leavePolicies),
+    holidays: Array.isArray(DB.platform.templates?.holidays) ? DB.platform.templates.holidays : defTpl.holidays,
+    payroll: { ...defTpl.payroll, ...(DB.platform.templates?.payroll || {}) }
+  };
   DB.platform.superAdmins = Array.isArray(DB.platform.superAdmins) && DB.platform.superAdmins.length
     ? DB.platform.superAdmins
     : createFreshDB().platform.superAdmins;
@@ -236,6 +302,16 @@ function ensureDB() {
       ptDefault: 200, ptThreshold: 15000, autoLopFromAtt: true,
       overtimeMultiplier: 1.5, payDayOfMonth: 1,
       ...(c.settings || {})
+    };
+    c.subscription = {
+      planId: DB.platform.plans[1]?.id || DB.platform.plans[0]?.id || 'plan_growth',
+      status: 'Active',
+      billingCycle: 'Monthly',
+      renewalDate: shiftM(monthLocal(), 1) + '-01',
+      maxEmployees: 100,
+      maxAdmins: 10,
+      notes: '',
+      ...(c.subscription || {})
     };
     c.approvals = { ...defaultApprovalsConfig(), ...(c.approvals || {}) };
     c.rolesConfig = c.rolesConfig || {};
