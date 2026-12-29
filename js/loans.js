@@ -1,7 +1,7 @@
 /* ===== Arctic HRMS — Company Staff Loans, Auto Credit Appraisal & Payroll EMI Sync ===== */
 'use strict';
 
-let loanSubTab = 'queue', loanStatusFilter = 'ALL', loanSearchQ = '';
+let loanSubTab = 'my', loanStatusFilter = 'ALL', loanSearchQ = '';
 
 const LOAN_STATUSES = [
   'Pending GM Review',
@@ -283,7 +283,7 @@ function appraisalCardHtml(a) {
   </div>`;
 }
 
-/* Main View Router — Employee Portal vs Accounts / GM / Admin Portal */
+/* Main View Router — Clean "My Loans" vs Accounts/GM Management */
 function loansV() {
   const co = curCo(); if (!co) return '';
   co.loans = co.loans || [];
@@ -293,39 +293,24 @@ function loansV() {
   const isGM = canRecommendLoan(co);
   const canOps = isAcct || isGM;
 
-  // Employee self-service portal
+  // Validate active subtab
+  const validTabs = [
+    ...(me ? ['my'] : []),
+    ...(canOps ? ['queue', 'ledger'] : []),
+    ...(isAcct || isSA() ? ['policy'] : [])
+  ];
+  if (!validTabs.includes(loanSubTab)) loanSubTab = me ? 'my' : 'queue';
+
+  // Simple pure Employee portal (no tabs, no appraisal, no reject-reasons, single employee only!)
   if (me && !canOps) {
-    const mine = co.loans.filter(l => l.empId === me.id).slice().reverse();
-    const exp = getEmpLoanExposure(co, me.id);
-    const elig = calcLoanAppraisal(co, me, 0, co.loanConfig.maxTenureMonths || 36, co.loanConfig.defaultInterestPct || 0);
     return `<div class="top">
-      <div><h2>My Staff Loans</h2><div class="sub">Apply for company staff loans, check eligibility &amp; track sanction and disbursement status</div></div>
-      <button class="b pri" onclick="openApplyLoanModal('${co.id}','${me.id}')">${ic('plus')} Apply for Loan</button>
+      <div><h2>My Loans</h2><div class="sub">Apply for a staff loan and track your application status</div></div>
+      <button class="b pri" onclick="openApplyLoanModal('${co.id}','${me.id}',true)">${ic('plus')} Apply for Loan</button>
     </div>
-    <div class="grid">
-      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Active Balance</span><span class="kic warn">${ic('loan')}</span></div><div class="kval">${inr(exp.outstanding)}</div><div class="ksub">${exp.activeCount} active loan(s)</div></div>
-      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Monthly EMI</span><span class="kic">${ic('pay')}</span></div><div class="kval">${inr(exp.activeEmi)}</div><div class="ksub">Auto-deducted in payroll</div></div>
-      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Requests</span><span class="kic ${exp.pendingCount ? 'warn' : 'ok'}">${ic('clock')}</span></div><div class="kval">${exp.pendingCount}</div><div class="ksub">Under GM / Accounts review</div></div>
-      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Est. Eligible Limit</span><span class="kic ok">${ic('award')}</span></div><div class="kval">${inr(elig.suggestedLimit)}</div><div class="ksub">Credit score ${elig.score}/100 (Grade ${elig.grade})</div></div>
-    </div>
-    <div class="card flush">
-      <div class="card-hd" style="padding:16px 18px 0"><h3>My Loan Applications (${mine.length})</h3></div>
-      <div class="tw mt12"><table>
-        <thead><tr><th>Loan ID</th><th>Type &amp; Purpose</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Bal</th><th>Status</th><th></th></tr></thead>
-        <tbody>${mine.map(l => `<tr>
-          <td class="mono">${esc(l.refNo || l.id)}</td>
-          <td class="wrap"><b>${esc(l.type)}</b><br><span class="mu xs-t">${esc(l.purpose)}</span></td>
-          <td class="n">${inr(l.requestedAmount)}</td>
-          <td class="n">${l.sanctionedAmount ? `<b>${inr(l.sanctionedAmount)}</b>` : '—'}</td>
-          <td class="n">${l.status === 'Disbursement Completed' ? `${inr(l.emi)}/mo<br><span class="mu xs-t">Bal ${inr(l.remainingBalance)}</span>` : '—'}</td>
-          <td><span class="pill ${loanPillClass(l.status)}">${loanStatusIcon(l.status)} ${esc(l.status)}</span>${l.status === 'Rejected' && l.rejectReasons?.length ? `<div class="xs-t" style="color:var(--bad);margin-top:3px">${esc(l.rejectReasons[0])}</div>` : ''}</td>
-          <td class="n"><button class="b g sm" onclick="openLoanDetailModal('${l.id}')">View</button></td>
-        </tr>`).join('') || '<tr><td colspan="7" class="mu">You have not submitted any loan applications yet.</td></tr>'}</tbody>
-      </table></div>
-    </div>`;
+    ${myLoansHtml(co, me)}`;
   }
 
-  // Accounts / Finance / GM / HR / Admin / Super Admin Portal
+  // Accounts / Finance / GM / HR / Upper Authority / Super Admin Portal
   const visIds = visibleEmpIds(co);
   const scopedLoans = isAcct || isSA() ? co.loans : co.loans.filter(l => visIds.includes(l.empId));
   const pendGM = scopedLoans.filter(l => l.status === 'Pending GM Review').length;
@@ -336,13 +321,16 @@ function loansV() {
   const totOutstanding = activeLoans.reduce((s, l) => s + (Number(l.remainingBalance) || 0), 0);
 
   const tabs = [
-    ['queue', `Applications (${scopedLoans.length})`, 'loan'],
-    ['ledger', `Active EMI Ledger (${activeLoans.length})`, 'bank'],
-    ...(isAcct || isSA() ? [['policy', 'Policy & Reject Reasons', 'sliders']] : [])
+    ...(me ? [['my', 'My Loans', 'usr']] : []),
+    ['queue', `Review Queue (${pendGM + pendSanc + pendDisb})`, 'loan'],
+    ['ledger', `EMI Ledger (${activeLoans.length})`, 'bank'],
+    ...(isAcct || isSA() ? [['policy', 'Settings', 'sliders']] : [])
   ];
 
   let body = '';
-  if (loanSubTab === 'queue') {
+  if (loanSubTab === 'my' && me) {
+    body = myLoansHtml(co, me);
+  } else if (loanSubTab === 'queue') {
     const q = loanSearchQ.trim().toLowerCase();
     const list = scopedLoans.filter(l => {
       if (loanStatusFilter !== 'ALL' && l.status !== loanStatusFilter) return false;
@@ -351,12 +339,19 @@ function loansV() {
       return true;
     }).slice().reverse();
 
-    body = `<div class="row mb12" style="gap:8px;flex-wrap:wrap">
-      <input id="ln_q_inp" style="min-width:210px" placeholder="Search employee, ID, loan type..." value="${esc(loanSearchQ)}" oninput="loanSearchQ=this.value;renderKeepFocus('ln_q_inp')">
+    body = `<div class="grid mb16">
+      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Review</span><span class="kic warn">${ic('clock')}</span></div><div class="kval">${pendGM + pendSanc}</div><div class="ksub">${pendGM} GM · ${pendSanc} Accounts</div></div>
+      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Payout</span><span class="kic info">${ic('bank')}</span></div><div class="kval">${pendDisb}</div><div class="ksub">Sanctioned loans</div></div>
+      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Total Disbursed</span><span class="kic ok">${ic('loan')}</span></div><div class="kval">${inr(totDisbursed)}</div><div class="ksub">Completed payouts</div></div>
+      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Outstanding</span><span class="kic">${ic('scale')}</span></div><div class="kval">${inr(totOutstanding)}</div><div class="ksub">${activeLoans.length} active EMI(s)</div></div>
+    </div>
+    <div class="row mb12" style="gap:8px;flex-wrap:wrap">
+      <input id="ln_q_inp" style="min-width:200px" placeholder="Search employee, ID, type..." value="${esc(loanSearchQ)}" oninput="loanSearchQ=this.value;renderKeepFocus('ln_q_inp')">
       <select onchange="loanStatusFilter=this.value;render()">
         <option value="ALL" ${loanStatusFilter === 'ALL' ? 'selected' : ''}>All Statuses (${scopedLoans.length})</option>
         ${LOAN_STATUSES.map(st => `<option value="${st}" ${loanStatusFilter === st ? 'selected' : ''}>${st} (${scopedLoans.filter(l => l.status === st).length})</option>`).join('')}
       </select>
+      ${isAcct || isSA() ? `<button class="b g sm" style="margin-left:auto" onclick="exportLoansCsv('${co.id}')">${ic('dl')} CSV</button>` : ''}
     </div>
     <div class="card flush">
       ${list.length ? `<div class="tw"><table>
@@ -375,12 +370,12 @@ function loansV() {
             <td class="n"><button class="b ${['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(l.status) ? 'pri' : 'g'} sm" onclick="openLoanDetailModal('${l.id}')">Review</button></td>
           </tr>`;
         }).join('')}</tbody>
-      </table></div>` : `<div class="empty"><b>No loan applications match</b><p>Submitted employee loans will appear here with auto credit appraisal.</p></div>`}
+      </table></div>` : `<div class="empty"><b>No loan applications yet</b><p>Submitted employee loan requests appear here for GM recommendation, credit appraisal, sanction, and disbursement.</p></div>`}
     </div>`;
   } else if (loanSubTab === 'ledger') {
     body = `<div class="card flush">
       <div class="card-hd" style="padding:16px 18px 0">
-        <div><h3>Active Disbursed Loans &amp; Payroll EMI Ledger</h3><div class="mu sm-t">EMIs automatically sync as deductions in monthly payroll runs and A4 payslips.</div></div>
+        <div><h3>Active EMI Ledger</h3><div class="mu sm-t">EMIs auto-deduct in monthly payroll and A4 payslips.</div></div>
         <button class="b g sm" onclick="exportLoansCsv('${co.id}')">${ic('dl')} Export CSV</button>
       </div>
       <div class="tw mt12"><table>
@@ -408,7 +403,7 @@ function loansV() {
     const cfg = co.loanConfig;
     body = `<div class="grid-2">
       <div class="card">
-        <div class="card-hd"><h3>Loan Appraisal &amp; Limit Rules</h3><button class="b pri sm" onclick="saveLoanPolicy('${co.id}')">Save Policy</button></div>
+        <div class="card-hd"><h3>Loan Policy Rules</h3><button class="b pri sm" onclick="saveLoanPolicy('${co.id}')">Save Policy</button></div>
         <div class="fg">
           <label class="lb">Default Annual Interest (%)<input id="lc_int" type="number" step="0.25" min="0" value="${cfg.defaultInterestPct ?? 0}"></label>
           <label class="lb">Max Tenure (months)<input id="lc_ten" type="number" min="1" max="120" value="${cfg.maxTenureMonths ?? 36}"></label>
@@ -418,15 +413,15 @@ function loansV() {
         </div>
       </div>
       <div class="card">
-        <div class="card-hd"><h3>Pre-Defined Rejection Reasons (${cfg.preRejectReasons.length})</h3></div>
-        <div class="row mb12">
-          <input id="lc_new_rsn" style="flex:1" placeholder="Add new reusable rejection reason...">
+        <div class="card-hd"><h3>Saved Rejection Reasons (${cfg.preRejectReasons.length})</h3></div>
+        <div class="rej-add-row mb12">
+          <input id="lc_new_rsn" placeholder="Add new rejection reason...">
           <button class="b pri sm" onclick="addLoanRejectReason('${co.id}')">${ic('plus')} Add</button>
         </div>
         <div style="display:grid;gap:6px">
-          ${cfg.preRejectReasons.map((rsn, idx) => `<div class="row sp" style="padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg)">
+          ${cfg.preRejectReasons.map((rsn, idx) => `<div class="rej-row">
             <span class="sm-t">${esc(rsn)}</span>
-            <button class="b bad-g sm" onclick="removeLoanRejectReason('${co.id}',${idx})">${ic('trash')}</button>
+            <button type="button" class="b bad-g sm" title="Remove reason" onclick="removeLoanRejectReason('${co.id}',${idx})">${ic('trash')}</button>
           </div>`).join('')}
         </div>
       </div>
@@ -434,50 +429,70 @@ function loansV() {
   }
 
   return `<div class="top">
-    <div><h2>Staff Loans &amp; Credit Appraisal</h2><div class="sub">GM recommendation, auto credit scoring, Accounts sanction &amp; disbursement, synced with Payroll EMIs</div></div>
-    <div class="row">
-      <button class="b g" onclick="exportLoansCsv('${co.id}')">${ic('dl')} Export CSV</button>
-      ${me ? `<button class="b pri" onclick="openApplyLoanModal('${co.id}','${me.id}')">${ic('plus')} Apply Loan</button>` : (co.emps.length ? `<button class="b pri" onclick="openApplyLoanModal('${co.id}')">${ic('plus')} New Application</button>` : '')}
-    </div>
-  </div>
-  <div class="grid">
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending GM / Sanction</span><span class="kic warn">${ic('clock')}</span></div><div class="kval">${pendGM + pendSanc}</div><div class="ksub">${pendGM} GM review · ${pendSanc} Accounts</div></div>
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Disbursement</span><span class="kic info">${ic('bank')}</span></div><div class="kval">${pendDisb}</div><div class="ksub">Sanctioned &amp; awaiting payout</div></div>
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Total Disbursed</span><span class="kic ok">${ic('loan')}</span></div><div class="kval">${inr(totDisbursed)}</div><div class="ksub">Across company staff loans</div></div>
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Outstanding Pool</span><span class="kic">${ic('scale')}</span></div><div class="kval">${inr(totOutstanding)}</div><div class="ksub">${activeLoans.length} active EMI accounts</div></div>
+    <div><h2>Staff Loans</h2><div class="sub">${loanSubTab === 'my' ? 'Apply for a loan and track your status' : 'Review loan requests, sanction limits, and track payouts'}</div></div>
+    <button class="b pri" onclick="openApplyLoanModal('${co.id}','${me ? me.id : ''}',${!!me})">${ic('plus')} ${me ? 'Apply for Loan' : 'New Application'}</button>
   </div>
   <div class="subtabs">${tabs.map(([k, l, icon]) => `<button class="${loanSubTab === k ? 'on' : ''}" onclick="loanSubTab='${k}';render()">${ic(icon)} ${l}</button>`).join('')}</div>
   ${body}`;
 }
 
-function openApplyLoanModal(coId, presetEmpId = null) {
+function myLoansHtml(co, me) {
+  const mine = co.loans.filter(l => l.empId === me.id).slice().reverse();
+  const exp = getEmpLoanExposure(co, me.id);
+  return `<div class="grid mb16">
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Active Balance</span><span class="kic warn">${ic('loan')}</span></div><div class="kval">${inr(exp.outstanding)}</div><div class="ksub">${exp.activeCount} active loan(s)</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Monthly EMI</span><span class="kic">${ic('pay')}</span></div><div class="kval">${inr(exp.activeEmi)}</div><div class="ksub">Deducted via payroll</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Requests</span><span class="kic ${exp.pendingCount ? 'warn' : 'ok'}">${ic('clock')}</span></div><div class="kval">${exp.pendingCount}</div><div class="ksub">In review</div></div>
+  </div>
+  <div class="card flush">
+    <div class="card-hd" style="padding:16px 18px 0"><h3>My Loan Applications (${mine.length})</h3></div>
+    <div class="tw mt12"><table>
+      <thead><tr><th>Loan ID</th><th>Type &amp; Purpose</th><th class="n">Requested</th><th class="n">Sanctioned</th><th class="n">EMI / Bal</th><th>Status</th><th></th></tr></thead>
+      <tbody>${mine.map(l => `<tr>
+        <td class="mono">${esc(l.refNo || l.id)}</td>
+        <td class="wrap"><b>${esc(l.type)}</b><br><span class="mu xs-t">${esc(l.purpose)}</span></td>
+        <td class="n">${inr(l.requestedAmount)}</td>
+        <td class="n">${l.sanctionedAmount ? `<b>${inr(l.sanctionedAmount)}</b>` : '—'}</td>
+        <td class="n">${l.status === 'Disbursement Completed' ? `${inr(l.emi)}/mo<br><span class="mu xs-t">Bal ${inr(l.remainingBalance)}</span>` : '—'}</td>
+        <td><span class="pill ${loanPillClass(l.status)}">${loanStatusIcon(l.status)} ${esc(l.status)}</span>${l.status === 'Rejected' && l.rejectReasons?.length ? `<div class="xs-t" style="color:var(--bad);margin-top:3px">${esc(l.rejectReasons[0])}</div>` : ''}</td>
+        <td class="n"><button class="b g sm" onclick="openLoanDetailModal('${l.id}')">View</button></td>
+      </tr>`).join('') || '<tr><td colspan="7" class="mu">No loan applications yet. Tap <b>Apply for Loan</b> to submit a request.</td></tr>'}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
   const co = getCo(coId || curCo()?.id); if (!co) return;
   const me = curEmp();
-  const canPickOther = canManageLoans(co) || isSA();
-  const emps = canPickOther ? co.emps.filter(e => e.status !== 'Exited') : (me ? [me] : []);
+  // Always lock to the logged-in employee when selfOnly or when no headless admin is acting
+  const allowPickOther = !selfOnly && !me && (canManageLoans(co) || isSA());
+  const emps = allowPickOther ? co.emps.filter(e => e.status !== 'Exited') : (me ? [me] : []);
   if (!emps.length) { toast('No active employee found to apply for loan', 'err'); return; }
   const cfg = co.loanConfig || defaultLoanConfig();
-  const initEmpId = presetEmpId && emps.some(e => e.id === presetEmpId) ? presetEmpId : emps[0].id;
+  const initEmpId = (!allowPickOther && me) ? me.id : (presetEmpId && emps.some(e => e.id === presetEmpId) ? presetEmpId : emps[0].id);
+  const initEmp = getEmp(co, initEmpId);
 
-  const m = modal(`<div class="mhd"><div><h3>Apply for Company Staff Loan</h3><div class="mu sm-t">Instant auto credit appraisal preview before submitting</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><div><h3>Apply for Loan</h3><div class="mu sm-t">Simple request form — sent to GM &amp; Accounts for review</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${allowPickOther
+      ? `<label class="lb mb12">Employee *<select id="ln_emp">${emps.map(e => `<option value="${e.id}" ${e.id === initEmpId ? 'selected' : ''}>${esc(e.name)} (${esc(e.code)})</option>`).join('')}</select></label>`
+      : `<input type="hidden" id="ln_emp" value="${initEmpId}"><div class="callout info mb12">${ic('usr')}<div><b>${esc(initEmp.name)}</b> (${esc(initEmp.code)}) &middot; ${esc(empDeptName(co, initEmp))}</div></div>`}
     <div class="fg">
-      ${canPickOther ? `<label class="lb span2">Employee *<select id="ln_emp">${emps.map(e => `<option value="${e.id}" ${e.id === initEmpId ? 'selected' : ''}>${esc(e.name)} (${esc(e.code)} · ${esc(empDeptName(co, e))})</option>`).join('')}</select></label>` : `<input type="hidden" id="ln_emp" value="${initEmpId}">`}
       <label class="lb">Loan Type *<select id="ln_type">${LOAN_TYPES.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
-      <label class="lb">Requested Amount (₹) *<input id="ln_amt" type="number" min="500" step="500" value="25000"></label>
-      <label class="lb">Repayment Tenure (months) *<input id="ln_ten" type="number" min="1" max="${cfg.maxTenureMonths || 36}" value="12"></label>
-      <label class="lb">Preferred Start Month<input id="ln_sm" type="month" value="${shiftM(monthLocal(), 1)}"></label>
-      <label class="lb span2">Purpose &amp; Justification *<textarea id="ln_why" rows="2" placeholder="Briefly explain the purpose of this loan"></textarea></label>
+      <label class="lb">Amount (₹) *<input id="ln_amt" type="number" min="500" step="500" value="25000"></label>
+      <label class="lb">Tenure (months) *<input id="ln_ten" type="number" min="1" max="${cfg.maxTenureMonths || 36}" value="12"></label>
+      <label class="lb">Start Month<input id="ln_sm" type="month" value="${shiftM(monthLocal(), 1)}"></label>
+      <label class="lb span2">Purpose *<textarea id="ln_why" rows="2" placeholder="Briefly explain why you need this loan"></textarea></label>
     </div>
-    <div id="ln_preview" class="mt12"></div>
-    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="ln_rev">Review &amp; Submit Application &rarr;</button></div>`, 'lg');
+    <div id="ln_preview" class="callout info mt12"></div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="ln_rev">Submit Loan Request</button></div>`);
 
   const updatePrev = () => {
     const emp = getEmp(co, m.querySelector('#ln_emp').value); if (!emp) return;
     const amt = Number(m.querySelector('#ln_amt').value || 0);
-    const ten = Number(m.querySelector('#ln_ten').value || 12);
-    const a = calcLoanAppraisal(co, emp, amt, ten, cfg.defaultInterestPct || 0);
-    const bankTxt = emp.bank ? `${esc(emp.bankName || 'Bank')} · ${esc(emp.bank)} (${esc(emp.ifsc || '—')})` : '<span style="color:var(--warn)">Bank account not set in profile — Accounts may ask before disbursement</span>';
-    m.querySelector('#ln_preview').innerHTML = `${appraisalCardHtml(a)}<div class="callout info sm-t">${ic('bank')}<div>Disbursement A/C: ${bankTxt}</div></div>`;
+    const ten = Math.max(1, Number(m.querySelector('#ln_ten').value || 12));
+    const rate = Number(cfg.defaultInterestPct || 0);
+    const calc = calcLoanEmi(amt, rate, ten);
+    m.querySelector('#ln_preview').innerHTML = `${ic('loan')}<div>Estimated EMI: <b>${inr(calc.emi)} / month</b> (${ten} months${rate > 0 ? ` @ ${rate}% p.a.` : ', 0% interest'}) &middot; Total repayable: <b>${inr(calc.totalPayable)}</b></div>`;
   };
   ['ln_emp', 'ln_amt', 'ln_ten'].forEach(id => m.querySelector('#' + id)?.addEventListener('input', updatePrev));
   m.querySelector('#ln_emp')?.addEventListener('change', updatePrev);
@@ -490,23 +505,22 @@ function openApplyLoanModal(coId, presetEmpId = null) {
     const ten = Math.max(1, Math.min(Number(cfg.maxTenureMonths || 36), Math.round(Number(m.querySelector('#ln_ten').value || 12))));
     const startMonth = m.querySelector('#ln_sm').value || shiftM(monthLocal(), 1);
     const purpose = m.querySelector('#ln_why').value.trim();
-    if (!(amt >= 500)) { toast('Enter requested amount of at least ₹500', 'err'); return; }
-    if (!purpose) { toast('Please provide loan purpose', 'err'); return; }
+    if (!(amt >= 500)) { toast('Enter amount of at least ₹500', 'err'); return; }
+    if (!purpose) { toast('Please provide a short purpose', 'err'); return; }
 
     const ap = calcLoanAppraisal(co, emp, amt, ten, cfg.defaultInterestPct || 0);
     const dept = getDept(co, emp.deptId);
     const hasGM = !!(dept?.gmId && dept.gmId !== emp.id) || co.emps.some(x => x.role === 'General Manager' && x.id !== emp.id && x.status !== 'Exited');
     const initStatus = hasGM ? 'Pending GM Review' : 'Pending Sanction';
 
-    reviewSubmitModal('Review Loan Application', [
+    reviewSubmitModal('Confirm Loan Request', [
       ['Applicant', `${esc(emp.name)} (${esc(emp.code)})`],
       ['Loan Type', esc(type)],
-      ['Requested Amount', `<b>${inr(amt)}</b> (${ten} mo @ ${ap.rate}% p.a.)`],
-      ['Estimated EMI', `${inr(ap.emi)}/mo (starts ${startMonth})`],
-      ['Auto Credit Score', `<b>${ap.score}/100 (Grade ${ap.grade})</b> · Suggested limit ${inr(ap.suggestedLimit)}`],
-      ['First Stage', esc(initStatus)],
+      ['Amount', `<b>${inr(amt)}</b> (${ten} months${ap.rate > 0 ? ` @ ${ap.rate}% p.a.` : ', 0% interest'})`],
+      ['Estimated EMI', `${inr(ap.emi)} / month (starts ${startMonth})`],
+      ['Sent To', esc(initStatus)],
       ['Purpose', esc(purpose)]
-    ], '', 'Submit Loan Application', () => {
+    ], '', 'Submit Request', () => {
       co.loans = co.loans || [];
       const seq = co.loans.length + 1;
       const loan = {
@@ -591,7 +605,7 @@ function openLoanDetailModal(loanId, coOverride = null) {
   const histHtml = `<div class="timeline mt8">${(loan.history || []).map(h => `<div class="tl-item"><span class="tl-dot ${/Approved|Accepted|Sanctioned|Completed|Recommended|Repayment/i.test(h.action) ? 'ok' : /Rejected|Withdrawn|Not Recommended/i.test(h.action) ? 'bad' : ''}"></span><div><b>${esc(h.action)}</b> by ${esc(h.by)}<div class="mu xs-t">${esc(h.at)}${h.note ? ' — ' + esc(h.note) : ''}</div></div></div>`).join('')}</div>`;
 
   const m = modal(`<div class="mhd"><div><h3>Loan ${esc(loan.refNo || loan.id)} <span class="pill ${loanPillClass(loan.status)}">${loanStatusIcon(loan.status)} ${esc(loan.status)}</span></h3><div class="mu sm-t">${esc(co.name)} · Submitted ${dateLabel(loan.createdAt)}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-    ${appraisalCardHtml(ap)}
+    ${(isAcct || isGM || isSA()) ? appraisalCardHtml(ap) : ''}
     <div class="card flush mb12"><div class="tw"><table class="compact">${infoRows.map(([k, v]) => `<tr><td class="mu" style="width:32%">${esc(k)}</td><td class="wrap">${v}</td></tr>`).join('')}</table></div></div>
     ${repayHtml}
     <div class="mt12"><b class="sm-t">Activity Timeline</b>${histHtml}</div>

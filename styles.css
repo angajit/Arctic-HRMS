@@ -124,10 +124,15 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--tx);
-  font: 14px/1.48 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 400 14px/1.52 "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
   font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
+h1, h2, h3, h4 { letter-spacing: -0.015em; }
+.mono, .code-tag { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 .app { display: flex; min-height: 100vh; }
 
@@ -1038,8 +1043,14 @@ tbody tr:hover td { background: rgba(37,99,235,.035); }
 @media(max-width:860px) {
   nav#nav { display: none !important; }
   .mob-menu-btn { display: inline-flex; }
-  .appbar { padding: 0 12px; height: 56px; }
-  .appbar-title { font-size: 14.5px; }
+  .appbar { padding: 0 10px; height: 56px; gap: 6px; }
+  .appbar-l, .appbar-r { gap: 6px; }
+  .appbar-l { flex: 1; }
+  .appbar-title { font-size: 14px; }
+  .icon-btn { width: 34px; height: 34px; flex-shrink: 0; }
+  .prof-btn { padding: 3px; gap: 0; }
+  .prof-btn > svg.i { display: none; }
+  .prof-av { width: 30px; height: 30px; font-size: 11.5px; }
   .page-body { padding: 14px 12px calc(86px + env(safe-area-inset-bottom, 0px)); }
   .top { gap: 10px; margin-bottom: 14px; }
   .top h2 { font-size: 19px; }
@@ -1732,6 +1743,27 @@ tbody tr:hover td { background: rgba(37,99,235,.035); }
 @media(max-width:640px) {
   .appraisal-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.rej-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.rej-add-row input { flex: 1; min-width: 0; }
+.rej-add-row .b { flex-shrink: 0; }
+.rej-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+  padding: 8px 10px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.rej-row span { min-width: 0; flex: 1; line-height: 1.35; }
+.rej-row .b { flex-shrink: 0; }
 
 /* Print */
 @media print {
