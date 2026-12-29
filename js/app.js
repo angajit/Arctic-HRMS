@@ -1,0 +1,272 @@
+/* ===== Arctic HRMS — Main Router, Chrome, Dashboard, Theme & Bootstrap ===== */
+'use strict';
+
+let tab = 'dash';
+
+function go(nextTab) {
+  tab = nextTab;
+  closeAll();
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function renderKeepFocus(elId) {
+  const prev = document.getElementById(elId);
+  const start = prev?.selectionStart ?? null;
+  const end = prev?.selectionEnd ?? null;
+  render();
+  const next = document.getElementById(elId);
+  if (next) {
+    next.focus();
+    if (start !== null && end !== null && typeof next.setSelectionRange === 'function') {
+      try { next.setSelectionRange(start, end); } catch (e) {}
+    }
+  }
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  lsSet(THEME_KEY, next);
+  render();
+}
+
+function applySavedTheme() {
+  const saved = lsGet(THEME_KEY);
+  if (saved) document.documentElement.setAttribute('data-theme', saved);
+}
+
+function greetWord() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening';
+}
+
+/* Company Dashboard */
+function dash() {
+  const co = curCo(); if (!co) return '';
+  const ids = visibleEmpIds(co);
+  const me = curEmp();
+  const actEmps = co.emps.filter(e => ids.includes(e.id) && e.status !== 'Exited');
+  const today = todayLocal();
+  const ym = monthLocal();
+  const presentToday = actEmps.filter(e => ['P', 'WFH', 'OD', 'H'].includes(attStatusFor(co, e, today))).length;
+  const pendAppr = pendingApprovalsForMeCount(co);
+  const canSal = canPerm('viewSal', co) || isSA();
+  const payrollBurn = actEmps.reduce((a, e) => { const c = calcEmployeePayroll(co, e, ym); return a + (c.frozen ? 0 : c.net); }, 0);
+  const openTix = co.tickets.filter(t => t.status === 'Open' && (canPerm('resolveTix', co) || ids.includes(t.empId))).length;
+
+  let kpis = [];
+  if (me && me.role === 'Employee') {
+    const sm = monthlyMuster(co, me.id, ym);
+    const totAvail = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false).reduce((a, p) => a + getLeaveBalanceObj(co, me.id, p.code).available, 0);
+    const myNet = calcEmployeePayroll(co, me, ym).net;
+    kpis = [
+      { ic: 'att', cls: '', lbl: 'Present This Month', val: `${sm.totalPresent} d`, sub: `LOP: ${sm.lopDays} d · Late: ${sm.late}`, go: 'att' },
+      { ic: 'lv', cls: 'ok', lbl: 'Leave Balance Available', val: `${totAvail} d`, sub: 'Excl. weekly offs & holidays', go: 'lv' },
+      { ic: 'pay', cls: 'warn', lbl: `Est. Net Pay (${ym})`, val: inr(myNet), sub: co.payrollRuns?.[ym]?.status || 'Provisional', go: 'pay' },
+      { ic: 'desk', cls: '', lbl: 'My Open Tickets', val: openTix, sub: 'Helpdesk support', go: 'desk' }
+    ];
+  } else {
+    kpis = [
+      { ic: 'emp', cls: '', lbl: 'Active Workforce', val: actEmps.length, sub: `${co.depts.filter(d => !d.archived).length} depts · ${co.shifts.length} shifts`, go: canModule('emp', co) ? 'emp' : 'dash' },
+      { ic: 'att', cls: 'ok', lbl: 'Present Today', val: presentToday, sub: `${actEmps.length ? Math.round(presentToday / actEmps.length * 100) : 0}% attendance`, go: canModule('att', co) ? 'att' : 'dash' },
+      { ic: 'appr', cls: pendAppr ? 'warn' : 'ok', lbl: 'Pending Approvals', val: pendAppr, sub: 'Action required in inbox', go: canModule('appr', co) ? 'appr' : 'dash' },
+      canSal
+        ? { ic: 'pay', cls: '', lbl: `Monthly Payroll (${ym})`, val: inr(payrollBurn), sub: co.payrollRuns?.[ym]?.status || 'Draft', go: canModule('pay', co) ? 'pay' : 'dash' }
+        : { ic: 'desk', cls: '', lbl: 'Open Helpdesk Tickets', val: openTix, sub: 'Active requests', go: canModule('desk', co) ? 'desk' : 'dash' }
+    ];
+  }
+
+  // Department headcount breakdown (non-employee)
+  let deptBlock = '';
+  if (!me || me.role !== 'Employee') {
+    const counts = {};
+    actEmps.forEach(e => { const dn = empDeptName(co, e); counts[dn] = (counts[dn] || 0) + 1; });
+    const entries = Object.entries(counts);
+    const mx = Math.max(...entries.map(x => x[1]), 1);
+    deptBlock = `<div class="card"><div class="card-hd"><h3>Department Headcount</h3>${canModule('org', co) ? `<button class="b g sm" onclick="go('org')">Org Chart &rarr;</button>` : ''}</div>
+      ${entries.length ? `<div style="display:grid;gap:11px">${entries.map(([k, n]) => `<div class="bar-row"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><div class="bar-bg"><div class="bar-fg" style="width:${Math.max(10, Math.round(n / mx * 100))}%"></div></div><b style="text-align:right">${n}</b></div>`).join('')}</div>` : '<div class="mu sm-t">No employees onboarded yet. Add employees to populate department analytics.</div>'}
+    </div>`;
+  }
+
+  // Announcements block
+  const annBlock = `<div class="card"><div class="card-hd"><h3>Announcements</h3>${canModule('desk', co) ? `<button class="b g sm" onclick="go('desk')">Open Wall &rarr;</button>` : ''}</div>
+    ${co.announcements.length ? `<div class="timeline">${co.announcements.slice(0, 3).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements yet.</div>'}
+  </div>`;
+
+  // Quick actions
+  const qa = [];
+  if (me) {
+    qa.push({ ic: 'att', lbl: 'Punch In / Out', fn: 'punchModal()' });
+    qa.push({ ic: 'lv', lbl: 'Apply Leave', fn: 'openApplyLeaveModal()' });
+    qa.push({ ic: 'exp', lbl: 'Expense Claim', fn: 'openNewExpenseModal()' });
+    qa.push({ ic: 'doc', lbl: 'My Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
+  } else {
+    if (canModule('emp', co) && canPerm('editEmp', co)) qa.push({ ic: 'emp', lbl: 'Add Employee', fn: `openEmpFormModal('${co.id}')` });
+    if (canModule('org', co)) qa.push({ ic: 'org', lbl: 'Org & GMs', fn: "go('org')" });
+    if (canModule('shifts', co)) qa.push({ ic: 'shift', lbl: 'Shift Codes', fn: "go('shifts')" });
+    if (canModule('pay', co)) qa.push({ ic: 'pay', lbl: 'Run Payroll', fn: "go('pay')" });
+  }
+
+  const firstName = currentActorName().split(' ')[0];
+  return `<div class="top">
+    <div><h2>${greetWord()}, ${esc(firstName)}</h2><div class="sub">${esc(co.name)} · ${dateLabel(today)}</div></div>
+    <div class="row"><span class="tag">${esc(currentRoleLabel())}</span></div>
+  </div>
+  <div class="grid">${kpis.map(k => `<button class="kpi-tile" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
+  <div class="${deptBlock ? 'grid-2' : ''} sec">${deptBlock}${annBlock}</div>
+  ${qa.length ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
+}
+
+/* Navigation Definitions */
+const SA_NAV = [
+  { key: 'sa_dash', label: 'Platform Overview', icon: 'dash', grp: 'Platform' },
+  { key: 'sa_cos', label: 'Companies', icon: 'co', grp: 'Tenants' },
+  { key: 'sa_modules', label: 'Module Defaults', icon: 'grid', grp: 'Config' },
+  { key: 'sa_admins', label: 'Super Admins', icon: 'shield', grp: 'Config' },
+  { key: 'sa_cloud', label: 'Cloud DB & Backups', icon: 'cloud', grp: 'System' },
+  { key: 'sa_audit', label: 'Global Audit Log', icon: 'log', grp: 'System' }
+];
+
+function toggleProfMenu(ev) {
+  ev.stopPropagation();
+  document.getElementById('profMenu')?.classList.toggle('open');
+}
+document.addEventListener('click', () => document.getElementById('profMenu')?.classList.remove('open'));
+
+function openNavPopup() {
+  const inSA = isInSAMode();
+  const co = curCo();
+  const items = inSA ? SA_NAV : ALL_MODULES.filter(m => canModule(m.key, co));
+  modal(`<div class="mhd"><div><h3>${inSA ? 'Super Admin Menu' : esc(co?.name || 'Menu')}</h3><div class="mu sm-t">${esc(currentActorName())} · ${esc(currentRoleLabel())}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="pop-grid">${items.map(it => `<button class="pop-tile" onclick="go('${it.key}')">${ic(it.icon)}<span>${esc(it.label)}</span></button>`).join('')}</div>
+    <div class="mft" style="justify-content:space-between">
+      ${isViewingCo() ? `<button class="b sa sm" onclick="exitCompanyWorkspace()">&larr; Super Admin Console</button>` : '<span></span>'}
+      <div class="row"><button class="b g sm" onclick="closeM();changePwModal(false)">${ic('key')} Password</button><button class="b bad-g sm" onclick="logout()">${ic('out')} Sign Out</button></div>
+    </div>`);
+}
+
+function renderNavGroups(items, activeKey, badgeMap = {}) {
+  const groups = {};
+  items.forEach(it => { (groups[it.grp] = groups[it.grp] || []).push(it); });
+  return Object.entries(groups).map(([grp, arr]) =>
+    `<div class="nav-grp">${esc(grp)}</div>` +
+    arr.map(it => `<button class="${activeKey === it.key ? 'on' : ''}" onclick="go('${it.key}')"><span class="nl">${ic(it.icon)}<span>${esc(it.label)}</span></span>${badgeMap[it.key] ? `<span class="nbadge">${badgeMap[it.key]}</span>` : ''}</button>`).join('')
+  ).join('');
+}
+
+function render() {
+  const nav = document.getElementById('nav');
+  const main = document.getElementById('main');
+  try {
+    ensureDB();
+    if (!validateSession()) {
+      nav.style.display = 'none';
+      main.innerHTML = loginView();
+      saveDB(true);
+      return;
+    }
+
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const inSA = isInSAMode();
+    const co = curCo();
+    nav.style.display = '';
+    nav.className = inSA ? 'sa-mode' : '';
+
+    if (inSA) {
+      if (!['sa_dash', 'sa_cos', 'sa_co_detail', 'sa_modules', 'sa_admins', 'sa_cloud', 'sa_audit'].includes(tab)) tab = 'sa_dash';
+      nav.innerHTML = `<div class="nav-brand">${logoSvg(32)}<div class="nav-brand-txt"><b>Arctic HRMS</b><span>Super Admin Console</span></div></div>
+        <div style="padding:0 8px 8px"><span class="sa-pill-badge">${ic('shield')} Platform Control</span></div>
+        ${renderNavGroups(SA_NAV, tab === 'sa_co_detail' ? 'sa_cos' : tab)}
+        <div class="nav-foot">
+          <button onclick="openOnboardWizard()" style="background:rgba(99,102,241,.22);color:#E0E7FF"><span class="nl">${ic('plus')}<span>Onboard Company</span></span></button>
+          <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
+        </div>`;
+
+      const saViews = { sa_dash: saDashV, sa_cos: saCompaniesV, sa_co_detail: saCoDetailV, sa_modules: saModulesV, sa_admins: saAdminsV, sa_cloud: saCloudV, sa_audit: saAuditV };
+      const bodyHtml = (saViews[tab] || saDashV)();
+      main.innerHTML = `<header class="appbar sa-bar">
+        <div class="appbar-l">
+          <button class="icon-btn mob-menu-btn" onclick="openNavPopup()">${ic('menu')}</button>
+          <span class="appbar-title">Arctic HRMS · Super Admin Platform</span>
+        </div>
+        <div class="appbar-r">
+          <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
+          <div class="prof-wrap">
+            <button class="prof-btn" onclick="toggleProfMenu(event)"><span class="prof-av">${esc(initials(currentActorName()))}</span><span class="prof-meta"><b>${esc(currentActorName())}</b><span>Super Admin</span></span>${ic('chevD')}</button>
+            <div id="profMenu" class="prof-menu" onclick="event.stopPropagation()">
+              <div class="prof-head"><b>${esc(currentActorName())}</b><div class="mu xs-t">Platform Super Admin</div></div>
+              <button onclick="go('sa_cloud')">${ic('cloud')} Cloud DB & Backups</button>
+              <button onclick="document.getElementById('profMenu').classList.remove('open');changePwModal(false)">${ic('key')} Change Password</button>
+              <button class="danger" onclick="logout()">${ic('out')} Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div class="page-body">${bodyHtml}</div>
+      <div class="bnav">
+        <button class="${tab === 'sa_dash' ? 'on' : ''}" onclick="go('sa_dash')">${ic('dash')}<span>Home</span></button>
+        <button class="${['sa_cos', 'sa_co_detail'].includes(tab) ? 'on' : ''}" onclick="go('sa_cos')">${ic('co')}<span>Companies</span></button>
+        <button class="${tab === 'sa_cloud' ? 'on' : ''}" onclick="go('sa_cloud')">${ic('cloud')}<span>Cloud</span></button>
+        <button onclick="openNavPopup()">${ic('more')}<span>More</span></button>
+      </div>`;
+      saveDB(true);
+      return;
+    }
+
+    // Company Tenant Workspace
+    if (!canModule(tab, co)) tab = 'dash';
+    const allowedMods = ALL_MODULES.filter(m => canModule(m.key, co));
+    const pendAppr = pendingApprovalsForMeCount(co);
+    const badgeMap = pendAppr ? { appr: pendAppr } : {};
+    nav.innerHTML = `<div class="nav-brand">${co.logo ? `<img src="${co.logo}" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:8px;padding:2px">` : logoSvg(32)}<div class="nav-brand-txt"><b>${esc(co.name)}</b><span>Arctic HRMS Workspace</span></div></div>
+      ${renderNavGroups(allowedMods, tab, badgeMap)}
+      <div class="nav-foot">
+        ${isViewingCo() ? `<button onclick="exitCompanyWorkspace()" style="background:rgba(99,102,241,.28);color:#fff"><span class="nl">${ic('chevL')}<span>Super Admin Console</span></span></button>` : ''}
+        <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
+      </div>`;
+
+    const views = { dash, emp: empV, org: orgV, att: attV, shifts: shiftsV, lv: lvV, appr: apprV, pay: payV, exp: expV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
+    const bodyHtml = (views[tab] || dash)();
+    const me = curEmp();
+
+    const saBanner = isViewingCo() ? `<div class="sa-banner"><div>${ic('shield')} Super Admin viewing workspace: <b>${esc(co.name)}</b> (${esc(co.prefix)})</div><button class="b g sm" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#fff" onclick="exitCompanyWorkspace()">&larr; Return to Super Admin Console</button></div>` : '';
+
+    const primaryMob = ['dash', 'att', 'lv', 'pay'].filter(k => canModule(k, co));
+    main.innerHTML = `${saBanner}
+      <header class="appbar">
+        <div class="appbar-l">
+          <button class="icon-btn mob-menu-btn" onclick="openNavPopup()">${ic('menu')}</button>
+          <span class="appbar-title">${esc(co.name)}</span>
+          <span class="code-tag" style="display:none" id="hdr_pref">${esc(co.prefix)}</span>
+        </div>
+        <div class="appbar-r">
+          ${canModule('appr', co) ? `<button class="icon-btn" title="Approvals Inbox" onclick="go('appr')">${ic('appr')}${pendAppr ? '<span class="dot"></span>' : ''}</button>` : ''}
+          <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
+          <div class="prof-wrap">
+            <button class="prof-btn" onclick="toggleProfMenu(event)"><span class="prof-av">${esc(initials(currentActorName()))}</span><span class="prof-meta"><b>${esc(currentActorName())}</b><span>${esc(currentRoleLabel())}</span></span>${ic('chevD')}</button>
+            <div id="profMenu" class="prof-menu" onclick="event.stopPropagation()">
+              <div class="prof-head"><b>${esc(currentActorName())}</b><div class="mu xs-t">${esc(currentRoleLabel())} · ${esc(co.name)}</div></div>
+              ${me ? `<button onclick="document.getElementById('profMenu').classList.remove('open');openEmpProfileModal('${co.id}','${me.id}')">${ic('usr')} My Profile</button>` : ''}
+              ${isViewingCo() ? `<button onclick="exitCompanyWorkspace()">${ic('shield')} Super Admin Console</button>` : ''}
+              <button onclick="document.getElementById('profMenu').classList.remove('open');changePwModal(false)">${ic('key')} Change Password</button>
+              <button class="danger" onclick="logout()">${ic('out')} Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div class="page-body">${bodyHtml}</div>
+      <div class="bnav">
+        ${primaryMob.map(k => { const m = ALL_MODULES.find(x => x.key === k); return `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')">${ic(m.icon)}<span>${esc(m.label.split(' ')[0])}</span></button>`; }).join('')}
+        <button onclick="openNavPopup()">${ic('more')}<span>More</span></button>
+      </div>`;
+    saveDB(true);
+  } catch (err) {
+    console.error(err);
+    main.innerHTML = `<div class="page-body"><div class="card"><h3>Display Error</h3><p class="mu">${esc(err.message || err)}</p><button class="b pri" onclick="SESS=null;saveDB(true);render()">Back to Login</button></div></div>`;
+  }
+}
+
+applySavedTheme();
+render();

@@ -1,0 +1,566 @@
+/* ===== Arctic HRMS — Isolated Super Admin Platform Console ===== */
+'use strict';
+
+let saCoSearch = '', saCoStatus = 'All';
+let saSelectedCoId = null, saCoSubTab = 'overview';
+
+function openSACompanyDetail(coId, subTab = 'overview') {
+  saSelectedCoId = coId;
+  saCoSubTab = subTab;
+  tab = 'sa_co_detail';
+  closeAll();
+  render();
+}
+
+function enterCompanyWorkspace(coId) {
+  if (!isSA() || !getCo(coId)) return;
+  SESS.viewingCompanyId = coId;
+  tab = 'dash';
+  saveDB();
+  closeAll();
+  toast(`Entered workspace: ${getCo(coId).name}`, 'ok');
+  render();
+}
+
+function exitCompanyWorkspace() {
+  if (!isSA()) return;
+  SESS.viewingCompanyId = null;
+  tab = saSelectedCoId ? 'sa_co_detail' : 'sa_cos';
+  saveDB();
+  closeAll();
+  render();
+}
+
+function saDashV() {
+  const cos = DB.companies;
+  const activeCos = cos.filter(c => c.status === 'Active').length;
+  const totEmps = cos.reduce((s, c) => s + c.emps.length, 0);
+  const activeEmps = cos.reduce((s, c) => s + c.emps.filter(e => e.status !== 'Exited').length, 0);
+  const cloud = DB.platform.cloudConfig;
+  const me = curSA();
+
+  return `
+  <div class="top">
+    <div>
+      <h2>Super Admin Platform Console</h2>
+      <div class="sub">Arctic HRMS is a multi-company portal. All employees belong to onboarded client companies.</div>
+    </div>
+    <div class="row">
+      ${cos.length === 0 ? `<button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Load Sample Client Company</button>` : ''}
+      <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Company</button>
+    </div>
+  </div>
+  ${me?.isDefaultCredential ? `<div class="callout warn mb16">${ic('warn')}<div><b>Security Reminder:</b> You are still using the default Super Admin password. Please click your profile menu &rarr; <b>Change Password</b> before launching publicly.</div></div>` : ''}
+  <div class="grid">
+    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Onboarded Companies</span><span class="kic sa">${ic('co')}</span></div><div class="kval">${cos.length}</div><div class="ksub">${activeCos} active · ${cos.length - activeCos} suspended</div></button>
+    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Client Employees</span><span class="kic">${ic('emp')}</span></div><div class="kval">${totEmps}</div><div class="ksub">${activeEmps} active across tenants (0 Arctic)</div></button>
+    <button class="kpi-tile" onclick="go('sa_admins')"><div class="kh"><span class="klbl">Platform Super Admins</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${DB.platform.superAdmins.length}</div><div class="ksub">Isolated from company data</div></button>
+    <button class="kpi-tile" onclick="go('sa_cloud')"><div class="kh"><span class="klbl">Database / Cloud Sync</span><span class="kic ${cloud.provider !== 'none' ? 'ok' : 'warn'}">${ic('cloud')}</span></div><div class="kval" style="font-size:18px">${cloud.provider === 'none' ? 'Local Storage' : cloud.provider.toUpperCase()}</div><div class="ksub">${cloud.lastSync ? 'Last sync: ' + cloud.lastSync : 'Click to configure Cloud DB'}</div></button>
+  </div>
+
+  <div class="card sec">
+    <div class="card-hd">
+      <h3>Client Companies</h3>
+      <button class="b g sm" onclick="go('sa_cos')">Manage All &rarr;</button>
+    </div>
+    ${cos.length ? `<div class="tw"><table>
+      <thead><tr><th>Company</th><th>Prefix / ID Format</th><th>Employees</th><th>Depts / Shifts</th><th>Modules ON</th><th>Status</th><th></th></tr></thead>
+      <tbody>${cos.map(c => {
+        const modOn = ALL_MODULES.filter(m => c.modules[m.key] !== false).length;
+        return `<tr>
+          <td><span class="nm">${c.logo ? `<img src="${c.logo}" style="width:30px;height:30px;object-fit:contain;border-radius:7px;border:1px solid var(--bd);background:#fff">` : av(c.name, '#4338CA')}<span><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.city || '—')}${c.state ? ', ' + esc(c.state) : ''}</span></span></span></td>
+          <td><span class="code-tag">${esc(c.prefix)}</span><br><span class="mu xs-t">${esc(c.settings.idPattern)}</span></td>
+          <td><b>${c.emps.length}</b> <span class="mu xs-t">(${c.users.length} adm)</span></td>
+          <td>${c.depts.length}d · ${c.shifts.length}s</td>
+          <td>${modOn}/${ALL_MODULES.length}</td>
+          <td><span class="pill ${c.status}">${c.status}</span></td>
+          <td class="n">
+            <button class="b g sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
+            <button class="b sa sm" onclick="enterCompanyWorkspace('${c.id}')">Open</button>
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>` : `<div class="empty"><b>No client companies onboarded yet</b><p>Arctic HRMS is purely the platform portal — onboard your first company to create departments, General Managers, shift codes, employee IDs, and payroll.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard First Company</button><button class="b g" onclick="loadDemoCompanyAction()">Load Sample Client (Apex Mfg)</button></div></div>`}
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-hd"><h3>Default Login Policy</h3><button class="b g sm" onclick="editPlatformDefaults()">Edit</button></div>
+      <div class="fg">
+        <div class="lb">New Employee Default Password<div style="margin-top:2px"><span class="code-tag">${esc(DB.platform.defaultPassword)}</span></div></div>
+        <div class="lb">Force Change on First Login<div style="margin-top:2px"><span class="pill ${DB.platform.forceFirstLoginPwChange ? 'ok' : 'warn'}">${DB.platform.forceFirstLoginPwChange ? 'Enabled' : 'Optional'}</span></div></div>
+      </div>
+      <div class="mu sm-t mt12">Each onboarded company can customize its own employee ID prefix, domain, and default temporary password inside Company Detail.</div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><h3>Recent Platform Activity</h3><button class="b g sm" onclick="go('sa_audit')">Full Log &rarr;</button></div>
+      <div class="timeline">${DB.platform.audit.slice(0, 5).map(a => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(a.action)}</b> — ${esc(a.detail)}<div class="mu xs-t">${esc(a.t)} · ${esc(a.by)}</div></div></div>`).join('') || '<div class="mu sm-t">No activity yet.</div>'}</div>
+    </div>
+  </div>`;
+}
+
+function loadDemoCompanyAction() {
+  const co = createDemoClientCompany();
+  toast(`Created sample company: ${co.name} (Admin login: apx.admin / ${co.settings.defaultPw})`, 'ok');
+  render();
+}
+
+function editPlatformDefaults() {
+  const m = modal(`<div class="mhd"><h3>Platform Default Policies</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="fg full">
+      <label class="lb">Default Temporary Password for New Companies / Users (min 8 chars)<input id="pd_pw" value="${esc(DB.platform.defaultPassword)}"></label>
+      <label class="perm-item"><input type="checkbox" id="pd_force" ${DB.platform.forceFirstLoginPwChange ? 'checked' : ''}><span>Force password change on first login by default</span></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b sa" id="pd_ok">Save Defaults</button></div>`);
+  m.querySelector('#pd_ok').onclick = () => {
+    const pw = m.querySelector('#pd_pw').value.trim();
+    if (pw.length < 8) { toast('Default password must be at least 8 characters', 'err'); return; }
+    DB.platform.defaultPassword = pw;
+    DB.platform.forceFirstLoginPwChange = !!m.querySelector('#pd_force').checked;
+    addPlatformAudit('Platform Defaults Updated', `Default temp password policy updated`);
+    saveDB(); m.remove(); toast('Defaults updated', 'ok'); render();
+  };
+}
+
+function saCompaniesV() {
+  const list = DB.companies.filter(c => {
+    const q = saCoSearch.toLowerCase();
+    const okQ = !q || (c.name + c.legal + c.prefix + c.city + c.domain).toLowerCase().includes(q);
+    const okS = saCoStatus === 'All' || c.status === saCoStatus;
+    return okQ && okS;
+  });
+  return `
+  <div class="top">
+    <div><h2>Companies Directory</h2><div class="sub">Onboard, inspect, edit, toggle modules, or suspend client organizations</div></div>
+    <div class="row">
+      <button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Sample Client</button>
+      <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Company</button>
+    </div>
+  </div>
+  <div class="row mb16">
+    <input id="sa_co_q_inp" style="min-width:240px" placeholder="Search company, prefix, city..." value="${esc(saCoSearch)}" oninput="saCoSearch=this.value;renderKeepFocus('sa_co_q_inp')">
+    <select onchange="saCoStatus=this.value;render()"><option ${saCoStatus === 'All' ? 'selected' : ''}>All</option><option ${saCoStatus === 'Active' ? 'selected' : ''}>Active</option><option ${saCoStatus === 'Suspended' ? 'selected' : ''}>Suspended</option></select>
+  </div>
+  <div class="card flush">
+    ${list.length ? `<div class="tw"><table>
+      <thead><tr><th>Company & Legal Entity</th><th>ID Prefix</th><th>Email Domain</th><th>Employees</th><th>Admins</th><th>Modules</th><th>Status</th><th></th></tr></thead>
+      <tbody>${list.map(c => {
+        const modOn = ALL_MODULES.filter(m => c.modules[m.key] !== false).length;
+        return `<tr>
+          <td><span class="nm">${c.logo ? `<img src="${c.logo}" style="width:32px;height:32px;object-fit:contain;border-radius:7px;border:1px solid var(--bd);background:#fff">` : av(c.name, '#4338CA')}<span><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.legal)}</span></span></span></td>
+          <td><span class="code-tag">${esc(c.prefix)}</span></td>
+          <td class="mono">${esc(c.domain)}</td>
+          <td><b>${c.emps.length}</b></td>
+          <td>${c.users.length}</td>
+          <td>${modOn}/${ALL_MODULES.length}</td>
+          <td><span class="pill ${c.status}">${c.status}</span></td>
+          <td class="n">
+            <button class="b g sm" onclick="openSACompanyDetail('${c.id}','overview')">Edit / Detail</button>
+            <button class="b sa sm" onclick="enterCompanyWorkspace('${c.id}')">Open</button>
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>` : `<div class="empty"><b>No companies match</b><p>Click "Onboard Company" to register a client company.</p></div>`}
+  </div>`;
+}
+
+/* 3-Step Company Onboarding Wizard */
+let wizData = null;
+function openOnboardWizard() {
+  wizData = {
+    step: 1,
+    name: '', legal: '', industry: 'IT / Software', prefix: '', domain: '',
+    email: '', phone: '', mobile: '', addr: '', city: '', state: '', pin: '', country: 'India',
+    gstin: '', cin: '', pan: '', tan: '', pfCode: '', esicCode: '',
+    defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
+    forcePwChange: DB.platform.forceFirstLoginPwChange,
+    idPattern: '{PREFIX}-{YYYY}-{SEQ4}',
+    modules: { ...DB.platform.defaultModules },
+    adminName: '', adminUsername: '', adminEmail: '',
+    initDepts: 'Operations, Human Resources, Finance & Accounts'
+  };
+  renderOnboardWizard();
+}
+
+function renderOnboardWizard() {
+  closeAll();
+  const w = wizData;
+  const stepper = `<div class="stepper">
+    <span class="step ${w.step === 1 ? 'cur' : 'done'}">1. Company & Statutory</span><span class="step-arr">&rarr;</span>
+    <span class="step ${w.step === 2 ? 'cur' : w.step > 2 ? 'done' : ''}">2. Modules, IDs & Depts</span><span class="step-arr">&rarr;</span>
+    <span class="step ${w.step === 3 ? 'cur' : ''}">3. Admin & Review Submit</span>
+  </div>`;
+  let body = '';
+  if (w.step === 1) {
+    body = `<div class="fg">
+      <label class="lb">Company Name *<input id="wz_name" value="${esc(w.name)}" placeholder="e.g. Horizon Logistics"></label>
+      <label class="lb">Legal Entity Name *<input id="wz_legal" value="${esc(w.legal)}" placeholder="e.g. Horizon Logistics Pvt Ltd"></label>
+      <label class="lb">Industry<input id="wz_ind" value="${esc(w.industry)}"></label>
+      <label class="lb">Employee ID Prefix *<input id="wz_pref" value="${esc(w.prefix)}" placeholder="e.g. HRZ (2-6 chars)" style="text-transform:uppercase"></label>
+      <label class="lb">Company Email Domain<input id="wz_dom" value="${esc(w.domain)}" placeholder="e.g. horizon.in"></label>
+      <label class="lb">Company Email<input id="wz_em" type="email" value="${esc(w.email)}" placeholder="hr@horizon.in"></label>
+      <label class="lb">Phone / Landline<input id="wz_ph" value="${esc(w.phone)}"></label>
+      <label class="lb">Mobile<input id="wz_mb" value="${esc(w.mobile)}"></label>
+      <label class="lb span2">Registered Address<input id="wz_ad" value="${esc(w.addr)}"></label>
+      <label class="lb">City *<input id="wz_ci" value="${esc(w.city)}"></label>
+      <label class="lb">State *<input id="wz_st" value="${esc(w.state)}"></label>
+      <label class="lb">PIN Code<input id="wz_pin" value="${esc(w.pin)}"></label>
+      <label class="lb">GSTIN<input id="wz_gst" value="${esc(w.gstin)}" style="text-transform:uppercase"></label>
+      <label class="lb">CIN<input id="wz_cin" value="${esc(w.cin)}" style="text-transform:uppercase"></label>
+      <label class="lb">PAN<input id="wz_pan" value="${esc(w.pan)}" style="text-transform:uppercase"></label>
+      <label class="lb">TAN<input id="wz_tan" value="${esc(w.tan)}" style="text-transform:uppercase"></label>
+      <label class="lb">PF Establishment Code<input id="wz_pf" value="${esc(w.pfCode)}"></label>
+      <label class="lb">ESIC Code<input id="wz_esic" value="${esc(w.esicCode)}"></label>
+    </div>`;
+  } else if (w.step === 2) {
+    body = `<div class="fg mb16">
+      <label class="lb">Auto Employee ID Pattern<input id="wz_pat" value="${esc(w.idPattern)}"><span class="hint">Tokens: {PREFIX}, {YYYY}, {YY}, {SEQ4}, {SEQ3}</span></label>
+      <label class="lb">Default Temp Password (min 8 chars)<input id="wz_dpw" value="${esc(w.defaultPw)}"></label>
+      <label class="lb span2">Initial Departments (comma-separated)<input id="wz_depts" value="${esc(w.initDepts)}" placeholder="Operations, HR, Finance, Engineering"></label>
+    </div>
+    <label class="perm-item mb16"><input type="checkbox" id="wz_force" ${w.forcePwChange ? 'checked' : ''}><span>Force password change on first login for new users/employees</span></label>
+    <div class="mb12"><b>Enabled Modules for This Company</b><div class="mu sm-t">Super Admin can modify these anytime inside Company Detail.</div></div>
+    <div class="perm-grid">${ALL_MODULES.map(m => `<label class="perm-item"><input type="checkbox" class="wz_mod" value="${m.key}" ${w.modules[m.key] !== false ? 'checked' : ''}><span>${esc(m.label)} <span class="mu xs-t">(${m.grp})</span></span></label>`).join('')}</div>`;
+  } else {
+    const autoUser = w.adminUsername || (w.prefix.toLowerCase() + '.admin');
+    const autoMail = w.adminEmail || ('admin@' + (w.domain || slugify(w.name) + '.com'));
+    const modCount = ALL_MODULES.filter(m => w.modules[m.key] !== false).length;
+    body = `<div class="fg mb16">
+      <label class="lb">Company Admin Full Name *<input id="wz_an" value="${esc(w.adminName)}" placeholder="e.g. Rajesh Kumar"></label>
+      <label class="lb">Company Admin Login ID *<input id="wz_au" value="${esc(autoUser)}"></label>
+      <label class="lb span2">Company Admin Email<input id="wz_ae" value="${esc(autoMail)}"></label>
+    </div>
+    <div class="callout info mb12">${ic('key')}<div>Company Admin temporary password will be: <span class="code-tag">${esc(w.defaultPw)}</span>${w.forcePwChange ? ' (forced change on first login)' : ''}.</div></div>
+    <div class="card flush"><div class="tw"><table class="compact">
+      <tr><td class="mu" style="width:36%">Company</td><td><b>${esc(w.name)}</b> (${esc(w.legal)})</td></tr>
+      <tr><td class="mu">Location</td><td>${esc(w.city)}, ${esc(w.state)} ${esc(w.pin)}</td></tr>
+      <tr><td class="mu">Employee ID Format</td><td><span class="code-tag">${esc(w.idPattern.replace('{PREFIX}', w.prefix).replace('{YYYY}', new Date().getFullYear()).replace('{SEQ4}', '0001'))}</span></td></tr>
+      <tr><td class="mu">Enabled Modules</td><td><b>${modCount} / ${ALL_MODULES.length}</b> modules enabled</td></tr>
+      <tr><td class="mu">Initial Departments</td><td>${esc(w.initDepts || 'None (can add later)')}</td></tr>
+    </table></div></div>`;
+  }
+
+  modal(`<div class="mhd"><div><h3>Onboard New Client Company</h3><div class="mu sm-t">Step ${w.step} of 3</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${stepper}
+    ${body}
+    <div class="mft">
+      ${w.step > 1 ? `<button class="b g" onclick="saveWizStep(${w.step - 1})">&larr; Back</button>` : `<button class="b g" onclick="closeM()">Cancel</button>`}
+      ${w.step < 3 ? `<button class="b sa" onclick="saveWizStep(${w.step + 1})">Next Step &rarr;</button>` : `<button class="b ok" onclick="finalizeOnboardCompany()">${ic('check')} Confirm & Onboard Company</button>`}
+    </div>`, 'lg');
+}
+
+function saveWizStep(nextStep) {
+  const g = id => (document.getElementById(id)?.value || '').trim();
+  const w = wizData;
+  if (w.step === 1) {
+    w.name = g('wz_name'); w.legal = g('wz_legal') || w.name; w.industry = g('wz_ind');
+    w.prefix = g('wz_pref').toUpperCase().replace(/[^A-Z0-9]/g, '') || w.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+    w.domain = g('wz_dom').toLowerCase() || ((slugify(w.name).slice(0, 18) || 'company') + '.com');
+    w.email = g('wz_em'); w.phone = g('wz_ph'); w.mobile = g('wz_mb');
+    w.addr = g('wz_ad'); w.city = g('wz_ci'); w.state = g('wz_st'); w.pin = g('wz_pin');
+    w.gstin = g('wz_gst').toUpperCase(); w.cin = g('wz_cin').toUpperCase(); w.pan = g('wz_pan').toUpperCase();
+    w.tan = g('wz_tan').toUpperCase(); w.pfCode = g('wz_pf'); w.esicCode = g('wz_esic');
+    if (nextStep > 1 && (!w.name || !w.city || !w.state || !w.prefix)) {
+      toast('Company name, prefix, city, and state are required', 'err');
+      return;
+    }
+  } else if (w.step === 2) {
+    w.idPattern = g('wz_pat') || '{PREFIX}-{YYYY}-{SEQ4}';
+    w.defaultPw = g('wz_dpw') || DEFAULT_TEMP_PW;
+    w.forcePwChange = !!document.getElementById('wz_force')?.checked;
+    w.initDepts = g('wz_depts');
+    document.querySelectorAll('.wz_mod').forEach(cb => { w.modules[cb.value] = cb.checked; });
+    w.modules.dash = true;
+    if (nextStep > 2 && w.defaultPw.length < 8) {
+      toast('Default password must be at least 8 characters', 'err');
+      return;
+    }
+  }
+  w.step = nextStep;
+  renderOnboardWizard();
+}
+
+function finalizeOnboardCompany() {
+  const g = id => (document.getElementById(id)?.value || '').trim();
+  const w = wizData;
+  w.adminName = g('wz_an');
+  w.adminUsername = g('wz_au');
+  w.adminEmail = g('wz_ae');
+  if (!w.adminName || !w.adminUsername) { toast('Company Admin name and login ID are required', 'err'); return; }
+  if (isGlobalIdTaken(w.adminUsername)) { toast('That Admin Login ID is already in use', 'err'); return; }
+
+  const co = createEmptyCompany({
+    name: w.name, legal: w.legal, industry: w.industry, prefix: w.prefix, domain: w.domain,
+    email: w.email, phone: w.phone, mobile: w.mobile, addr: w.addr, city: w.city, state: w.state, pin: w.pin,
+    gstin: w.gstin, cin: w.cin, pan: w.pan, tan: w.tan, pfCode: w.pfCode, esicCode: w.esicCode,
+    defaultPw: w.defaultPw, forcePwChange: w.forcePwChange, modules: w.modules,
+    settings: { idPattern: w.idPattern, defaultPw: w.defaultPw, forcePwChange: w.forcePwChange }
+  });
+
+  if (w.initDepts) {
+    w.initDepts.split(',').map(s => s.trim()).filter(Boolean).forEach(dn => {
+      co.depts.push({ id: uid('d'), code: dn.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase() || 'DEP', name: dn, gmId: null, reportsToId: null, archived: false, subs: [] });
+    });
+  }
+
+  co.users.push({
+    id: uid('u'), username: w.adminUsername, name: w.adminName, email: w.adminEmail || (`admin@${co.domain}`),
+    pwHash: hashPw(w.defaultPw), mustChangePw: w.forcePwChange,
+    type: 'coAdmin', role: 'Company Admin', deptId: '', subDeptId: '',
+    scope: 'company', empIds: [], moduleAccess: {}, perms: {}, banned: false, banReason: '', createdAt: todayLocal()
+  });
+
+  DB.companies.push(co);
+  addPlatformAudit('Company Onboarded', `${co.name} (${co.prefix}) — Admin: ${w.adminUsername}`);
+  addCoAudit(co, 'Company Onboarded', `Created by Super Admin with admin ${w.adminUsername}`);
+  saveDB();
+  closeAll();
+  toast(`Onboarded ${co.name}! Admin login: ${w.adminUsername} / ${w.defaultPw}`, 'ok');
+  openSACompanyDetail(co.id, 'overview');
+}
+
+function isGlobalIdTaken(idStr) {
+  const l = String(idStr || '').trim().toLowerCase();
+  if (!l) return false;
+  if (DB.platform.superAdmins.some(a => a.id.toLowerCase() === l || (a.email || '').toLowerCase() === l)) return true;
+  for (const co of DB.companies) {
+    if (co.users.some(u => (u.username || '').toLowerCase() === l || (u.email || '').toLowerCase() === l)) return true;
+    if (co.emps.some(e => (e.code || '').toLowerCase() === l || (e.email || '').toLowerCase() === l)) return true;
+  }
+  return false;
+}
+
+/* Company Detail Workspace Inside Super Admin Console */
+function saCoDetailV() {
+  const co = getCo(saSelectedCoId);
+  if (!co) { tab = 'sa_cos'; return saCompaniesV(); }
+  const tabs = [
+    ['overview', 'Profile & Statutory', 'co'],
+    ['modules', 'Modules Matrix', 'grid'],
+    ['org', 'Departments & GMs', 'org'],
+    ['shifts', 'Shifts & Codes', 'shift'],
+    ['leaves', 'Leave & Holidays', 'lv'],
+    ['employees', `Employees (${co.emps.length})`, 'emp'],
+    ['users', `Users & Perms (${co.users.length})`, 'usr'],
+    ['approvals', 'Approval Rules', 'appr'],
+    ['payroll', 'Payroll Defaults', 'pay']
+  ];
+  let content = '';
+  if (saCoSubTab === 'overview') content = companySettingsFormHtml(co, true);
+  else if (saCoSubTab === 'modules') content = saCoModulesHtml(co);
+  else if (saCoSubTab === 'org') content = orgContentHtml(co, true);
+  else if (saCoSubTab === 'shifts') content = shiftsContentHtml(co, 'codes');
+  else if (saCoSubTab === 'leaves') content = leavePoliciesAndHolidaysHtml(co);
+  else if (saCoSubTab === 'employees') content = employeesTableHtml(co, true);
+  else if (saCoSubTab === 'users') content = usersAccessHtml(co, true);
+  else if (saCoSubTab === 'approvals') content = approvalRulesHtml(co);
+  else if (saCoSubTab === 'payroll') content = payrollSettingsHtml(co);
+
+  return `
+  <div class="top">
+    <div>
+      <button class="b g sm mb12" onclick="go('sa_cos')">&larr; All Companies</button>
+      <div class="row" style="gap:10px">
+        ${co.logo ? `<img src="${co.logo}" style="width:40px;height:40px;object-fit:contain;border-radius:10px;border:1px solid var(--bd);background:#fff;padding:2px">` : av(co.name, '#4338CA')}
+        <div>
+          <h2 style="display:flex;align-items:center;gap:8px">${esc(co.name)} <span class="pill ${co.status}">${co.status}</span></h2>
+          <div class="sub">${esc(co.legal)} · Prefix <span class="code-tag">${esc(co.prefix)}</span> · ${co.emps.length} employees</div>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="b g" onclick="toggleCompanyStatus('${co.id}')">${co.status === 'Active' ? 'Suspend Company' : 'Activate Company'}</button>
+      <button class="b bad-g" onclick="deleteCompanyPrompt('${co.id}')">${ic('trash')} Delete</button>
+      <button class="b sa" onclick="enterCompanyWorkspace('${co.id}')">Open Live Workspace &rarr;</button>
+    </div>
+  </div>
+  <div class="subtabs sa-tabs">${tabs.map(([k, l, icon]) => `<button class="${saCoSubTab === k ? 'on' : ''}" onclick="saCoSubTab='${k}';render()">${ic(icon)} ${l}</button>`).join('')}</div>
+  ${content}`;
+}
+
+function saCoModulesHtml(co) {
+  return `<div class="card">
+    <div class="card-hd">
+      <div><h3>Module Availability — ${esc(co.name)}</h3><div class="mu sm-t">Control which portal modules are enabled for this company. Disabled modules disappear for all users in this company.</div></div>
+      <div class="row">
+        <button class="b g sm" onclick="setAllCoModules('${co.id}',true)">Enable All</button>
+        <button class="b sa sm" onclick="saveCoModules('${co.id}')">Save Modules</button>
+      </div>
+    </div>
+    <div class="perm-grid">${ALL_MODULES.map(m => `<label class="perm-item"><input type="checkbox" class="saco_mod" value="${m.key}" ${co.modules[m.key] !== false ? 'checked' : ''} ${m.key === 'dash' ? 'disabled checked' : ''}><span><b>${esc(m.label)}</b><br><span class="mu xs-t">${m.grp} module</span></span></label>`).join('')}</div>
+  </div>`;
+}
+function setAllCoModules(coId, val) {
+  const co = getCo(coId); if (!co) return;
+  ALL_MODULES.forEach(m => { co.modules[m.key] = m.key === 'dash' ? true : val; });
+  addPlatformAudit('Company Modules Updated', `${co.name}: all set to ${val}`);
+  saveDB(); toast('All modules updated', 'ok'); render();
+}
+function saveCoModules(coId) {
+  const co = getCo(coId); if (!co) return;
+  document.querySelectorAll('.saco_mod').forEach(cb => { co.modules[cb.value] = cb.checked; });
+  co.modules.dash = true;
+  addPlatformAudit('Company Modules Updated', `${co.name}`);
+  addCoAudit(co, 'Modules Updated', 'Modified by Super Admin');
+  saveDB(); toast('Module assignments saved', 'ok'); render();
+}
+
+function toggleCompanyStatus(coId) {
+  const co = getCo(coId); if (!co) return;
+  const next = co.status === 'Active' ? 'Suspended' : 'Active';
+  confirmDlg(`${next} Company?`, `Are you sure you want to mark <b>${esc(co.name)}</b> as <b>${next}</b>? ${next === 'Suspended' ? 'Company users will not be able to log in until reactivated.' : ''}`, () => {
+    co.status = next;
+    addPlatformAudit(`Company ${next}`, co.name);
+    addCoAudit(co, `Company ${next}`, 'Changed by Super Admin');
+    saveDB(); toast(`${co.name} marked ${next}`, 'ok'); render();
+  }, next, next === 'Suspended' ? 'bad' : 'ok');
+}
+
+function deleteCompanyPrompt(coId) {
+  const co = getCo(coId); if (!co) return;
+  confirmDlg('Delete Company Permanently?', `This will permanently delete <b>${esc(co.name)}</b> and all of its employees, attendance, leaves, and payroll records.`, () => {
+    DB.companies = DB.companies.filter(c => c.id !== coId);
+    if (SESS.viewingCompanyId === coId) SESS.viewingCompanyId = null;
+    saSelectedCoId = null;
+    addPlatformAudit('Company Deleted', `${co.name} (${co.prefix})`);
+    saveDB(); tab = 'sa_cos'; toast('Company deleted', 'ok'); render();
+  }, 'Delete Permanently', 'bad');
+}
+
+/* Super Admin — Platform Users */
+function saAdminsV() {
+  return `<div class="top">
+    <div><h2>Platform Super Admins</h2><div class="sub">Super Admin accounts are completely separate from client companies</div></div>
+    <button class="b sa" onclick="addSuperAdminModal()">${ic('plus')} Add Super Admin</button>
+  </div>
+  <div class="card flush"><div class="tw"><table>
+    <thead><tr><th>User ID</th><th>Name</th><th>Email</th><th>Status</th><th>Credential Note</th><th></th></tr></thead>
+    <tbody>${DB.platform.superAdmins.map(a => `<tr>
+      <td class="mono"><b>${esc(a.id)}</b></td>
+      <td>${esc(a.name)}</td>
+      <td>${esc(a.email || '—')}</td>
+      <td><span class="pill ${a.banned ? 'Banned' : 'Active'}">${a.banned ? 'Disabled' : 'Active'}</span></td>
+      <td>${a.isDefaultCredential ? '<span class="pill warn">Default Password</span>' : '<span class="pill ok">Custom Password</span>'}</td>
+      <td class="n">
+        <button class="b g sm" onclick="resetAccountPwModal(null,'sa','${esc(a.id)}')">Reset Pw</button>
+        ${a.id !== SESS.id ? `<button class="b bad-g sm" onclick="toggleSABan('${esc(a.id)}')">${a.banned ? 'Enable' : 'Disable'}</button>` : ''}
+      </td>
+    </tr>`).join('')}</tbody>
+  </table></div></div>`;
+}
+function addSuperAdminModal() {
+  const m = modal(`<div class="mhd"><h3>Add Platform Super Admin</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="fg full">
+      <label class="lb">Full Name *<input id="nsa_n"></label>
+      <label class="lb">Login User ID *<input id="nsa_id"></label>
+      <label class="lb">Email<input id="nsa_em" type="email"></label>
+      <label class="lb">Password (min 8 chars) *<input id="nsa_pw" type="password"></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b sa" id="nsa_ok">Create Super Admin</button></div>`);
+  m.querySelector('#nsa_ok').onclick = () => {
+    const n = m.querySelector('#nsa_n').value.trim(), id = m.querySelector('#nsa_id').value.trim(), em = m.querySelector('#nsa_em').value.trim(), pw = m.querySelector('#nsa_pw').value;
+    if (!n || !id || pw.length < 8) { toast('Name, ID, and 8+ char password required', 'err'); return; }
+    if (isGlobalIdTaken(id)) { toast('That ID is already in use', 'err'); return; }
+    DB.platform.superAdmins.push({ id, name: n, email: em, pwHash: hashPw(pw), isDefaultCredential: false, banned: false, createdAt: todayLocal() });
+    addPlatformAudit('Super Admin Added', `${n} (${id})`);
+    saveDB(); m.remove(); toast('Super Admin created', 'ok'); render();
+  };
+}
+function toggleSABan(id) {
+  const a = DB.platform.superAdmins.find(x => x.id === id);
+  if (!a || a.id === SESS.id) return;
+  a.banned = !a.banned;
+  addPlatformAudit(a.banned ? 'Super Admin Disabled' : 'Super Admin Enabled', a.id);
+  saveDB(); toast(a.banned ? 'Disabled' : 'Enabled', 'ok'); render();
+}
+
+/* Super Admin — Global Module Defaults */
+function saModulesV() {
+  return `<div class="top">
+    <div><h2>Default Module Template</h2><div class="sub">Choose which modules are ON by default whenever a new company is onboarded</div></div>
+    <button class="b sa" onclick="savePlatformDefaultModules()">Save Template</button>
+  </div>
+  <div class="card">
+    <div class="perm-grid">${ALL_MODULES.map(m => `<label class="perm-item"><input type="checkbox" class="pm_def" value="${m.key}" ${DB.platform.defaultModules[m.key] !== false ? 'checked' : ''} ${m.key === 'dash' ? 'disabled checked' : ''}><span><b>${esc(m.label)}</b><br><span class="mu xs-t">${m.grp}</span></span></label>`).join('')}</div>
+  </div>`;
+}
+function savePlatformDefaultModules() {
+  document.querySelectorAll('.pm_def').forEach(cb => { DB.platform.defaultModules[cb.value] = cb.checked; });
+  DB.platform.defaultModules.dash = true;
+  addPlatformAudit('Default Module Template Updated', 'Applied to future company onboarding');
+  saveDB(); toast('Default template saved', 'ok'); render();
+}
+
+/* Super Admin — Cloud Database & Backup Sync */
+function saCloudV() {
+  const c = DB.platform.cloudConfig;
+  return `<div class="top">
+    <div><h2>Cloud Database & Backup Sync</h2><div class="sub">Connect Firebase Firestore, Supabase, or any custom REST endpoint — or export/import full JSON backups</div></div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-hd"><h3>Cloud Database Connector</h3><span class="pill ${c.provider === 'none' ? 'warn' : 'ok'}">${c.provider === 'none' ? 'Local Only' : esc(c.provider.toUpperCase())}</span></div>
+      <div class="fg full">
+        <label class="lb">Database Provider
+          <select id="cl_prov" onchange="DB.platform.cloudConfig.provider=this.value;render()">
+            <option value="none" ${c.provider === 'none' ? 'selected' : ''}>None (Browser LocalStorage Only)</option>
+            <option value="firestore" ${c.provider === 'firestore' ? 'selected' : ''}>Firebase Firestore (REST API)</option>
+            <option value="supabase" ${c.provider === 'supabase' ? 'selected' : ''}>Supabase (PostgREST Table)</option>
+            <option value="custom_rest" ${c.provider === 'custom_rest' ? 'selected' : ''}>Custom HTTPS REST Endpoint</option>
+          </select>
+        </label>
+        ${c.provider === 'firestore' ? `<label class="lb">Firebase Project ID<input id="cl_proj" value="${esc(c.projectId)}" placeholder="my-arctic-hrms"></label>` : ''}
+        ${c.provider === 'supabase' || c.provider === 'custom_rest' ? `<label class="lb">${c.provider === 'supabase' ? 'Supabase Project URL' : 'REST Endpoint URL'}<input id="cl_url" value="${esc(c.url)}" placeholder="https://xyz.supabase.co"></label>` : ''}
+        ${c.provider !== 'none' ? `
+          <label class="lb">${c.provider === 'firestore' ? 'Collection Name' : c.provider === 'supabase' ? 'Table Name (cols: id text PK, data jsonb, updated_at timestamptz)' : 'Resource / Collection'}<input id="cl_col" value="${esc(c.collection || 'arctic_hrms')}"></label>
+          <label class="lb">${c.provider === 'firestore' ? 'Web API Key (optional for public rules)' : 'API Key / Bearer Token'}<input id="cl_key" type="password" value="${esc(c.apiKey || '')}"></label>
+          <label class="perm-item"><input type="checkbox" id="cl_auto" ${c.autoSync ? 'checked' : ''}><span>Auto-push changes to cloud after saves</span></label>
+        ` : ''}
+      </div>
+      <div class="row mt16">
+        <button class="b sa" onclick="saveCloudConfig()">Save Config</button>
+        ${c.provider !== 'none' ? `<button class="b ok" onclick="saveCloudConfig(true);cloudPush()">${ic('up')} Push to Cloud</button><button class="b g" onclick="saveCloudConfig(true);cloudPull()">${ic('dl')} Pull from Cloud</button>` : ''}
+      </div>
+      ${c.lastSync ? `<div class="mu sm-t mt8">Last synced: <b>${esc(c.lastSync)}</b></div>` : ''}
+    </div>
+    <div class="card">
+      <div class="card-hd"><h3>Full Backup & Restore</h3></div>
+      <p class="mu sm-t">Download a complete snapshot of all companies, employees, attendance, leaves, shifts, payroll runs, and audit logs. Passwords are stored as SHA-256 hashes.</p>
+      <div class="row mt12">
+        <button class="b pri" onclick="exportBackupJSON()">${ic('dl')} Export JSON Backup</button>
+        <label class="b g" style="cursor:pointer">${ic('up')} Import JSON Backup<input type="file" accept=".json,application/json" style="display:none" onchange="importBackupJSON(this)"></label>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--bd);margin:18px 0">
+      <div class="callout info sm-t">${ic('shield')}<div><b>Production Security Note:</b> For public multi-user production launch, use server-side authentication and row-level security rules (e.g., Firebase Auth + Firestore Security Rules or Supabase Auth + RLS) rather than exposing writable keys in the browser.</div></div>
+    </div>
+  </div>`;
+}
+function saveCloudConfig(silent = false) {
+  const c = DB.platform.cloudConfig;
+  const prov = document.getElementById('cl_prov')?.value || c.provider;
+  c.provider = prov;
+  if (document.getElementById('cl_proj')) c.projectId = document.getElementById('cl_proj').value.trim();
+  if (document.getElementById('cl_url')) c.url = document.getElementById('cl_url').value.trim();
+  if (document.getElementById('cl_col')) c.collection = document.getElementById('cl_col').value.trim() || 'arctic_hrms';
+  if (document.getElementById('cl_key')) c.apiKey = document.getElementById('cl_key').value.trim();
+  if (document.getElementById('cl_auto')) c.autoSync = !!document.getElementById('cl_auto').checked;
+  addPlatformAudit('Cloud Config Updated', `Provider: ${prov}`);
+  saveDB(true);
+  if (!silent) { toast('Cloud configuration saved', 'ok'); render(); }
+}
+
+/* Super Admin — Global Audit Log */
+let saAuditQ = '';
+function saAuditV() {
+  const q = saAuditQ.toLowerCase();
+  const rows = DB.platform.audit.filter(a => !q || (a.action + a.detail + a.by + a.role).toLowerCase().includes(q));
+  return `<div class="top">
+    <div><h2>Global Platform Audit Log</h2><div class="sub">Cross-company events, onboarding, security resets & payroll locks</div></div>
+    <button class="b g" onclick="csvDownload('platform-audit-${todayLocal()}.csv',['Time','Actor','Role','Action','Detail'],DB.platform.audit.map(a=>[a.t,a.by,a.role,a.action,a.detail]))">${ic('dl')} Export CSV</button>
+  </div>
+  <div class="row mb12"><input id="sa_audit_q_inp" style="min-width:260px" placeholder="Search audit logs..." value="${esc(saAuditQ)}" oninput="saAuditQ=this.value;renderKeepFocus('sa_audit_q_inp')"></div>
+  <div class="card flush"><div class="tw"><table>
+    <thead><tr><th>Time</th><th>Actor</th><th>Role</th><th>Action</th><th>Detail</th></tr></thead>
+    <tbody>${rows.map(a => `<tr><td class="xs-t">${esc(a.t)}</td><td>${esc(a.by)}</td><td><span class="tag">${esc(a.role)}</span></td><td><b>${esc(a.action)}</b></td><td class="wrap">${esc(a.detail)}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">No matching events.</td></tr>'}</tbody>
+  </table></div></div>`;
+}

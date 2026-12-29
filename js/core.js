@@ -1,0 +1,384 @@
+/* ===== Arctic HRMS — Core Utilities, Icons, Crypto & Constants ===== */
+'use strict';
+
+const IC = {
+  dash: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
+  emp: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M17 4.5a3 3 0 010 6M21.5 20c0-2.5-1.5-4.5-4-5.3"/>',
+  org: '<rect x="9" y="2" width="6" height="4" rx="1"/><rect x="2" y="16" width="6" height="4" rx="1"/><rect x="9" y="16" width="6" height="4" rx="1"/><rect x="16" y="16" width="6" height="4" rx="1"/><path d="M12 6v5M5 16v-3a2 2 0 012-2h10a2 2 0 012 2v3M12 11v5"/>',
+  att: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h2M12 14h2M16 14h0M8 18h2M12 18h2"/>',
+  shift: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  lv: '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>',
+  appr: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>',
+  pay: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h4M2 9h20"/>',
+  exp: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+  desk: '<path d="M4 5h16v11H9l-5 4z"/>',
+  rep: '<path d="M4 20v-7M10 20V10M16 20V5M21 20h-19"/>',
+  usr: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',
+  co: '<path d="M4 21V5l8-2v18M12 9h8v12M8 8h1M8 12h1M8 16h1"/>',
+  log: '<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>',
+  shield: '<path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  cloud: '<path d="M18 10h-1.26A8 8 0 109 20h9a5 5 0 000-10z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  warn: '<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
+  doc: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  more: '<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+  eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeOff: '<path d="M17.9 17.9A10.5 10.5 0 0112 18c-6.5 0-10-6-10-6a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c6.5 0 10 6 10 6a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/>',
+  chevR: '<path d="M9 6l6 6-6 6"/>',
+  chevD: '<path d="M6 9l6 6 6-6"/>',
+  chevL: '<path d="M15 6l-6 6 6 6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M19 4l2 2"/>',
+  out: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
+  close: '<path d="M18 6L6 18M6 6l12 12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  dl: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  up: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+  moon: '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>',
+  sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>',
+  send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+  swap: '<path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>'
+};
+
+const ic = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k] || ''}</svg>`;
+const logoSvg = (s = 30) => `<svg width="${s}" height="${s}" viewBox="0 0 48 48" style="flex-shrink:0"><rect width="48" height="48" rx="11" fill="#2563EB"/><path d="M7 36L19 14l7 11 4-6 11 17z" fill="#fff"/><path d="M26 25l4-6 11 17H26z" fill="#BFDBFE"/><path d="M7 41h34" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".88"/></svg>`;
+
+/* Safe localStorage helpers */
+function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+function lsDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+
+/* Pure-JS synchronous SHA-256 (works on file://, http://, https://) */
+function sha256(ascii) {
+  function rightRotate(v, amt) { return (v >>> amt) | (v << (32 - amt)); }
+  const mathPow = Math.pow, maxWord = mathPow(2, 32), lProp = 'length';
+  let result = '';
+  const words = [], asciiBitLength = ascii[lProp] * 8;
+  const hash = sha256.h = sha256.h || [];
+  const k = sha256.k = sha256.k || [];
+  let primeCounter = k[lProp];
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (mathPow(candidate, .5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  const str = ascii + '\x80';
+  let s = str;
+  while (s[lProp] % 64 - 56) s += '\x00';
+  for (let i = 0; i < s[lProp]; i++) {
+    const j = s.charCodeAt(i);
+    if (j >> 8) return simpleFallbackHash(ascii);
+    words[i >> 2] |= j << ((3 - i) % 4) * 8;
+  }
+  words[words[lProp]] = ((asciiBitLength / maxWord) | 0);
+  words[words[lProp]] = (asciiBitLength);
+  let H = hash.slice(0);
+  for (let j = 0; j < words[lProp];) {
+    const w = words.slice(j, j += 16);
+    const oldHash = H.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = H[0], e = H[4];
+      const t1 = H[7]
+        + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+        + ((e & H[5]) ^ ((~e) & H[6]))
+        + k[i]
+        + (w[i] = (i < 16) ? w[i] : (
+          w[i - 16]
+          + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+          + w[i - 7]
+          + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+        ) | 0);
+      const t2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+        + ((a & H[1]) ^ (a & H[2]) ^ (H[1] & H[2]));
+      H = [(t1 + t2) | 0].concat(H);
+      H[4] = (H[4] + t1) | 0;
+      H.pop();
+    }
+    for (let i = 0; i < 8; i++) H[i] = (H[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (H[i] >> (j * 8)) & 255;
+      result += ((b < 16) ? '0' : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+function simpleFallbackHash(s) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+const PW_SALT = 'arctic-hrms-v2::';
+const hashPw = raw => 'h$' + sha256(PW_SALT + String(raw || ''));
+const verifyPw = (raw, storedHash) => Boolean(storedHash && hashPw(raw) === storedHash);
+
+/* Local-timezone safe date helpers (prevents UTC shift bugs in IST) */
+function pad2(n) { return String(n).padStart(2, '0'); }
+function formatLocalDate(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function parseLocalDate(iso) {
+  if (!iso) return new Date();
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+}
+function todayLocal() { return formatLocalDate(new Date()); }
+function monthLocal() { return todayLocal().slice(0, 7); }
+function nowStamp() {
+  return new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+}
+function nowTimeHM() {
+  const d = new Date();
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+function daysIn(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+}
+function shiftM(ym, delta) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+}
+function monthLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+}
+function dateLabel(iso) {
+  if (!iso) return '—';
+  return parseLocalDate(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+function timeToMin(hm) {
+  if (!hm || !hm.includes(':')) return 0;
+  const [h, m] = hm.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+function minToHrsTxt(min) {
+  const m = Math.max(0, Math.round(min || 0));
+  return `${Math.floor(m / 60)}h ${pad2(m % 60)}m`;
+}
+function eachDate(fromIso, toIso, fn) {
+  const d = parseLocalDate(fromIso);
+  const end = parseLocalDate(toIso);
+  let guard = 0;
+  while (d <= end && guard < 400) {
+    fn(formatLocalDate(d), d.getDay());
+    d.setDate(d.getDate() + 1);
+    guard++;
+  }
+}
+
+/* Formatting & misc helpers */
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const inr = n => '₹' + Math.round(+n || 0).toLocaleString('en-IN');
+const fmt = n => (+n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const uid = (p = 'id') => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+const initials = n => String(n || 'U').trim().split(/\s+/).map(w => w[0] || '').slice(0, 2).join('').toUpperCase() || 'U';
+const av = (n, bg = '#2563EB') => `<span class="av" style="background:${bg}">${esc(initials(n))}</span>`;
+const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function numWords(n) {
+  n = Math.round(Math.max(0, +n || 0));
+  if (n === 0) return 'Zero Rupees Only';
+  const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const two = x => x < 20 ? a[x] : b[Math.floor(x / 10)] + (x % 10 ? ' ' + a[x % 10] : '');
+  const three = x => (x > 99 ? a[Math.floor(x / 100)] + ' Hundred ' : '') + two(x % 100);
+  let out = '';
+  const cr = Math.floor(n / 10000000), l = Math.floor((n % 10000000) / 100000), th = Math.floor((n % 100000) / 1000), r = n % 1000;
+  if (cr) out += three(cr) + ' Crore ';
+  if (l) out += two(l) + ' Lakh ';
+  if (th) out += two(th) + ' Thousand ';
+  if (r) out += three(r);
+  return out.trim() + ' Rupees Only';
+}
+
+function csvDownload(filename, headers, rows) {
+  const escCell = v => {
+    const s = String(v ?? '');
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const csv = [headers.map(escCell).join(','), ...rows.map(r => r.map(escCell).join(','))].join('\n');
+  try {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`Downloaded ${filename}`, 'ok');
+  } catch (e) {
+    modal(`<div class="mhd"><h3>Export CSV — ${esc(filename)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><textarea readonly style="width:100%;height:260px" class="mono" onfocus="this.select()">${esc(csv)}</textarea><div class="mft"><button class="b g" onclick="closeM()">Close</button></div>`);
+  }
+}
+
+/* UI Feedback & Modal Helpers */
+function toast(msg, type = '') {
+  const host = document.getElementById('toast');
+  if (!host) return;
+  const el = document.createElement('div');
+  if (type) el.className = type;
+  el.textContent = msg;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 3100);
+}
+
+function modal(html, size = '', onClose = null) {
+  const m = document.createElement('div');
+  m.className = 'mask';
+  m.innerHTML = `<div class="modal ${size}">${html}</div>`;
+  m.addEventListener('click', ev => {
+    if (ev.target === m) {
+      if (onClose) onClose();
+      m.remove();
+    }
+  });
+  document.body.appendChild(m);
+  return m;
+}
+function closeM() {
+  const masks = document.querySelectorAll('.mask');
+  if (masks.length) masks[masks.length - 1].remove();
+}
+function closeAll() { document.querySelectorAll('.mask').forEach(m => m.remove()); }
+
+function confirmDlg(title, message, onOk, okLabel = 'Confirm', okCls = 'bad') {
+  const m = modal(`<div class="mhd"><h3>${esc(title)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div><p style="margin:0;color:var(--tx-2)">${message}</p><div class="mft"><button class="b g" id="cf_no">Cancel</button><button class="b ${okCls}" id="cf_ok">${esc(okLabel)}</button></div>`);
+  m.querySelector('#cf_no').onclick = () => m.remove();
+  m.querySelector('#cf_ok').onclick = () => { m.remove(); onOk(); };
+}
+
+function reviewSubmitModal(title, summaryRows, noteHtml, submitLabel, onSubmit) {
+  const rows = summaryRows.map(([k, v]) => `<tr><td class="mu" style="width:36%">${esc(k)}</td><td class="wrap"><b>${v}</b></td></tr>`).join('');
+  const m = modal(`<div class="mhd"><div><h3>${esc(title)}</h3><div class="mu sm-t">Please review all details carefully before submitting</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>${noteHtml ? `<div class="mb12">${noteHtml}</div>` : ''}<div class="card flush mb12"><div class="tw"><table class="compact">${rows}</table></div></div><div class="mft"><button class="b g" id="rv_back">Back / Edit</button><button class="b pri" id="rv_ok">${ic('send')} ${esc(submitLabel || 'Confirm & Submit')}</button></div>`);
+  m.querySelector('#rv_back').onclick = () => m.remove();
+  m.querySelector('#rv_ok').onclick = () => { if (onSubmit() !== false) m.remove(); };
+}
+
+/* Signature & Stamp SVGs for A4 Payslip */
+function sigSvg() {
+  return `<svg width="160" height="48" viewBox="0 0 220 70" style="display:block;margin-bottom:-6px;mix-blend-mode:multiply">
+    <path d="M16 52 C24 24, 38 6, 46 14 C52 20, 32 48, 36 52 C42 56, 56 28, 66 26 C72 25, 68 44, 74 44 C80 44, 88 26, 94 28 C99 30, 96 42, 104 40 C114 38, 124 14, 130 16 C134 18, 120 48, 128 48 C136 48, 148 32, 158 34 C166 36, 174 30, 194 28" fill="none" stroke="#18357A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+    <path d="M32 57 C78 49, 134 45, 198 47" fill="none" stroke="#18357A" stroke-width="1.2" stroke-linecap="round" opacity=".7"/>
+  </svg>`;
+}
+let _stampSeq = 0;
+function stampSvg(label, sub = 'PAYROLL VERIFIED') {
+  const id = 'st_' + (++_stampSeq);
+  const topTxt = esc(String(label || 'COMPANY').toUpperCase().slice(0, 22));
+  const botTxt = esc(String(sub).toUpperCase().slice(0, 20));
+  return `<svg width="96" height="96" viewBox="0 0 130 130" style="display:block;transform:rotate(-10deg);opacity:.82;mix-blend-mode:multiply;flex-shrink:0">
+    <defs><path id="${id}_t" d="M 21,65 A 44,44 0 1,1 109,65"/><path id="${id}_b" d="M 109,65 A 44,44 0 1,1 21,65"/></defs>
+    <circle cx="65" cy="65" r="59" fill="none" stroke="#1D4ED8" stroke-width="3"/>
+    <circle cx="65" cy="65" r="53" fill="none" stroke="#1D4ED8" stroke-width="1"/>
+    <circle cx="65" cy="65" r="35" fill="none" stroke="#1D4ED8" stroke-width="1.3" stroke-dasharray="3 2"/>
+    <text font-family="Inter,system-ui,sans-serif" font-size="8.8" font-weight="800" fill="#1D4ED8" letter-spacing="1.2"><textPath href="#${id}_t" startOffset="50%" text-anchor="middle">${topTxt}</textPath></text>
+    <text font-family="Inter,system-ui,sans-serif" font-size="7.8" font-weight="800" fill="#1D4ED8" letter-spacing="1.1"><textPath href="#${id}_b" startOffset="50%" text-anchor="middle">${botTxt}</textPath></text>
+    <text x="65" y="62" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="8.8" font-weight="800" fill="#1D4ED8" letter-spacing=".8">VERIFIED</text>
+    <line x1="40" y1="67" x2="90" y2="67" stroke="#1D4ED8" stroke-width="1"/>
+    <text x="65" y="77" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="7.2" font-weight="700" fill="#1D4ED8">${todayLocal()}</text>
+  </svg>`;
+}
+
+/* Platform constants */
+const DEFAULT_TEMP_PW = 'Welcome@123';
+const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const ALL_MODULES = [
+  { key: 'dash', label: 'Dashboard', icon: 'dash', grp: 'Core' },
+  { key: 'emp', label: 'Employees', icon: 'emp', grp: 'People' },
+  { key: 'org', label: 'Org & Hierarchy', icon: 'org', grp: 'People' },
+  { key: 'att', label: 'Attendance', icon: 'att', grp: 'Time' },
+  { key: 'shifts', label: 'Shifts & Codes', icon: 'shift', grp: 'Time' },
+  { key: 'lv', label: 'Leave & Balances', icon: 'lv', grp: 'Time' },
+  { key: 'appr', label: 'Approvals Inbox', icon: 'appr', grp: 'Workflow' },
+  { key: 'pay', label: 'Payroll', icon: 'pay', grp: 'Finance' },
+  { key: 'exp', label: 'Expenses', icon: 'exp', grp: 'Finance' },
+  { key: 'desk', label: 'Helpdesk & Wall', icon: 'desk', grp: 'Workspace' },
+  { key: 'rep', label: 'Reports', icon: 'rep', grp: 'Workspace' },
+  { key: 'usr', label: 'Users & Access', icon: 'usr', grp: 'Admin' },
+  { key: 'co', label: 'Company Settings', icon: 'co', grp: 'Admin' },
+  { key: 'log', label: 'Audit Log', icon: 'log', grp: 'Admin' }
+];
+
+const DEFAULT_MODULES_ON = {
+  dash: true, emp: true, org: true, att: true, shifts: true, lv: true,
+  appr: true, pay: true, exp: true, desk: true, rep: true, usr: true, co: true, log: true
+};
+
+const GRANULAR_PERMS = [
+  ['viewEmp', 'View employees'],
+  ['editEmp', 'Add / edit / exit employees'],
+  ['viewOrg', 'View org hierarchy'],
+  ['editOrg', 'Manage depts, sub-depts & GMs'],
+  ['viewAtt', 'View attendance'],
+  ['editAtt', 'Manual mark / bulk attendance'],
+  ['manageShifts', 'Create & assign shift codes'],
+  ['manageHolidays', 'Manage holiday calendar'],
+  ['approveLv', 'Approve / reject leave'],
+  ['adjustLv', 'Adjust leave balances & run accrual'],
+  ['manageLvPolicy', 'Configure leave policies'],
+  ['approveReg', 'Approve / reject regularizations'],
+  ['approveExp', 'Approve / reject expenses'],
+  ['viewSal', 'View salary & payslips'],
+  ['editPayroll', 'Edit payroll & adjustments'],
+  ['approvePayroll', 'Approve & lock payroll runs'],
+  ['disbursePayroll', 'Mark payroll disbursed / export NEFT'],
+  ['resolveTix', 'Resolve helpdesk tickets'],
+  ['postAnn', 'Post announcements'],
+  ['viewReports', 'Export reports'],
+  ['manageUsers', 'Manage company users & access'],
+  ['editCompany', 'Edit company profile & policies'],
+  ['viewAudit', 'View company audit log']
+];
+
+const ROLES = [
+  'Employee',
+  'Manager',
+  'General Manager',
+  'Upper Authority',
+  'HR Admin',
+  'Finance / Payroll Admin',
+  'Company Admin'
+];
+
+const APPROVER_ROLE_LABELS = {
+  mgr: 'Reporting Manager',
+  gm: 'Department GM',
+  upper: 'Upper Authority (Above GM)',
+  hr: 'HR Admin',
+  fin: 'Finance / Payroll Admin',
+  coAdmin: 'Company Admin',
+  sa: 'Super Admin'
+};
+
+const ATT_STATUS = [
+  ['P', 'Present', '#059669'],
+  ['A', 'Absent / LOP', '#DC2626'],
+  ['H', 'Half Day', '#D97706'],
+  ['WFH', 'Work From Home', '#0891B2'],
+  ['OD', 'On Duty / Field', '#0F766E'],
+  ['L', 'Paid Leave', '#2563EB'],
+  ['WO', 'Weekly Off', '#94A3B8'],
+  ['HOL', 'Holiday', '#7C3AED']
+];
+const ATT_MAP = Object.fromEntries(ATT_STATUS.map(([k, l, c]) => [k, { code: k, label: l, color: c }]));
