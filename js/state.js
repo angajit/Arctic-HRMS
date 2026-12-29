@@ -63,6 +63,7 @@ function defaultApprovalsConfig() {
   return {
     leave: { levels: ['mgr', 'gm'], allowSkipMissing: true, requireRemarksOnReject: true },
     regularization: { levels: ['mgr', 'gm'], allowSkipMissing: true, requireRemarksOnReject: true },
+    shiftChange: { levels: ['mgr', 'gm', 'hr'], allowSkipMissing: true, requireRemarksOnReject: true },
     expense: { levels: ['mgr', 'gm', 'fin'], allowSkipMissing: true, requireRemarksOnReject: true },
     payroll: { levels: ['fin', 'upper'], allowSkipMissing: true, requireRemarksOnReject: true },
     salaryRevision: { levels: ['hr', 'upper'], allowSkipMissing: true, requireRemarksOnReject: true }
@@ -148,6 +149,7 @@ function createEmptyCompany(overrides = {}) {
     emps: [],
     att: {},
     regularizations: [],
+    shiftRequests: [],
     leaves: [],
     balances: {},
     expenses: [],
@@ -326,6 +328,7 @@ function ensureDB() {
     c.emps = c.emps || [];
     c.att = c.att || {};
     c.regularizations = c.regularizations || [];
+    c.shiftRequests = c.shiftRequests || [];
     c.leaves = c.leaves || [];
     c.balances = c.balances || {};
     c.expenses = c.expenses || [];

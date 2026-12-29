@@ -25,17 +25,55 @@ function renderKeepFocus(elId) {
   }
 }
 
-function toggleTheme() {
+function currentThemeId() {
   const cur = document.documentElement.getAttribute('data-theme');
-  const next = cur === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  lsSet(THEME_KEY, next);
+  return THEMES.some(t => t.id === cur) ? cur : 'light';
+}
+
+function setTheme(themeId) {
+  const valid = THEMES.some(t => t.id === themeId) ? themeId : 'light';
+  document.documentElement.setAttribute('data-theme', valid);
+  lsSet(THEME_KEY, valid);
   render();
+}
+
+function toggleTheme() {
+  const cur = currentThemeId();
+  setTheme(cur === 'dark' ? 'light' : 'dark');
 }
 
 function applySavedTheme() {
   const saved = lsGet(THEME_KEY);
-  if (saved) document.documentElement.setAttribute('data-theme', saved);
+  const valid = THEMES.some(t => t.id === saved) ? saved : 'light';
+  document.documentElement.setAttribute('data-theme', valid);
+}
+
+function openThemeModal() {
+  const cur = currentThemeId();
+  const m = modal(`<div class="mhd"><div><h3>Workspace Theme</h3><div class="mu sm-t">Flat corporate color themes — saved automatically on this device</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="theme-grid">
+      ${THEMES.map(t => `<button type="button" class="theme-opt ${cur === t.id ? 'on' : ''}" data-tid="${t.id}">
+        <div class="theme-swatch" style="background:${t.bg};border-color:${t.nav}33">
+          <span class="ts-nav" style="background:${t.nav}"></span>
+          <span class="ts-body">
+            <span class="ts-card" style="background:${t.card}"></span>
+            <span class="ts-acc" style="background:${t.accent}"></span>
+          </span>
+        </div>
+        <div class="theme-meta">
+          <b>${esc(t.name)} ${cur === t.id ? `<span class="theme-chk">${ic('check')}</span>` : ''}</b>
+          <span class="mu xs-t">${esc(t.desc)}</span>
+        </div>
+      </button>`).join('')}
+    </div>
+    <div class="mft"><span class="mu xs-t" style="margin-right:auto">A4 payslips always print in classic black &amp; white.</span><button class="b pri sm" onclick="closeM()">Done</button></div>`);
+  m.querySelectorAll('.theme-opt').forEach(btn => {
+    btn.onclick = () => {
+      setTheme(btn.dataset.tid);
+      m.remove();
+      toast(`Theme changed to ${THEMES.find(x => x.id === btn.dataset.tid)?.name || btn.dataset.tid}`, 'ok');
+    };
+  });
 }
 
 function greetWord() {
@@ -214,11 +252,13 @@ function render() {
           <span class="appbar-title">${esc(DB.platform.name || 'Arctic HRMS')} · Super Admin Platform</span>
         </div>
         <div class="appbar-r">
-          <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
+          <button class="icon-btn" title="Choose Theme" onclick="openThemeModal()">${ic('palette')}</button>
+          <button class="icon-btn" title="Toggle Dark Mode" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
           <div class="prof-wrap">
             <button class="prof-btn" onclick="toggleProfMenu(event)"><span class="prof-av">${esc(initials(currentActorName()))}</span><span class="prof-meta"><b>${esc(currentActorName())}</b><span>Super Admin</span></span>${ic('chevD')}</button>
             <div id="profMenu" class="prof-menu" onclick="event.stopPropagation()">
               <div class="prof-head"><b>${esc(currentActorName())}</b><div class="mu xs-t">Platform Super Admin</div></div>
+              <button onclick="document.getElementById('profMenu').classList.remove('open');openThemeModal()">${ic('palette')} Workspace Theme</button>
               <button onclick="go('sa_security')">${ic('settings')} Security &amp; Policies</button>
               <button onclick="go('sa_cloud')">${ic('cloud')} Cloud DB &amp; Backups</button>
               <button onclick="document.getElementById('profMenu').classList.remove('open');changePwModal(false)">${ic('key')} Change Password</button>
@@ -268,12 +308,14 @@ function render() {
         </div>
         <div class="appbar-r">
           ${canModule('appr', co) ? `<button class="icon-btn" title="Approvals Inbox" onclick="go('appr')">${ic('appr')}${pendAppr ? '<span class="dot"></span>' : ''}</button>` : ''}
-          <button class="icon-btn" title="Toggle theme" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
+          <button class="icon-btn" title="Choose Theme" onclick="openThemeModal()">${ic('palette')}</button>
+          <button class="icon-btn" title="Toggle Dark Mode" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
           <div class="prof-wrap">
             <button class="prof-btn" onclick="toggleProfMenu(event)"><span class="prof-av">${esc(initials(currentActorName()))}</span><span class="prof-meta"><b>${esc(currentActorName())}</b><span>${esc(currentRoleLabel())}</span></span>${ic('chevD')}</button>
             <div id="profMenu" class="prof-menu" onclick="event.stopPropagation()">
               <div class="prof-head"><b>${esc(currentActorName())}</b><div class="mu xs-t">${esc(currentRoleLabel())} · ${esc(co.name)}</div></div>
               ${me ? `<button onclick="document.getElementById('profMenu').classList.remove('open');openEmpProfileModal('${co.id}','${me.id}')">${ic('usr')} My Profile</button>` : ''}
+              <button onclick="document.getElementById('profMenu').classList.remove('open');openThemeModal()">${ic('palette')} Workspace Theme</button>
               ${isViewingCo() ? `<button onclick="exitCompanyWorkspace()">${ic('shield')} Super Admin Console</button>` : ''}
               <button onclick="document.getElementById('profMenu').classList.remove('open');changePwModal(false)">${ic('key')} Change Password</button>
               <button class="danger" onclick="logout()">${ic('out')} Sign Out</button>

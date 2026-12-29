@@ -7,7 +7,16 @@ function collectAllApprovalItems(co) {
   if (!co) return [];
   const items = [];
   co.leaves.forEach(r => items.push({ kind: 'leave', label: 'Leave', id: r.id, empId: r.empId, summary: `${r.policyCode} · ${r.days}d (${dateLabel(r.from)}${r.to !== r.from ? ' - ' + dateLabel(r.to) : ''})`, status: r.status, createdAt: r.createdAt, req: r }));
-  co.regularizations.forEach(r => items.push({ kind: 'regularization', label: 'Attendance Fix', id: r.id, empId: r.empId, summary: `${dateLabel(r.date)} → ${r.reqStatus} (${r.reqIn || '—'}/${r.reqOut || '—'})`, status: r.status, createdAt: r.createdAt, req: r }));
+  co.regularizations.forEach(r => {
+    const f = r.from || r.date, t = r.to || r.date;
+    const rangeTxt = f !== t ? `${dateLabel(f)} - ${dateLabel(t)} (${r.days || '?'}d)` : dateLabel(f);
+    items.push({ kind: 'regularization', label: 'Attendance Fix', id: r.id, empId: r.empId, summary: `${rangeTxt} → ${r.reqStatus} (${r.reqIn || '—'}/${r.reqOut || '—'})`, status: r.status, createdAt: r.createdAt, req: r });
+  });
+  (co.shiftRequests || []).forEach(r => {
+    const sh = getShift(co, r.shiftId);
+    const rangeTxt = r.from !== r.to ? `${dateLabel(r.from)} - ${dateLabel(r.to)} (${r.days || '?'}d)` : dateLabel(r.from);
+    items.push({ kind: 'shiftChange', label: 'Shift Change', id: r.id, empId: r.empId, summary: `${sh?.code || r.shiftCode || '—'} · ${rangeTxt}`, status: r.status, createdAt: r.createdAt, req: r });
+  });
   co.expenses.forEach(r => items.push({ kind: 'expense', label: 'Expense Claim', id: r.id, empId: r.empId, summary: `${r.category} · ${inr(r.amount)} (${dateLabel(r.date)})`, status: r.status, createdAt: r.createdAt, req: r }));
   co.salaryRevisions.forEach(r => items.push({ kind: 'salaryRevision', label: 'Salary Revision', id: r.id, empId: r.empId, summary: `Basic ${inr(r.oldBasic)} → ${inr(r.newBasic)} (w.e.f ${r.effectiveDate})`, status: r.status, createdAt: r.createdAt, req: r }));
   return items;
@@ -61,18 +70,24 @@ function apprV() {
 function getApprovalRecord(co, kind, reqId) {
   if (kind === 'leave') return co.leaves.find(r => r.id === reqId);
   if (kind === 'regularization') return co.regularizations.find(r => r.id === reqId);
+  if (kind === 'shiftChange') return (co.shiftRequests || []).find(r => r.id === reqId);
   if (kind === 'expense') return co.expenses.find(r => r.id === reqId);
   if (kind === 'salaryRevision') return co.salaryRevisions.find(r => r.id === reqId);
   return null;
 }
 
-function openApprovalDetail(kind, reqId) {
-  const co = curCo(); if (!co) return;
+function openApprovalFromSA(coId, kind, reqId) {
+  if (!isSA() || !getCo(coId)) return;
+  openApprovalDetail(kind, reqId, getCo(coId));
+}
+
+function openApprovalDetail(kind, reqId, coOverride = null) {
+  const co = coOverride || curCo(); if (!co) return;
   const req = getApprovalRecord(co, kind, reqId); if (!req) return;
   const e = getEmp(co, req.empId);
   const canAct = canActOnStep(co, req, kind);
   const me = curEmp();
-  const canWithdraw = me && me.id === req.empId && ['Pending', 'Approved'].includes(req.status) && ['leave', 'expense', 'regularization'].includes(kind);
+  const canWithdraw = me && me.id === req.empId && ['Pending', 'Approved'].includes(req.status) && ['leave', 'expense', 'regularization', 'shiftChange'].includes(kind);
 
   let title = 'Request Review', detailRows = [], ctxHtml = '';
   if (kind === 'leave') {
@@ -88,16 +103,31 @@ function openApprovalDetail(kind, reqId) {
     ];
     if (b) ctxHtml = `<div class="callout info mb12">${ic('lv')}<div>Current <b>${esc(req.policyCode)}</b> balance — Closing: <b>${b.closing}</b> · Pending: <b>${b.pending}</b> · Available: <b>${b.available}</b></div></div>`;
   } else if (kind === 'regularization') {
-    title = 'Attendance Regularization Review';
-    const cur = co.att[`${req.empId}|${req.date}`];
+    title = 'Attendance / Manual In-Out Review';
+    const f = req.from || req.date, t = req.to || req.date;
+    const cur = f === t ? co.att[`${req.empId}|${f}`] : null;
     detailRows = [
       ['Employee', `${esc(e?.name)} (${esc(e?.code)})`],
-      ['Date', dateLabel(req.date)],
-      ['Current Status', cur ? `${cur.s} (In: ${cur.in || '—'}, Out: ${cur.out || '—'})` : attStatusFor(co, e, req.date) || 'Not marked'],
+      ['Department', `${esc(empDeptName(co, e))} / ${esc(empSubDeptName(co, e))}`],
+      ['Period', f === t ? dateLabel(f) : `${dateLabel(f)} to ${dateLabel(t)} (<b>${req.days || 1} day(s)</b>${req.skipWoHol ? ', excl. WO & Hol' : ''})`],
+      ...(f === t ? [['Current Status', cur ? `${cur.s} (In: ${cur.in || '—'}, Out: ${cur.out || '—'})` : attStatusFor(co, e, f) || 'Not marked']] : []),
       ['Requested Status', `<b>${req.reqStatus} — ${esc(ATT_MAP[req.reqStatus]?.label || '')}</b>`],
       ['Requested In / Out', `${esc(req.reqIn || '—')} to ${esc(req.reqOut || '—')}`],
       ['Reason', esc(req.reason)]
     ];
+  } else if (kind === 'shiftChange') {
+    title = 'Shift Code Change Review';
+    const curSh = e ? empShiftForDate(co, e, req.from) : null;
+    const newSh = getShift(co, req.shiftId);
+    detailRows = [
+      ['Employee', `${esc(e?.name)} (${esc(e?.code)})`],
+      ['Department', `${esc(empDeptName(co, e))} / ${esc(empSubDeptName(co, e))}`],
+      ['Current Shift', curSh ? `${esc(curSh.code)} — ${esc(curSh.name)} (${curSh.start}–${curSh.end})` : '—'],
+      ['Requested Shift', `<b>${esc(newSh?.code || req.shiftCode)} — ${esc(newSh?.name || '')}</b> (${esc(newSh?.start || '—')}–${esc(newSh?.end || '—')})`],
+      ['Period', `${dateLabel(req.from)}${req.to !== req.from ? ' to ' + dateLabel(req.to) : ''} (<b>${req.days || 1} day(s)</b>${req.skipWoHol ? ', excl. WO & Hol' : ''})`],
+      ['Reason', esc(req.reason)]
+    ];
+    ctxHtml = `<div class="callout info mb12">${ic('shift')}<div>Organization: <b>${esc(co.name)}</b> · Approving will update the shift roster automatically across the selected dates.</div></div>`;
   } else if (kind === 'expense') {
     title = 'Expense Claim Review';
     detailRows = [
@@ -128,7 +158,7 @@ function openApprovalDetail(kind, reqId) {
 
   const histHtml = `<div class="timeline">${(req.history || []).map(h => `<div class="tl-item"><span class="tl-dot ${h.action.includes('Approved') ? 'ok' : h.action.includes('Rejected') || h.action.includes('Withdrawn') ? 'bad' : ''}"></span><div><b>${esc(h.action)}</b> by ${esc(h.by)}<div class="mu xs-t">${esc(h.at)}${h.note ? ' — ' + esc(h.note) : ''}</div></div></div>`).join('')}</div>`;
 
-  const m = modal(`<div class="mhd"><div><h3>${title} <span class="pill ${req.status}">${esc(req.status)}</span></h3><div class="mu sm-t">Multi-level approval & audit trail</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><div><h3>${title} <span class="pill ${req.status}">${esc(req.status)}</span></h3><div class="mu sm-t">${esc(co.name)} · Multi-level approval &amp; audit trail</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     ${chainHtml}
     ${ctxHtml}
     <div class="card flush mb12"><div class="tw"><table class="compact">${detailRows.map(([k, v]) => `<tr><td class="mu" style="width:36%">${esc(k)}</td><td class="wrap">${v}</td></tr>`).join('')}</table></div></div>
@@ -201,13 +231,33 @@ function processApprovalAction(co, kind, req, approve, remarks, mRef) {
     });
     e.hist.push({ d: todayLocal(), t: 'Leave Approved', n: `${req.policyCode} ${req.days}d (${req.from} to ${req.to})` });
   } else if (kind === 'regularization' && e) {
-    const sh = empShiftForDate(co, e, req.date);
-    const lateMin = req.reqIn ? calcLateMinutes(sh, req.reqIn) : 0;
-    co.att[`${e.id}|${req.date}`] = {
-      s: req.reqStatus, in: req.reqIn || '—', out: req.reqOut || '', shiftCode: sh.code,
-      late: lateMin > 0, lateMin, workedMin: req.reqIn && req.reqOut ? calcWorkedMinutes(sh, req.reqIn, req.reqOut) : 0,
-      note: `Regularized (${req.reason})`, source: 'Regularization', updatedBy: actor, updatedAt: nowStamp()
-    };
+    const f = req.from || req.date, t = req.to || req.date;
+    eachDate(f, t, (iso, dow) => {
+      const sh = empShiftForDate(co, e, iso);
+      const wo = (e.wo && e.wo.length ? e.wo : sh?.wo) || [0];
+      if (req.skipWoHol && (wo.includes(dow) || isHoliday(co, iso))) return;
+      const lateMin = req.reqIn ? calcLateMinutes(sh, req.reqIn) : 0;
+      co.att[`${e.id}|${iso}`] = {
+        s: req.reqStatus, in: req.reqIn || '—', out: req.reqOut || '', shiftCode: sh.code,
+        late: lateMin > 0, lateMin, workedMin: req.reqIn && req.reqOut ? calcWorkedMinutes(sh, req.reqIn, req.reqOut) : 0,
+        note: `Regularized (${req.reason}) [${req.id}]`, source: 'Regularization', updatedBy: actor, updatedAt: nowStamp()
+      };
+    });
+  } else if (kind === 'shiftChange' && e) {
+    const prev = {};
+    eachDate(req.from, req.to, (iso, dow) => {
+      const curSh = empShiftForDate(co, e, iso);
+      const wo = (e.wo && e.wo.length ? e.wo : curSh?.wo) || [0];
+      if (req.skipWoHol && (wo.includes(dow) || isHoliday(co, iso))) return;
+      const k = `${e.id}|${iso}`;
+      prev[k] = Object.prototype.hasOwnProperty.call(co.roster, k) ? co.roster[k] : null;
+      co.roster[k] = req.shiftId;
+      const newSh = getShift(co, req.shiftId);
+      if (co.att[k] && newSh) co.att[k].shiftCode = newSh.code;
+    });
+    req.prevRoster = prev;
+    const newSh = getShift(co, req.shiftId);
+    e.hist.push({ d: todayLocal(), t: 'Shift Changed', n: `${newSh?.code || req.shiftCode} (${req.from}${req.to !== req.from ? ' to ' + req.to : ''})` });
   } else if (kind === 'salaryRevision' && e) {
     e.salary = { ...e.salary, ...req.newSalary };
     e.hist.push({ d: req.effectiveDate, t: 'Salary Revised', n: `Basic ${inr(req.oldBasic)} → ${inr(req.newBasic)} (${req.reason || 'Approved'})` });
@@ -229,12 +279,24 @@ function withdrawRequest(co, kind, req, mRef) {
       if (co.att[`${e.id}|${iso}`]?.note?.includes(req.id)) delete co.att[`${e.id}|${iso}`];
     });
   }
+  if (kind === 'shiftChange' && wasApproved && req.prevRoster) {
+    Object.entries(req.prevRoster).forEach(([k, val]) => {
+      if (val === null) delete co.roster[k];
+      else co.roster[k] = val;
+    });
+  }
+  if (kind === 'regularization' && wasApproved && e) {
+    const f = req.from || req.date, t = req.to || req.date;
+    eachDate(f, t, iso => {
+      if (co.att[`${e.id}|${iso}`]?.note?.includes(req.id)) delete co.att[`${e.id}|${iso}`];
+    });
+  }
   if (kind === 'expense' && req.paidMonth) {
     toast('Cannot withdraw an expense already paid in a locked payroll run', 'err');
     return;
   }
   req.status = 'Withdrawn';
-  req.history.push({ at: nowStamp(), by: currentActorName(), action: 'Withdrawn', note: wasApproved ? 'Reversed balance/attendance sync' : '' });
+  req.history.push({ at: nowStamp(), by: currentActorName(), action: 'Withdrawn', note: wasApproved ? 'Reversed synced records' : '' });
   addCoAudit(co, `${kind} Withdrawn`, req.id);
   saveDB(); mRef.remove(); toast('Request withdrawn', 'ok'); render();
 }
@@ -243,7 +305,8 @@ function withdrawRequest(co, kind, req, mRef) {
 function approvalRulesHtml(co) {
   const types = [
     ['leave', 'Leave Applications'],
-    ['regularization', 'Attendance Regularizations'],
+    ['regularization', 'Attendance / Manual In-Out'],
+    ['shiftChange', 'Shift Change Requests'],
     ['expense', 'Expense Claims'],
     ['payroll', 'Payroll Run Approvals'],
     ['salaryRevision', 'Salary Revisions']
@@ -272,7 +335,7 @@ function approvalRulesHtml(co) {
 
 function saveApprovalRules(coId) {
   const co = getCo(coId); if (!co) return;
-  ['leave', 'regularization', 'expense', 'payroll', 'salaryRevision'].forEach(k => {
+  ['leave', 'regularization', 'shiftChange', 'expense', 'payroll', 'salaryRevision'].forEach(k => {
     const levels = [0, 1, 2].map(i => document.getElementById(`wf_${k}_${i}`)?.value || '').filter(Boolean);
     co.approvals[k] = {
       levels: levels.length ? [...new Set(levels)] : ['coAdmin'],

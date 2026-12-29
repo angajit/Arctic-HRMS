@@ -43,7 +43,8 @@ const IC = {
   send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
   swap: '<path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>'
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>',
+  palette: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="16.2" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 21a3 3 0 003-3 1.5 1.5 0 011.5-1.5H19"/>'
 };
 
 const ic = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k] || ''}</svg>`;
@@ -448,3 +449,12 @@ const ATT_STATUS = [
   ['HOL', 'Holiday', '#7C3AED']
 ];
 const ATT_MAP = Object.fromEntries(ATT_STATUS.map(([k, l, c]) => [k, { code: k, label: l, color: c }]));
+
+const THEMES = [
+  { id: 'light', name: 'Arctic Blue', desc: 'Classic navy sidebar & crisp blue', bg: '#F3F6FB', card: '#FFFFFF', nav: '#102147', accent: '#2563EB' },
+  { id: 'dark', name: 'Midnight Dark', desc: 'Low-glare dark workspace', bg: '#0A1120', card: '#131E34', nav: '#0D1936', accent: '#2563EB' },
+  { id: 'slate', name: 'Executive Slate', desc: 'Neutral charcoal & steel blue', bg: '#F4F5F7', card: '#FFFFFF', nav: '#1F2937', accent: '#334155' },
+  { id: 'forest', name: 'Emerald Corporate', desc: 'Deep pine sidebar & emerald green', bg: '#F2F7F5', card: '#FFFFFF', nav: '#0E2F26', accent: '#047857' },
+  { id: 'burgundy', name: 'Classic Crimson', desc: 'Formal maroon & wine accent', bg: '#F8F4F5', card: '#FFFFFF', nav: '#3B1219', accent: '#9F1239' },
+  { id: 'sand', name: 'Warm Paper', desc: 'Warm stone canvas & bronze', bg: '#F6F3EE', card: '#FFFFFF', nav: '#2E251F', accent: '#92400E' }
+];

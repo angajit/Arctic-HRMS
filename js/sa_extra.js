@@ -207,7 +207,10 @@ function saApprovalsV() {
         <td>${esc(emp?.name || '—')} <span class="mu xs-t">${esc(emp?.code || '')}</span></td>
         <td class="wrap">${esc(item.summary)}</td>
         <td class="xs-t">${esc(item.createdAt || '—')}</td>
-        <td class="n"><button class="b sa sm" onclick="enterCompanyWorkspace('${co.id}','appr')">Open Inbox &rarr;</button></td>
+        <td class="n">
+          <button class="b pri sm" onclick="openApprovalFromSA('${co.id}','${item.kind}','${item.id}')">Review &amp; Act</button>
+          <button class="b sa sm" onclick="enterCompanyWorkspace('${co.id}','appr')">Inbox</button>
+        </td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">Zero pending approval items across the platform.</td></tr>'}</tbody>
     </table></div>
   </div>

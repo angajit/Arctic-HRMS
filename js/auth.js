@@ -285,12 +285,12 @@ function canActOnStep(co, req, kind) {
   if (step.levelKey === 'gm' && (rk === 'gm' || rk === 'upper')) {
     return !meEmp || !req.empId || visibleEmpIds(co).includes(req.empId);
   }
-  if (step.levelKey === 'mgr' && canPerm(kind === 'leave' ? 'approveLv' : kind === 'regularization' ? 'approveReg' : kind === 'expense' ? 'approveExp' : 'approvePayroll', co)) {
+  if (step.levelKey === 'mgr' && canPerm(kind === 'leave' ? 'approveLv' : kind === 'regularization' ? 'approveReg' : kind === 'shiftChange' ? 'manageShifts' : kind === 'expense' ? 'approveExp' : 'approvePayroll', co)) {
     if (!req.empId || visibleEmpIds(co).includes(req.empId)) return true;
   }
   // If step has no explicit assignee, let users with relevant approval permission act
   if (!step.assigneeIds.length) {
-    const pMap = { leave: 'approveLv', regularization: 'approveReg', expense: 'approveExp', payroll: 'approvePayroll', salaryRevision: 'approvePayroll' };
+    const pMap = { leave: 'approveLv', regularization: 'approveReg', shiftChange: 'manageShifts', expense: 'approveExp', payroll: 'approvePayroll', salaryRevision: 'approvePayroll' };
     if (canPerm(pMap[kind] || 'approveLv', co)) return true;
   }
   return false;
@@ -341,10 +341,16 @@ function loginView() {
             <div class="login-brand-sub">Workforce &amp; Payroll Platform</div>
           </div>
         </div>
-        <button type="button" class="login-theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">${ic(isDark ? 'sun' : 'moon')}</button>
+        <div class="row" style="gap:6px">
+          <button type="button" class="login-theme-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
+          <button type="button" class="login-theme-btn" onclick="toggleTheme()" aria-label="Toggle dark mode">${ic(isDark ? 'sun' : 'moon')}</button>
+        </div>
       </div>
 
-      <button type="button" class="login-theme-btn desktop-only" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle light/dark theme">${ic(isDark ? 'sun' : 'moon')}</button>
+      <div class="login-theme-bar desktop-only">
+        <button type="button" class="login-theme-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
+        <button type="button" class="login-theme-btn" onclick="toggleTheme()" aria-label="Toggle dark mode" title="Toggle light/dark mode">${ic(isDark ? 'sun' : 'moon')}</button>
+      </div>
 
       <div class="login-main">
         <form class="login-card" onsubmit="return handleLogin(event)" novalidate>
