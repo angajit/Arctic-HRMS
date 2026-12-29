@@ -116,6 +116,7 @@ function createEmptyCompany(overrides = {}) {
     pfCode: overrides.pfCode || '',
     esicCode: overrides.esicCode || '',
     logo: overrides.logo || '',
+    signatureImg: overrides.signatureImg || '',
     status: overrides.status || 'Active',
     createdAt: todayLocal(),
     empSeq: 0,

@@ -510,7 +510,30 @@ function companySettingsFormHtml(co, canEdit = false) {
       <label class="lb">TAN<input id="cs_tan" value="${esc(co.tan)}" ${ro}></label>
       <label class="lb">PF Code<input id="cs_pf" value="${esc(co.pfCode)}" ${ro}></label>
       <label class="lb">ESIC Code<input id="cs_esic" value="${esc(co.esicCode)}" ${ro}></label>
-      ${canEdit ? `<label class="lb span2">Company Logo (PNG/JPG/SVG for Payslip & Header)<input type="file" accept="image/*" onchange="uploadCoLogo('${co.id}',this)"></label>` : ''}
+    </div>
+    <div class="brand-upload-grid">
+      <div class="brand-upload-box">
+        <div>
+          <b class="sm-t">Company Logo (Fixed PNG · 320 &times; 120 px)</b>
+          <div class="mu xs-t">Any PNG/JPG/WebP/SVG is auto-fitted to a crisp 320&times;120 transparent PNG for payslips &amp; headers.</div>
+        </div>
+        <div class="brand-preview-frame logo-box">${co.logo ? `<img src="${co.logo}" alt="${esc(co.name)} logo">` : '320 × 120 PNG'}</div>
+        ${canEdit ? `<div class="row">
+          <label class="b pri sm">${ic('up')} Upload Logo PNG<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none" onchange="uploadCoLogo('${co.id}',this)"></label>
+          ${co.logo ? `<button type="button" class="b bad-g sm" onclick="removeCoLogo('${co.id}')">${ic('trash')} Remove</button>` : ''}
+        </div>` : ''}
+      </div>
+      <div class="brand-upload-box">
+        <div>
+          <b class="sm-t">Authorised Signature (Optional PNG · 260 &times; 80 px)</b>
+          <div class="mu xs-t">Leave empty for a blank manual signing box on printed payslips, or upload a scanned signature PNG.</div>
+        </div>
+        <div class="brand-preview-frame sig-box">${co.signatureImg ? `<img src="${co.signatureImg}" alt="Authorised signature">` : 'Blank / Manual Sign'}</div>
+        ${canEdit ? `<div class="row">
+          <label class="b g sm">${ic('up')} Upload Signature PNG<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadCoSig('${co.id}',this)"></label>
+          ${co.signatureImg ? `<button type="button" class="b bad-g sm" onclick="removeCoSig('${co.id}')">${ic('trash')} Remove</button>` : ''}
+        </div>` : ''}
+      </div>
     </div>
     ${canEdit ? `<label class="perm-item mt12"><input type="checkbox" id="cs_fpw" ${co.settings.forcePwChange ? 'checked' : ''}><span>Force password change on first login for newly created accounts</span></label>` : ''}
   </div>`;
@@ -518,9 +541,27 @@ function companySettingsFormHtml(co, canEdit = false) {
 
 function uploadCoLogo(coId, inp) {
   const co = getCo(coId); const f = inp.files?.[0]; if (!co || !f) return;
-  const r = new FileReader();
-  r.onload = () => { co.logo = String(r.result || ''); addCoAudit(co, 'Logo Updated', f.name); saveDB(); toast('Logo uploaded', 'ok'); render(); };
-  r.readAsDataURL(f);
+  resizeImageToFixedPng(f, LOGO_FIXED_W, LOGO_FIXED_H, dataUrl => {
+    co.logo = dataUrl;
+    addCoAudit(co, 'Logo Updated', `${f.name} (standardized to ${LOGO_FIXED_W}×${LOGO_FIXED_H} PNG)`);
+    saveDB(); toast(`Logo saved as fixed ${LOGO_FIXED_W}×${LOGO_FIXED_H} PNG`, 'ok'); render();
+  });
+}
+function removeCoLogo(coId) {
+  const co = getCo(coId); if (!co) return;
+  co.logo = ''; addCoAudit(co, 'Logo Removed', co.name); saveDB(); toast('Logo removed', 'ok'); render();
+}
+function uploadCoSig(coId, inp) {
+  const co = getCo(coId); const f = inp.files?.[0]; if (!co || !f) return;
+  resizeImageToFixedPng(f, SIG_FIXED_W, SIG_FIXED_H, dataUrl => {
+    co.signatureImg = dataUrl;
+    addCoAudit(co, 'Signature Updated', `${f.name} (standardized to ${SIG_FIXED_W}×${SIG_FIXED_H} PNG)`);
+    saveDB(); toast(`Signature saved as fixed ${SIG_FIXED_W}×${SIG_FIXED_H} PNG`, 'ok'); render();
+  });
+}
+function removeCoSig(coId) {
+  const co = getCo(coId); if (!co) return;
+  co.signatureImg = ''; addCoAudit(co, 'Signature Removed', co.name); saveDB(); toast('Signature removed', 'ok'); render();
 }
 
 function saveCompanyProfile(coId) {

@@ -171,7 +171,7 @@ function openOnboardWizard() {
     step: 1,
     name: '', legal: '', industry: 'IT / Software', prefix: '', domain: '',
     email: '', phone: '', mobile: '', addr: '', city: '', state: '', pin: '', country: 'India',
-    gstin: '', cin: '', pan: '', tan: '', pfCode: '', esicCode: '',
+    gstin: '', cin: '', pan: '', tan: '', pfCode: '', esicCode: '', logo: '',
     defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
     forcePwChange: DB.platform.forceFirstLoginPwChange,
     idPattern: '{PREFIX}-{YYYY}-{SEQ4}',
@@ -180,6 +180,16 @@ function openOnboardWizard() {
     initDepts: 'Operations, Human Resources, Finance & Accounts'
   };
   renderOnboardWizard();
+}
+
+function uploadWizLogo(inp) {
+  const f = inp.files?.[0]; if (!f || !wizData) return;
+  resizeImageToFixedPng(f, LOGO_FIXED_W, LOGO_FIXED_H, dataUrl => {
+    wizData.logo = dataUrl;
+    toast(`Logo standardized to ${LOGO_FIXED_W}×${LOGO_FIXED_H} PNG`, 'ok');
+    const prev = document.getElementById('wz_logo_prev');
+    if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Logo preview">`;
+  });
 }
 
 function renderOnboardWizard() {
@@ -211,6 +221,16 @@ function renderOnboardWizard() {
       <label class="lb">TAN<input id="wz_tan" value="${esc(w.tan)}" style="text-transform:uppercase"></label>
       <label class="lb">PF Establishment Code<input id="wz_pf" value="${esc(w.pfCode)}"></label>
       <label class="lb">ESIC Code<input id="wz_esic" value="${esc(w.esicCode)}"></label>
+    </div>
+    <div class="brand-upload-box mt12">
+      <div class="row sp">
+        <div><b class="sm-t">Company Logo PNG (Optional · Fixed 320 &times; 120 px)</b><div class="mu xs-t">Automatically fitted into a fixed transparent PNG for official payslips.</div></div>
+        <div class="row">
+          <label class="b pri sm">${ic('up')} Upload PNG<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none" onchange="uploadWizLogo(this)"></label>
+          ${w.logo ? `<button type="button" class="b bad-g sm" onclick="wizData.logo='';document.getElementById('wz_logo_prev').textContent='320 × 120 PNG'">Clear</button>` : ''}
+        </div>
+      </div>
+      <div class="brand-preview-frame logo-box" id="wz_logo_prev">${w.logo ? `<img src="${w.logo}" alt="Logo preview">` : '320 × 120 PNG'}</div>
     </div>`;
   } else if (w.step === 2) {
     body = `<div class="fg mb16">
@@ -293,6 +313,7 @@ function finalizeOnboardCompany() {
     name: w.name, legal: w.legal, industry: w.industry, prefix: w.prefix, domain: w.domain,
     email: w.email, phone: w.phone, mobile: w.mobile, addr: w.addr, city: w.city, state: w.state, pin: w.pin,
     gstin: w.gstin, cin: w.cin, pan: w.pan, tan: w.tan, pfCode: w.pfCode, esicCode: w.esicCode,
+    logo: w.logo || '',
     defaultPw: w.defaultPw, forcePwChange: w.forcePwChange, modules: w.modules,
     settings: { idPattern: w.idPattern, defaultPw: w.defaultPw, forcePwChange: w.forcePwChange }
   });

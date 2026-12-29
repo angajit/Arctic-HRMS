@@ -616,103 +616,286 @@ function savePayrollSettings(coId) {
   saveDB(); toast('Payroll settings saved', 'ok'); render();
 }
 
-/* Professional A4 Payslip — Strictly Uses Onboarded Company Branding */
+/* Classic Old-School Formal A4 Payslip — Strictly Uses Onboarded Company Branding */
+let _psOpts = { showCtc: true, showLeave: true, showSeal: false, showSig: true };
+
 function openPayslip(coId, empId, ym, zoom = 'fit') {
   const co = getCo(coId); const e = getEmp(co, empId); if (!co || !e) return;
   const c = calcEmployeePayroll(co, e, ym);
   const run = co.payrollRuns?.[ym];
+  const s = e.salary || {};
   const last = daysIn(ym);
+  const payMonthUpper = monthLabel(ym).toUpperCase();
   const addr = [co.addr, co.city, co.state, co.pin, co.country].filter(Boolean).join(', ');
   const contact = [co.phone && 'Tel: ' + co.phone, co.mobile && 'Mob: ' + co.mobile, co.email && 'Email: ' + co.email].filter(Boolean).join('  |  ');
-  const stat = [['GSTIN', co.gstin], ['CIN', co.cin], ['PAN', co.pan], ['TAN', co.tan], ['PF Code', co.pfCode], ['ESIC Code', co.esicCode]]
-    .filter(x => x[1]).map(x => `<b>${x[0]}:</b> ${esc(x[1])}`).join(' &nbsp;|&nbsp; ');
+  const statLine = [
+    co.cin && `CIN: ${co.cin}`,
+    co.gstin && `GSTIN: ${co.gstin}`,
+    co.pan && `PAN: ${co.pan}`,
+    co.tan && `TAN: ${co.tan}`,
+    co.pfCode && `PF Code: ${co.pfCode}`,
+    co.esicCode && `ESIC Code: ${co.esicCode}`
+  ].filter(Boolean).join('  |  ');
+
+  // Full-month entitlement ("Rate") vs prorated earned ("Amount") — classic Indian payroll ledger
+  const fullBasic = Number(c.fullBasic ?? s.basic ?? 0);
+  const fullDa = Math.round(s.daMode === 'flat' ? Number(s.daFlat || 0) : fullBasic * ((Number(s.daPct) || 0) / 100));
+  const fullHra = Math.round(s.hraMode === 'flat' ? Number(s.hraFlat || 0) : fullBasic * ((Number(s.hraPct) || 0) / 100));
+  const ov = run?.overrides?.[e.id] || {};
+  const rBasic = ov.basic !== undefined && ov.basic !== '' ? Number(ov.basic) : fullBasic;
+  const rDa = ov.da !== undefined && ov.da !== '' ? Number(ov.da) : fullDa;
+  const rHra = ov.hra !== undefined && ov.hra !== '' ? Number(ov.hra) : fullHra;
+  const rConv = ov.conv !== undefined && ov.conv !== '' ? Number(ov.conv) : Number(s.conv || 0);
+  const rSpec = ov.spec !== undefined && ov.spec !== '' ? Number(ov.spec) : Number(s.spec || 0);
+  const rMed = ov.medical !== undefined && ov.medical !== '' ? Number(ov.medical) : Number(s.medical || 0);
+  const rHost = ov.hostel !== undefined && ov.hostel !== '' ? Number(ov.hostel) : Number(s.hostel || 0);
+  const rOther = ov.otherAllow !== undefined && ov.otherAllow !== '' ? Number(ov.otherAllow) : Number(s.otherAllow || 0);
 
   const earnings = [
-    ['Basic Salary', c.basic, true], ['Dearness Allowance (DA)', c.da, c.da > 0],
-    ['House Rent Allowance (HRA)', c.hra, c.hra > 0], ['Conveyance Allowance', c.conv, c.conv > 0],
-    ['Special Allowance', c.spec, c.spec > 0], ['Medical Allowance', c.medical, c.medical > 0],
-    ['Hostel Allowance', c.hostel, c.hostel > 0], ['Other Allowance', c.otherAllow, c.otherAllow > 0],
-    ['Overtime Pay', c.overtime, c.overtime > 0], ['Arrears', c.arrears, c.arrears > 0],
-    ['Performance Bonus', c.bonus, c.bonus > 0], ['Custom Earnings', c.customEarn, c.customEarn > 0],
-    ['Expense Reimbursements', c.reimb, c.reimb > 0]
-  ].filter(r => r[2]);
+    ['Basic Salary', rBasic, c.basic, true],
+    ['Dearness Allowance (DA)', rDa, c.da, rDa > 0 || c.da > 0],
+    ['House Rent Allowance (HRA)', rHra, c.hra, rHra > 0 || c.hra > 0],
+    ['Conveyance Allowance', rConv, c.conv, rConv > 0 || c.conv > 0],
+    ['Special Allowance', rSpec, c.spec, rSpec > 0 || c.spec > 0],
+    ['Medical Allowance', rMed, c.medical, rMed > 0 || c.medical > 0],
+    ['Hostel Allowance', rHost, c.hostel, rHost > 0 || c.hostel > 0],
+    ['Other Allowance', rOther, c.otherAllow, rOther > 0 || c.otherAllow > 0],
+    ['Overtime Wages', null, c.overtime, c.overtime > 0],
+    ['Arrears', null, c.arrears, c.arrears > 0],
+    ['Performance Bonus / Ex-Gratia', null, c.bonus, c.bonus > 0],
+    ['Other Earnings / Variable', null, c.customEarn, c.customEarn > 0],
+    ['Expense Reimbursement', null, c.reimb, c.reimb > 0]
+  ].filter(r => r[3]);
 
   const deductions = [
-    [`Provident Fund (${co.settings.pfRate}%)`, c.pf, c.pf > 0],
-    [`ESIC (${co.settings.esicEmpRate}%)`, c.esic, c.esic > 0],
-    ['Professional Tax (PT)', c.pt, c.pt > 0],
+    [`Provident Fund (${co.settings.pfRate}%)`, c.pf, true],
+    [`ESIC Contribution (${co.settings.esicEmpRate}%)`, c.esic, c.esic > 0],
+    ['Professional Tax (PT)', c.pt, true],
     ['Income Tax / TDS', c.tds, c.tds > 0],
-    ['Other Deductions', c.customDed, c.customDed > 0]
+    ['Other Deductions / Recoveries', c.customDed, c.customDed > 0]
   ].filter(r => r[2]);
 
-  const maxRows = Math.max(earnings.length, deductions.length, 7);
+  const maxRows = Math.max(earnings.length, deductions.length, 6);
   let tableRows = '';
   for (let i = 0; i < maxRows; i++) {
     const er = earnings[i], de = deductions[i];
-    tableRows += `<tr><td>${er ? esc(er[0]) : '&nbsp;'}</td><td class="r">${er ? fmt(er[1]) : ''}</td><td>${de ? esc(de[0]) : ''}</td><td class="r">${de ? fmt(de[1]) : ''}</td></tr>`;
+    tableRows += `<tr>
+      <td>${er ? esc(er[0]) : '&nbsp;'}</td>
+      <td class="num">${er ? (er[1] !== null ? fmt(er[1]) : '—') : ''}</td>
+      <td class="num">${er ? fmt(er[2]) : ''}</td>
+      <td>${de ? esc(de[0]) : ''}</td>
+      <td class="num">${de ? fmt(de[1]) : ''}</td>
+    </tr>`;
   }
-  const pair = (a, b, c2, d) => `<tr><td class="lbl">${a}</td><td>${esc(b) || '—'}</td><td class="lbl">${c2}</td><td>${esc(d) || '—'}</td></tr>`;
-  const paidPols = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false);
-  const lb = paidPols.map(p => `${p.code}: ${getLeaveBalanceObj(co, e.id, p.code).closing}`).join('  |  ');
-  const k = zoom === 'full' ? 1 : Math.min(1, (window.innerWidth - 56) / 794);
-  const slipNo = `PS/${co.prefix}/${e.code}/${ym.replace('-', '')}`;
 
-  const mk = modal(`<div class="a4bar row mb12">
-    <input type="month" value="${ym}" onchange="closeM();openPayslip('${co.id}','${e.id}',this.value||'${ym}','${zoom}')">
-    <button class="b g sm" onclick="closeM();openPayslip('${co.id}','${e.id}','${ym}','${zoom === 'full' ? 'fit' : 'full'}')">${zoom === 'full' ? 'Fit to Screen' : 'Actual Size'}</button>
-    <button class="b pri sm" onclick="window.print()">Print / Save PDF</button>
-    <button class="b g sm" onclick="closeM()">Close</button>
+  const paidPols = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false);
+  const att = monthlyMuster(co, e.id, ym);
+  const woHol = (att.WO || 0) + (att.HOL || 0);
+  const slipNo = `PS/${co.prefix}/${ym.replace('-', '')}/${e.code.split('-').pop()}`;
+  const payDate = run?.disbursedAt ? run.disbursedAt.split(',')[0] : `${pad2(co.settings.payDayOfMonth || 1)} ${monthLabel(shiftM(ym, 1))}`;
+  const statusLabel = c.frozen ? 'HELD / FROZEN' : (run?.status ? run.status.toUpperCase() : 'PROVISIONAL / DRAFT');
+  const k = zoom === 'full' ? 1 : Math.min(1, (window.innerWidth - 56) / 794);
+  const wordsTxt = c.frozen ? 'Payment currently kept on hold pending clearance.' : `Rupees ${numWords(c.net).replace(/\s*Rupees\s*Only$/i, '')} Only`;
+
+  const pairRow = (l1, v1, l2, v2) => `<tr><td class="lbl">${esc(l1)}</td><td class="val">${esc(v1) || '—'}</td><td class="lbl">${esc(l2)}</td><td class="val">${esc(v2) || '—'}</td></tr>`;
+
+  const reOpen = () => { closeM(); openPayslip(coId, empId, ym, zoom); };
+
+  const mk = modal(`<div class="a4bar mb12">
+    <div class="row" style="gap:6px">
+      <input type="month" value="${ym}" onchange="closeM();openPayslip('${co.id}','${e.id}',this.value||'${ym}','${zoom}')">
+      <button class="b g sm" onclick="closeM();openPayslip('${co.id}','${e.id}','${ym}','${zoom === 'full' ? 'fit' : 'full'}')">${zoom === 'full' ? 'Fit to Screen' : 'Actual Size'}</button>
+    </div>
+    <div class="a4opts">
+      <label><input type="checkbox" id="po_ctc" ${_psOpts.showCtc ? 'checked' : ''}> Employer CTC</label>
+      <label><input type="checkbox" id="po_lv" ${_psOpts.showLeave ? 'checked' : ''}> Leave Balance</label>
+      ${co.signatureImg ? `<label><input type="checkbox" id="po_sig" ${_psOpts.showSig ? 'checked' : ''}> Signature PNG</label>` : ''}
+      <label><input type="checkbox" id="po_seal" ${_psOpts.showSeal ? 'checked' : ''}> Official Seal</label>
+    </div>
+    <div class="row" style="gap:6px">
+      <button class="b pri sm" onclick="window.print()">Print / Save PDF</button>
+      <button class="b g sm" onclick="closeM()">Close</button>
+    </div>
   </div>
   <div class="a4wrap" style="width:${794 * k}px;height:${1123 * k}px">
     <div class="slip a4" style="transform:scale(${k})">
-      <div class="hd">
-        <div style="display:flex;gap:12px;align-items:center">
-          ${co.logo ? `<img src="${co.logo}" style="height:56px;max-width:120px;object-fit:contain">` : ''}
-          <div>
-            <div style="font-size:18px;font-weight:800">${esc(co.legal || co.name)}</div>
-            <div class="sm">${esc(addr)}</div>
-            <div class="sm">${esc(contact)}</div>
+      <div class="ps-outer">
+        <div class="ps-inner">
+          <div class="ps-head">
+            <div class="ps-logo-slot ${co.logo ? '' : 'empty'}">
+              ${co.logo ? `<img src="${co.logo}" alt="${esc(co.name)} logo">` : 'Company<br>Logo'}
+            </div>
+            <div class="ps-co-block">
+              <div class="ps-co-name">${esc(co.legal || co.name)}</div>
+              ${addr ? `<div class="ps-co-addr">${esc(addr)}</div>` : ''}
+              ${contact ? `<div class="ps-co-addr">${esc(contact)}</div>` : ''}
+              ${statLine ? `<div class="ps-co-stat">${esc(statLine)}</div>` : ''}
+            </div>
+            <div style="text-align:right;font-size:9.8px;color:#222;line-height:1.4">
+              <div><b>CONFIDENTIAL</b></div>
+              <div>Form: Salary Slip</div>
+              <div>Status: <b>${esc(statusLabel)}</b></div>
+            </div>
+          </div>
+
+          <div class="ps-title-bar">
+            <h1>PAY SLIP FOR THE MONTH OF ${esc(payMonthUpper)}</h1>
+          </div>
+          <div class="ps-meta-strip">
+            <span><b>Pay Slip No.:</b> ${esc(slipNo)}</span>
+            <span><b>Pay Period:</b> ${dateLabel(ym + '-01')} to ${dateLabel(ym + '-' + pad2(last))}</span>
+            <span><b>Pay Date:</b> ${esc(payDate)}</span>
+            <span><b>Currency:</b> INR (&#8377;)</span>
+          </div>
+
+          <table class="sec-gap">
+            <tbody>
+              ${pairRow('Employee Code', e.code, 'Employee Name', e.name)}
+              ${pairRow('Designation', e.des, 'Department', `${empDeptName(co, e)}${empSubDeptName(co, e) !== '—' ? ' / ' + empSubDeptName(co, e) : ''}`)}
+              ${pairRow('Date of Joining', dateLabel(e.doj), 'Shift Code', getShift(co, e.shiftId)?.code || '—')}
+              ${pairRow('PAN Number', e.pan, 'UAN / PF Account No.', e.uan)}
+              ${pairRow('ESIC Number', e.esicNo, 'Employment Status', e.status)}
+              ${pairRow('Bank Name', e.bankName, 'Bank A/C & IFSC', [e.bank, e.ifsc].filter(Boolean).join(' / '))}
+              ${pairRow('Payment Mode', 'NEFT / Bank Transfer', 'Work Location', [co.city, co.state].filter(Boolean).join(', '))}
+            </tbody>
+          </table>
+
+          <table class="sec-gap">
+            <thead>
+              <tr>
+                <th class="ctr">Month Days</th>
+                <th class="ctr">Days Present</th>
+                <th class="ctr">Paid Leave</th>
+                <th class="ctr">WO / Holidays</th>
+                <th class="ctr">LOP Days</th>
+                <th class="ctr">Payable Days</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="ctr"><b>${last}</b></td>
+                <td class="ctr">${c.present}</td>
+                <td class="ctr">${c.leaveDays}</td>
+                <td class="ctr">${woHol}</td>
+                <td class="ctr">${c.lop}</td>
+                <td class="ctr"><b>${c.pd}</b></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <table class="sec-gap">
+            <colgroup>
+              <col style="width:30%">
+              <col style="width:13%">
+              <col style="width:14%">
+              <col style="width:28%">
+              <col style="width:15%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Particulars (Earnings)</th>
+                <th style="text-align:right">Rate (&#8377;)</th>
+                <th style="text-align:right">Amount (&#8377;)</th>
+                <th>Particulars (Deductions)</th>
+                <th style="text-align:right">Amount (&#8377;)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRows}
+              <tr class="tot-row">
+                <td colspan="2">TOTAL EARNINGS (A)</td>
+                <td class="num">${fmt(c.gross)}</td>
+                <td>TOTAL DEDUCTIONS (B)</td>
+                <td class="num">${fmt(c.ded)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="ps-net-box">
+            <div class="ps-net-l">
+              <div class="t1">Net Salary Payable (A &minus; B)</div>
+              <div class="t2"><b>In Words:</b> ${esc(wordsTxt)}</div>
+            </div>
+            <div class="ps-net-r">${c.frozen ? 'HELD' : '&#8377; ' + fmt(c.net)}</div>
+          </div>
+
+          ${_psOpts.showCtc ? `<table class="sec-gap">
+            <thead>
+              <tr>
+                <th colspan="4">Employer Statutory Contributions (For Information Only &mdash; Not Deducted From Gross)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="lbl" style="width:25%">Employer PF (${co.settings.pfErRate}%)</td>
+                <td class="num" style="width:25%">&#8377; ${fmt(c.erPf)}</td>
+                <td class="lbl" style="width:25%">Employer ESIC (${co.settings.esicErRate}%)</td>
+                <td class="num" style="width:25%">&#8377; ${fmt(c.erEsic)}</td>
+              </tr>
+              <tr>
+                <td class="lbl">Gross Earnings (A)</td>
+                <td class="num">&#8377; ${fmt(c.gross)}</td>
+                <td class="lbl"><b>Total Monthly CTC</b></td>
+                <td class="num"><b>&#8377; ${fmt(c.monthlyCtc)}</b></td>
+              </tr>
+            </tbody>
+          </table>` : ''}
+
+          ${_psOpts.showLeave && paidPols.length ? `<table class="sec-gap">
+            <thead>
+              <tr>
+                <th>Leave Type</th>
+                <th class="ctr">Opening</th>
+                <th class="ctr">Accrued</th>
+                <th class="ctr">Adjusted</th>
+                <th class="ctr">Availed</th>
+                <th class="ctr">Closing Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${paidPols.map(p => {
+                const b = getLeaveBalanceObj(co, e.id, p.code);
+                return `<tr><td>${esc(p.name)} (${esc(p.code)})</td><td class="ctr">${b.open}</td><td class="ctr">${b.acc}</td><td class="ctr">${b.adj || 0}</td><td class="ctr">${b.used}</td><td class="ctr"><b>${b.closing}</b></td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>` : ''}
+
+          ${c.remarks ? `<div class="ps-note"><b>Payroll Remarks:</b> ${esc(c.remarks)}</div>` : ''}
+          ${c.fromSnapshot ? `<div class="ps-note"><b>Record Integrity:</b> Issued from finalized &amp; locked payroll snapshot for ${monthLabel(ym)}.</div>` : ''}
+
+          <div class="ps-foot">
+            <div class="ps-decl">
+              <b>Note / Declaration:</b><br>
+              1. This pay slip is issued by <b>${esc(co.legal || co.name)}</b> and is strictly confidential.<br>
+              2. Any discrepancy in earnings, deductions, attendance, or bank details must be brought to the notice of the HR / Accounts Department in writing within 7 working days of receipt.<br>
+              3. Statutory deductions (PF, ESIC, PT, TDS) are governed by applicable regulations.<br>
+              <span style="display:inline-block;margin-top:6px;color:#444">Printed / Generated on: ${nowStamp()}</span>
+            </div>
+            <div class="ps-sig-box">
+              <div class="ps-sig-top">For ${esc(co.name)}</div>
+              <div class="ps-sig-slot">
+                ${_psOpts.showSeal ? stampSvg(co.name, 'ACCOUNTS DEPT') : ''}
+                ${_psOpts.showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Authorised Signatory">` : ''}
+              </div>
+              <div class="ps-sig-line">Authorised Signatory</div>
+              <div style="font-size:8.8px;color:#444;margin-top:2px">Accounts &amp; Payroll Department</div>
+            </div>
+          </div>
+
+          <div class="ps-bottom-bar">
+            <span>${esc(co.legal || co.name)} &mdash; Salary Slip (${esc(slipNo)})</span>
+            <span>Private &amp; Confidential &mdash; Employee Copy</span>
           </div>
         </div>
-        <div style="text-align:right">
-          <div style="font-size:21px;font-weight:800;letter-spacing:.5px">PAYSLIP</div>
-          <div style="font-weight:600">${monthLabel(ym)}</div>
-          <div class="sm">Ref: ${esc(slipNo)}</div>
-        </div>
-      </div>
-      <div class="sm" style="padding-bottom:8px">${stat || 'Employer statutory registrations can be added in Company Settings.'}</div>
-      <table>
-        ${pair('Employee Name', e.name, 'Employee ID', e.code)}
-        ${pair('Designation', e.des, 'Department', `${empDeptName(co, e)} / ${empSubDeptName(co, e)}`)}
-        ${pair('Date of Joining', dateLabel(e.doj), 'Default Shift', getShift(co, e.shiftId)?.code || '—')}
-        ${pair('PAN', e.pan, 'UAN / PF No.', e.uan)}
-        ${pair('Bank Account', e.bank, 'IFSC Code', e.ifsc)}
-        ${pair('Pay Period', `${dateLabel(ym + '-01')} – ${dateLabel(ym + '-' + pad2(last))}`, 'Payment Mode', 'NEFT Bank Transfer')}
-      </table>
-      <table class="sp">
-        <tr><th>Calendar Days</th><th>Paid Days</th><th>LOP Days</th><th>Present / WFH / OD</th><th>Paid Leave Days</th></tr>
-        <tr><td class="r">${last}</td><td class="r">${c.pd}</td><td class="r">${c.lop}</td><td class="r">${c.present}</td><td class="r">${c.leaveDays}</td></tr>
-      </table>
-      <table class="sp">
-        <tr><th style="width:33%">Earnings</th><th class="r" style="width:17%">Amount (INR)</th><th style="width:33%">Deductions</th><th class="r" style="width:17%">Amount (INR)</th></tr>
-        ${tableRows}
-        <tr><td><b>Gross Earnings</b></td><td class="r"><b>${fmt(c.gross)}</b></td><td><b>Total Deductions</b></td><td class="r"><b>${fmt(c.ded)}</b></td></tr>
-      </table>
-      <table class="sp">
-        <tr><td class="lbl" style="font-size:13.5px"><b>Net Payable (INR)</b></td><td class="r" style="font-size:16px"><b>${c.frozen ? 'SALARY HELD' : fmt(c.net)}</b></td></tr>
-        <tr><td class="lbl">Amount in Words</td><td><b>${c.frozen ? 'Salary payout currently on hold' : numWords(c.net)}</b></td></tr>
-      </table>
-      <div class="sm sp">
-        <b>Employer Contributions (not deducted):</b> PF ${fmt(c.erPf)} &nbsp;|&nbsp; ESIC ${fmt(c.erEsic)} &nbsp;|&nbsp; <b>Total Monthly CTC:</b> ${fmt(c.monthlyCtc)}<br>
-        <b>Leave Balances:</b> ${lb || '—'}<br>
-        <b>Payroll Status:</b> ${c.frozen ? 'Held / Frozen' : run?.status || 'Draft / Provisional'}${c.fromSnapshot ? ' (Locked Snapshot)' : ''}${c.remarks ? ` · Note: ${esc(c.remarks)}` : ''}
-      </div>
-      <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-top:26px">
-        <div class="sm">Computer-generated payslip issued by <b>${esc(co.legal || co.name)}</b>.<br><span style="color:#64748B">Powered by Arctic HRMS Portal</span></div>
-        <div style="display:flex;align-items:flex-end;gap:14px">${stampSvg(co.name, 'PAYROLL VERIFIED')}<div class="sig-wrap">${sigSvg()}<div class="sig-line">Authorised Signatory</div></div></div>
       </div>
     </div>
   </div>`);
+
+  mk.querySelector('#po_ctc')?.addEventListener('change', ev => { _psOpts.showCtc = ev.target.checked; reOpen(); });
+  mk.querySelector('#po_lv')?.addEventListener('change', ev => { _psOpts.showLeave = ev.target.checked; reOpen(); });
+  mk.querySelector('#po_sig')?.addEventListener('change', ev => { _psOpts.showSig = ev.target.checked; reOpen(); });
+  mk.querySelector('#po_seal')?.addEventListener('change', ev => { _psOpts.showSeal = ev.target.checked; reOpen(); });
+
   const md = mk.querySelector('.modal');
   md.style.width = 'fit-content';
   md.style.maxWidth = '100%';

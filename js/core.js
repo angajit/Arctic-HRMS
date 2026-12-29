@@ -47,7 +47,7 @@ const IC = {
 };
 
 const ic = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k] || ''}</svg>`;
-const logoSvg = (s = 30) => `<svg width="${s}" height="${s}" viewBox="0 0 48 48" style="flex-shrink:0"><rect width="48" height="48" rx="11" fill="#2563EB"/><path d="M7 36L19 14l7 11 4-6 11 17z" fill="#fff"/><path d="M26 25l4-6 11 17H26z" fill="#BFDBFE"/><path d="M7 41h34" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".88"/></svg>`;
+const logoSvg = (s = 30) => `<svg width="${s}" height="${s}" viewBox="0 0 48 48" fill="none" style="flex-shrink:0" aria-label="Arctic HRMS"><rect width="48" height="48" rx="10" fill="#102147"/><rect x="4" y="4" width="40" height="40" rx="7" stroke="#60A5FA" stroke-opacity=".4" stroke-width="1.2"/><path d="M24 10L11.5 37h5.3l2.6-6h9.2l2.6 6h5.3L24 10zm0 9.4l2.9 6.8h-5.8L24 19.4z" fill="#FFFFFF"/><rect x="19" y="39.5" width="10" height="2" rx="1" fill="#60A5FA"/></svg>`;
 
 /* Safe localStorage helpers */
 function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
@@ -273,28 +273,63 @@ function reviewSubmitModal(title, summaryRows, noteHtml, submitLabel, onSubmit) 
   m.querySelector('#rv_ok').onclick = () => { if (onSubmit() !== false) m.remove(); };
 }
 
-/* Signature & Stamp SVGs for A4 Payslip */
-function sigSvg() {
-  return `<svg width="160" height="48" viewBox="0 0 220 70" style="display:block;margin-bottom:-6px;mix-blend-mode:multiply">
-    <path d="M16 52 C24 24, 38 6, 46 14 C52 20, 32 48, 36 52 C42 56, 56 28, 66 26 C72 25, 68 44, 74 44 C80 44, 88 26, 94 28 C99 30, 96 42, 104 40 C114 38, 124 14, 130 16 C134 18, 120 48, 128 48 C136 48, 148 32, 158 34 C166 36, 174 30, 194 28" fill="none" stroke="#18357A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
-    <path d="M32 57 C78 49, 134 45, 198 47" fill="none" stroke="#18357A" stroke-width="1.2" stroke-linecap="round" opacity=".7"/>
-  </svg>`;
+/* Fixed-size PNG normalizer (for uniform company logo & authorized signature PNGs) */
+const LOGO_FIXED_W = 320, LOGO_FIXED_H = 120;
+const SIG_FIXED_W = 260, SIG_FIXED_H = 80;
+
+function resizeImageToFixedPng(file, targetW, targetH, cb) {
+  if (!file) return;
+  const maxBytes = 5 * 1024 * 1024;
+  if (file.size > maxBytes) { toast('Image too large (max 5 MB)', 'err'); return; }
+  const reader = new FileReader();
+  reader.onerror = () => toast('Could not read image file', 'err');
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast('Unsupported image format. Please upload a valid PNG/JPG/WebP/SVG.', 'err');
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, targetW, targetH);
+        const pad = Math.round(Math.min(targetW, targetH) * 0.06);
+        const availW = targetW - pad * 2;
+        const availH = targetH - pad * 2;
+        const scale = Math.min(availW / img.width, availH / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const dx = (targetW - drawW) / 2;
+        const dy = (targetH - drawH) / 2;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+        cb(canvas.toDataURL('image/png'), { width: targetW, height: targetH });
+      } catch (e) {
+        toast('Failed to process PNG image', 'err');
+      }
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
 }
+
+/* Formal Company Seal (used only when explicitly toggled ON in payslip toolbar) */
 let _stampSeq = 0;
-function stampSvg(label, sub = 'PAYROLL VERIFIED') {
+function stampSvg(label, sub = 'FOR PAYROLL RECORD') {
   const id = 'st_' + (++_stampSeq);
-  const topTxt = esc(String(label || 'COMPANY').toUpperCase().slice(0, 22));
-  const botTxt = esc(String(sub).toUpperCase().slice(0, 20));
-  return `<svg width="96" height="96" viewBox="0 0 130 130" style="display:block;transform:rotate(-10deg);opacity:.82;mix-blend-mode:multiply;flex-shrink:0">
+  const topTxt = esc(String(label || 'COMPANY').toUpperCase().slice(0, 26));
+  const botTxt = esc(String(sub).toUpperCase().slice(0, 24));
+  return `<svg width="88" height="88" viewBox="0 0 130 130" style="display:block;opacity:.78;flex-shrink:0" aria-hidden="true">
     <defs><path id="${id}_t" d="M 21,65 A 44,44 0 1,1 109,65"/><path id="${id}_b" d="M 109,65 A 44,44 0 1,1 21,65"/></defs>
-    <circle cx="65" cy="65" r="59" fill="none" stroke="#1D4ED8" stroke-width="3"/>
-    <circle cx="65" cy="65" r="53" fill="none" stroke="#1D4ED8" stroke-width="1"/>
-    <circle cx="65" cy="65" r="35" fill="none" stroke="#1D4ED8" stroke-width="1.3" stroke-dasharray="3 2"/>
-    <text font-family="Inter,system-ui,sans-serif" font-size="8.8" font-weight="800" fill="#1D4ED8" letter-spacing="1.2"><textPath href="#${id}_t" startOffset="50%" text-anchor="middle">${topTxt}</textPath></text>
-    <text font-family="Inter,system-ui,sans-serif" font-size="7.8" font-weight="800" fill="#1D4ED8" letter-spacing="1.1"><textPath href="#${id}_b" startOffset="50%" text-anchor="middle">${botTxt}</textPath></text>
-    <text x="65" y="62" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="8.8" font-weight="800" fill="#1D4ED8" letter-spacing=".8">VERIFIED</text>
-    <line x1="40" y1="67" x2="90" y2="67" stroke="#1D4ED8" stroke-width="1"/>
-    <text x="65" y="77" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="7.2" font-weight="700" fill="#1D4ED8">${todayLocal()}</text>
+    <circle cx="65" cy="65" r="59" fill="none" stroke="#1E3A5F" stroke-width="2.6"/>
+    <circle cx="65" cy="65" r="54" fill="none" stroke="#1E3A5F" stroke-width="1"/>
+    <circle cx="65" cy="65" r="35" fill="none" stroke="#1E3A5F" stroke-width="1"/>
+    <text font-family="'Times New Roman',Georgia,serif" font-size="8.6" font-weight="700" fill="#1E3A5F" letter-spacing="1"><textPath href="#${id}_t" startOffset="50%" text-anchor="middle">${topTxt}</textPath></text>
+    <text font-family="'Times New Roman',Georgia,serif" font-size="7.4" font-weight="700" fill="#1E3A5F" letter-spacing=".8"><textPath href="#${id}_b" startOffset="50%" text-anchor="middle">${botTxt}</textPath></text>
+    <text x="65" y="63" text-anchor="middle" font-family="'Times New Roman',Georgia,serif" font-size="8.5" font-weight="700" fill="#1E3A5F" letter-spacing=".6">ACCOUNTS</text>
+    <line x1="38" y1="67" x2="92" y2="67" stroke="#1E3A5F" stroke-width=".9"/>
+    <text x="65" y="77" text-anchor="middle" font-family="'Times New Roman',Georgia,serif" font-size="7.5" fill="#1E3A5F">SEAL</text>
   </svg>`;
 }
 
