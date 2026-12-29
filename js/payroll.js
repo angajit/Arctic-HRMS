@@ -621,7 +621,7 @@ function savePayrollSettings(coId) {
 }
 
 /* Classic Old-School Formal A4 Payslip — Strictly Uses Onboarded Company Branding */
-let _psOpts = { showCtc: true, showLeave: true, showSig: true };
+let _psOpts = { showLogo: true, showCtc: true, showLeave: true, showSigSpace: false, showSig: true };
 
 function openPayslip(coId, empId, ym, zoom = 'fit') {
   const co = getCo(coId); const e = getEmp(co, empId); if (!co || !e) return;
@@ -712,9 +712,11 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
       <button class="b g sm" onclick="closeM();openPayslip('${co.id}','${e.id}','${ym}','${zoom === 'full' ? 'fit' : 'full'}')">${zoom === 'full' ? 'Fit to Screen' : 'Actual Size'}</button>
     </div>
     <div class="a4opts">
+      <label><input type="checkbox" id="po_logo" ${_psOpts.showLogo ? 'checked' : ''}> Company Logo</label>
       <label><input type="checkbox" id="po_ctc" ${_psOpts.showCtc ? 'checked' : ''}> Employer CTC</label>
       <label><input type="checkbox" id="po_lv" ${_psOpts.showLeave ? 'checked' : ''}> Leave Balance</label>
-      ${co.signatureImg ? `<label><input type="checkbox" id="po_sig" ${_psOpts.showSig ? 'checked' : ''}> Signature PNG</label>` : ''}
+      <label><input type="checkbox" id="po_sigspace" ${_psOpts.showSigSpace ? 'checked' : ''}> Signature Space</label>
+      ${_psOpts.showSigSpace && co.signatureImg ? `<label><input type="checkbox" id="po_sig" ${_psOpts.showSig ? 'checked' : ''}> Signature PNG</label>` : ''}
     </div>
     <div class="row" style="gap:6px">
       <button class="b pri sm" onclick="window.print()">Print / Save PDF</button>
@@ -726,9 +728,9 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
       <div class="ps-outer">
         <div class="ps-inner">
           <div class="ps-head">
-            <div class="ps-logo-slot ${co.logo ? '' : 'empty'}">
+            ${_psOpts.showLogo ? `<div class="ps-logo-slot ${co.logo ? '' : 'empty'}">
               ${co.logo ? `<img src="${co.logo}" alt="${esc(co.name)} logo">` : 'Company<br>Logo'}
-            </div>
+            </div>` : '<div aria-hidden="true"></div>'}
             <div class="ps-co-block">
               <div class="ps-co-name">${esc(co.legal || co.name)}</div>
               ${addr ? `<div class="ps-co-addr">${esc(addr)}</div>` : ''}
@@ -867,7 +869,7 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
           ${c.remarks ? `<div class="ps-note"><b>Payroll Remarks:</b> ${esc(c.remarks)}</div>` : ''}
           ${c.fromSnapshot ? `<div class="ps-note"><b>Record Integrity:</b> Issued from finalized &amp; locked payroll snapshot for ${monthLabel(ym)}.</div>` : ''}
 
-          <div class="ps-foot">
+          <div class="ps-foot${_psOpts.showSigSpace ? '' : ' no-sig'}">
             <div class="ps-decl">
               <b>Note / Declaration:</b><br>
               1. This pay slip is issued by <b>${esc(co.legal || co.name)}</b> and is strictly confidential.<br>
@@ -875,15 +877,16 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
               3. Statutory deductions (PF, ESIC, PT, TDS) are governed by applicable regulations.<br>
               <span style="display:inline-block;margin-top:6px;color:#444">Printed / Generated on: ${nowStamp()}</span>
             </div>
-            <div class="ps-sig-box">
+            ${_psOpts.showSigSpace ? `<div class="ps-sig-box">
               <div class="ps-sig-top">For ${esc(co.name)}</div>
               <div class="ps-sig-slot">
                 ${_psOpts.showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Authorised Signatory">` : ''}
               </div>
               <div class="ps-sig-line">Authorised Signatory</div>
               <div style="font-size:8.8px;color:#444;margin-top:2px">Accounts &amp; Payroll Department</div>
-            </div>
+            </div>` : ''}
           </div>
+          ${!_psOpts.showSigSpace ? `<div class="ps-comp-gen">This is a computer-generated pay slip and does not require a signature.</div>` : ''}
 
           <div class="ps-bottom-bar">
             <span>${esc(co.legal || co.name)} &mdash; Salary Slip (${esc(slipNo)})</span>
@@ -894,8 +897,10 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
     </div>
   </div>`);
 
+  mk.querySelector('#po_logo')?.addEventListener('change', ev => { _psOpts.showLogo = ev.target.checked; reOpen(); });
   mk.querySelector('#po_ctc')?.addEventListener('change', ev => { _psOpts.showCtc = ev.target.checked; reOpen(); });
   mk.querySelector('#po_lv')?.addEventListener('change', ev => { _psOpts.showLeave = ev.target.checked; reOpen(); });
+  mk.querySelector('#po_sigspace')?.addEventListener('change', ev => { _psOpts.showSigSpace = ev.target.checked; reOpen(); });
   mk.querySelector('#po_sig')?.addEventListener('change', ev => { _psOpts.showSig = ev.target.checked; reOpen(); });
 
   const md = mk.querySelector('.modal');

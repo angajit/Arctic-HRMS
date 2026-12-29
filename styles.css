@@ -1294,6 +1294,20 @@ tbody tr:hover td { background: rgba(37,99,235,.035); }
   font-weight: 700;
   font-size: 9.8px;
 }
+.ps-foot.no-sig {
+  grid-template-columns: 1fr;
+}
+.ps-comp-gen {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 0.75px dashed #666;
+  text-align: center;
+  font-size: 9.6px;
+  font-style: italic;
+  font-weight: 700;
+  color: #111;
+  letter-spacing: .2px;
+}
 .ps-bottom-bar {
   margin-top: 7px;
   padding-top: 4px;
