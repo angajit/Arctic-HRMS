@@ -12,23 +12,28 @@ function openSACompanyDetail(coId, subTab = 'overview') {
   render();
 }
 
-function enterCompanyWorkspace(coId) {
+function enterCompanyWorkspace(coId, targetTab = 'dash') {
   if (!isSA() || !getCo(coId)) return;
-  SESS.viewingCompanyId = coId;
-  tab = 'dash';
-  saveDB();
-  closeAll();
-  toast(`Entered workspace: ${getCo(coId).name}`, 'ok');
-  render();
+  const coName = getCo(coId).name;
+  withBuffer(`Opening ${coName}...`, () => {
+    SESS.viewingCompanyId = coId;
+    tab = targetTab || 'dash';
+    saveDB();
+    closeAll();
+    toast(`Entered workspace: ${coName}`, 'ok');
+    render();
+  }, 280);
 }
 
 function exitCompanyWorkspace() {
   if (!isSA()) return;
-  SESS.viewingCompanyId = null;
-  tab = saSelectedCoId ? 'sa_co_detail' : 'sa_cos';
-  saveDB();
-  closeAll();
-  render();
+  withBuffer('Returning to Super Admin Console...', () => {
+    SESS.viewingCompanyId = null;
+    tab = saSelectedCoId ? 'sa_co_detail' : 'sa_cos';
+    saveDB();
+    closeAll();
+    render();
+  }, 240);
 }
 
 function saDashV() {
@@ -174,7 +179,7 @@ function openOnboardWizard() {
     gstin: '', cin: '', pan: '', tan: '', pfCode: '', esicCode: '', logo: '',
     defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
     forcePwChange: DB.platform.forceFirstLoginPwChange,
-    idPattern: '{PREFIX}-{YYYY}-{SEQ4}',
+    idPattern: '{PREFIX}{SEQ3}',
     modules: { ...DB.platform.defaultModules },
     adminName: '', adminUsername: '', adminEmail: '',
     initDepts: 'Operations, Human Resources, Finance & Accounts'
@@ -234,7 +239,7 @@ function renderOnboardWizard() {
     </div>`;
   } else if (w.step === 2) {
     body = `<div class="fg mb16">
-      <label class="lb">Auto Employee ID Pattern<input id="wz_pat" value="${esc(w.idPattern)}"><span class="hint">Tokens: {PREFIX}, {YYYY}, {YY}, {SEQ4}, {SEQ3}</span></label>
+      <label class="lb">Auto Employee ID Pattern<input id="wz_pat" value="${esc(w.idPattern)}"><span class="hint">Short default: {PREFIX}{SEQ3} &rarr; e.g. HRZ001. Tokens: {PREFIX}, {SEQ}, {SEQ2}, {SEQ3}, {SEQ4}, {YY}, {YYYY}</span></label>
       <label class="lb">Default Temp Password (min 8 chars)<input id="wz_dpw" value="${esc(w.defaultPw)}"></label>
       <label class="lb span2">Initial Departments (comma-separated)<input id="wz_depts" value="${esc(w.initDepts)}" placeholder="Operations, HR, Finance, Engineering"></label>
     </div>
@@ -254,7 +259,7 @@ function renderOnboardWizard() {
     <div class="card flush"><div class="tw"><table class="compact">
       <tr><td class="mu" style="width:36%">Company</td><td><b>${esc(w.name)}</b> (${esc(w.legal)})</td></tr>
       <tr><td class="mu">Location</td><td>${esc(w.city)}, ${esc(w.state)} ${esc(w.pin)}</td></tr>
-      <tr><td class="mu">Employee ID Format</td><td><span class="code-tag">${esc(w.idPattern.replace('{PREFIX}', w.prefix).replace('{YYYY}', new Date().getFullYear()).replace('{SEQ4}', '0001'))}</span></td></tr>
+      <tr><td class="mu">Employee ID Format</td><td><span class="code-tag">${esc(formatEmpId(w.idPattern, w.prefix || 'CMP', 1))}</span></td></tr>
       <tr><td class="mu">Enabled Modules</td><td><b>${modCount} / ${ALL_MODULES.length}</b> modules enabled</td></tr>
       <tr><td class="mu">Initial Departments</td><td>${esc(w.initDepts || 'None (can add later)')}</td></tr>
     </table></div></div>`;
@@ -285,7 +290,7 @@ function saveWizStep(nextStep) {
       return;
     }
   } else if (w.step === 2) {
-    w.idPattern = g('wz_pat') || '{PREFIX}-{YYYY}-{SEQ4}';
+    w.idPattern = g('wz_pat') || '{PREFIX}{SEQ3}';
     w.defaultPw = g('wz_dpw') || DEFAULT_TEMP_PW;
     w.forcePwChange = !!document.getElementById('wz_force')?.checked;
     w.initDepts = g('wz_depts');

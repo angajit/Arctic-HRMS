@@ -334,21 +334,23 @@ function lockPayrollRun(coId, ym) {
   const co = getCo(coId); if (!co) return;
   const run = getOrCreateRun(co, ym);
   confirmDlg(`Lock & Finalize ${monthLabel(ym)}?`, 'This freezes an <b>immutable payslip snapshot</b> for every employee so future salary revisions never alter historical payslips. Approved expenses included in this period will be marked paid.', () => {
-    run.items = {};
-    co.emps.filter(e => e.status !== 'Exited').forEach(e => {
-      run.items[e.id] = calcEmployeePayroll(co, e, ym);
-    });
-    co.expenses.forEach(x => {
-      if (x.status === 'Approved' && !x.paidMonth && (x.date || '').slice(0, 7) <= ym) {
-        x.paidMonth = ym;
-      }
-    });
-    run.status = 'Locked';
-    run.lockedAt = nowStamp();
-    run.lockedBy = currentActorName();
-    run.history.push({ at: nowStamp(), by: currentActorName(), action: 'Locked & Finalized', note: `${Object.keys(run.items).length} immutable snapshots saved` });
-    addCoAudit(co, 'Payroll Locked', `${ym} (${Object.keys(run.items).length} employees)`);
-    saveDB(); toast(`Payroll locked & finalized for ${ym}`, 'ok'); render();
+    withBuffer(`Finalizing ${monthLabel(ym)} payroll...`, () => {
+      run.items = {};
+      co.emps.filter(e => e.status !== 'Exited').forEach(e => {
+        run.items[e.id] = calcEmployeePayroll(co, e, ym);
+      });
+      co.expenses.forEach(x => {
+        if (x.status === 'Approved' && !x.paidMonth && (x.date || '').slice(0, 7) <= ym) {
+          x.paidMonth = ym;
+        }
+      });
+      run.status = 'Locked';
+      run.lockedAt = nowStamp();
+      run.lockedBy = currentActorName();
+      run.history.push({ at: nowStamp(), by: currentActorName(), action: 'Locked & Finalized', note: `${Object.keys(run.items).length} immutable snapshots saved` });
+      addCoAudit(co, 'Payroll Locked', `${ym} (${Object.keys(run.items).length} employees)`);
+      saveDB(); toast(`Payroll locked & finalized for ${ym}`, 'ok'); render();
+    }, 320);
   }, 'Lock & Finalize', 'pri');
 }
 
@@ -356,14 +358,16 @@ function disbursePayrollRun(coId, ym) {
   const co = getCo(coId); if (!co) return;
   const run = getOrCreateRun(co, ym);
   if (run.status !== 'Locked') return;
-  const batchId = `PAY-${co.prefix}-${ym.replace('-', '')}-${Math.floor(1000 + Math.random() * 9000)}`;
-  run.status = 'Disbursed';
-  run.batchId = batchId;
-  run.disbursedAt = nowStamp();
-  run.disbursedBy = currentActorName();
-  run.history.push({ at: nowStamp(), by: currentActorName(), action: 'Marked Disbursed', note: batchId });
-  addCoAudit(co, 'Payroll Disbursed', `${ym} batch ${batchId}`);
-  saveDB(); toast(`Marked disbursed: ${batchId}`, 'ok'); render();
+  withBuffer(`Marking ${monthLabel(ym)} disbursed...`, () => {
+    const batchId = `PAY-${co.prefix}-${ym.replace('-', '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    run.status = 'Disbursed';
+    run.batchId = batchId;
+    run.disbursedAt = nowStamp();
+    run.disbursedBy = currentActorName();
+    run.history.push({ at: nowStamp(), by: currentActorName(), action: 'Marked Disbursed', note: batchId });
+    addCoAudit(co, 'Payroll Disbursed', `${ym} batch ${batchId}`);
+    saveDB(); toast(`Marked disbursed: ${batchId}`, 'ok'); render();
+  }, 300);
 }
 
 function unlockPayrollRun(coId, ym) {
@@ -617,10 +621,11 @@ function savePayrollSettings(coId) {
 }
 
 /* Classic Old-School Formal A4 Payslip — Strictly Uses Onboarded Company Branding */
-let _psOpts = { showCtc: true, showLeave: true, showSeal: false, showSig: true };
+let _psOpts = { showCtc: true, showLeave: true, showSig: true };
 
 function openPayslip(coId, empId, ym, zoom = 'fit') {
   const co = getCo(coId); const e = getEmp(co, empId); if (!co || !e) return;
+  flashTopLoader(200);
   const c = calcEmployeePayroll(co, e, ym);
   const run = co.payrollRuns?.[ym];
   const s = e.salary || {};
@@ -710,7 +715,6 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
       <label><input type="checkbox" id="po_ctc" ${_psOpts.showCtc ? 'checked' : ''}> Employer CTC</label>
       <label><input type="checkbox" id="po_lv" ${_psOpts.showLeave ? 'checked' : ''}> Leave Balance</label>
       ${co.signatureImg ? `<label><input type="checkbox" id="po_sig" ${_psOpts.showSig ? 'checked' : ''}> Signature PNG</label>` : ''}
-      <label><input type="checkbox" id="po_seal" ${_psOpts.showSeal ? 'checked' : ''}> Official Seal</label>
     </div>
     <div class="row" style="gap:6px">
       <button class="b pri sm" onclick="window.print()">Print / Save PDF</button>
@@ -874,7 +878,6 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
             <div class="ps-sig-box">
               <div class="ps-sig-top">For ${esc(co.name)}</div>
               <div class="ps-sig-slot">
-                ${_psOpts.showSeal ? stampSvg(co.name, 'ACCOUNTS DEPT') : ''}
                 ${_psOpts.showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Authorised Signatory">` : ''}
               </div>
               <div class="ps-sig-line">Authorised Signatory</div>
@@ -894,7 +897,6 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
   mk.querySelector('#po_ctc')?.addEventListener('change', ev => { _psOpts.showCtc = ev.target.checked; reOpen(); });
   mk.querySelector('#po_lv')?.addEventListener('change', ev => { _psOpts.showLeave = ev.target.checked; reOpen(); });
   mk.querySelector('#po_sig')?.addEventListener('change', ev => { _psOpts.showSig = ev.target.checked; reOpen(); });
-  mk.querySelector('#po_seal')?.addEventListener('change', ev => { _psOpts.showSeal = ev.target.checked; reOpen(); });
 
   const md = mk.querySelector('.modal');
   md.style.width = 'fit-content';

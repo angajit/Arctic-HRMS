@@ -9,6 +9,13 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="top-loader" aria-hidden="true"></div>
+  <div id="app-buffer" class="buf-mask" role="status" aria-live="polite">
+    <div class="buf-card">
+      <span class="buf-spin" aria-hidden="true"></span>
+      <span id="app-buffer-txt">Loading Arctic HRMS...</span>
+    </div>
+  </div>
   <div id="app" class="app">
     <nav id="nav" aria-label="Primary navigation"></nav>
     <main id="main"></main>

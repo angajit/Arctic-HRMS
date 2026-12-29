@@ -207,7 +207,7 @@ function saApprovalsV() {
         <td>${esc(emp?.name || '—')} <span class="mu xs-t">${esc(emp?.code || '')}</span></td>
         <td class="wrap">${esc(item.summary)}</td>
         <td class="xs-t">${esc(item.createdAt || '—')}</td>
-        <td class="n"><button class="b sa sm" onclick="enterCompanyWorkspace('${co.id}');go('appr')">Open Inbox &rarr;</button></td>
+        <td class="n"><button class="b sa sm" onclick="enterCompanyWorkspace('${co.id}','appr')">Open Inbox &rarr;</button></td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">Zero pending approval items across the platform.</td></tr>'}</tbody>
     </table></div>
   </div>
@@ -220,7 +220,7 @@ function saApprovalsV() {
         <td class="mono">${esc(ym)}</td>
         <td><span class="pill ${run.status.replace(/\s/g, '')}">${esc(run.status)}</span></td>
         <td>${Object.keys(run.overrides || {}).length} overrides</td>
-        <td class="n"><button class="b pri sm" onclick="payMonth='${ym}';enterCompanyWorkspace('${co.id}');go('pay')">Open Payroll &rarr;</button></td>
+        <td class="n"><button class="b pri sm" onclick="payMonth='${ym}';enterCompanyWorkspace('${co.id}','pay')">Open Payroll &rarr;</button></td>
       </tr>`).join('') || '<tr><td colspan="5" class="mu">All payroll runs are locked or disbursed.</td></tr>'}</tbody>
     </table></div>
   </div>`;

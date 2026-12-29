@@ -4,6 +4,7 @@
 let tab = 'dash';
 
 function go(nextTab) {
+  flashTopLoader(220);
   tab = nextTab;
   closeAll();
   render();
@@ -254,7 +255,7 @@ function render() {
     const bodyHtml = (views[tab] || dash)();
     const me = curEmp();
 
-    const mntBanner = DB.platform.settings?.maintenanceMode ? `<div class="sa-banner" style="background:linear-gradient(90deg,#92400E 0%,#B45309 100%)"><div>${ic('warn')} <b>Maintenance Notice:</b> ${esc(DB.platform.settings.maintenanceMsg || 'Scheduled maintenance in progress.')}</div></div>` : '';
+    const mntBanner = DB.platform.settings?.maintenanceMode ? `<div class="sa-banner" style="background:#92400E"><div>${ic('warn')} <b>Maintenance Notice:</b> ${esc(DB.platform.settings.maintenanceMsg || 'Scheduled maintenance in progress.')}</div></div>` : '';
     const saBanner = isViewingCo() ? `<div class="sa-banner"><div>${ic('shield')} Super Admin viewing workspace: <b>${esc(co.name)}</b> (${esc(co.prefix)})</div><button class="b g sm" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#fff" onclick="exitCompanyWorkspace()">&larr; Return to Super Admin Console</button></div>` : '';
 
     const primaryMob = ['dash', 'att', 'lv', 'pay'].filter(k => canModule(k, co));
@@ -293,4 +294,5 @@ function render() {
 }
 
 applySavedTheme();
+flashTopLoader(320);
 render();

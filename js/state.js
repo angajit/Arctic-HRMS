@@ -124,7 +124,7 @@ function createEmptyCompany(overrides = {}) {
     settings: {
       defaultPw: overrides.defaultPw || (DB?.platform?.defaultPassword || DEFAULT_TEMP_PW),
       forcePwChange: overrides.forcePwChange !== undefined ? overrides.forcePwChange : true,
-      idPattern: `${prefix}-{YYYY}-{SEQ4}`,
+      idPattern: `${prefix}{SEQ3}`,
       currency: 'INR',
       fyStart: '04',
       ...(DB?.platform?.templates?.payroll || {
@@ -295,7 +295,7 @@ function ensureDB() {
     c.settings = {
       defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
       forcePwChange: true,
-      idPattern: `${c.prefix || 'CMP'}-{YYYY}-{SEQ4}`,
+      idPattern: `${c.prefix || 'CMP'}{SEQ3}`,
       currency: 'INR', fyStart: '04',
       pfRate: 12, pfErRate: 12, pfCap: 15000, pfApplyCap: true,
       esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
@@ -351,17 +351,7 @@ function ensureEmpBalances(co, empId) {
 
 function generateEmpCode(co) {
   co.empSeq = (Number(co.empSeq) || 0) + 1;
-  const seq = co.empSeq;
-  const yyyy = String(new Date().getFullYear());
-  const yy = yyyy.slice(-2);
-  const pat = co.settings.idPattern || `${co.prefix || 'CMP'}-{YYYY}-{SEQ4}`;
-  return pat
-    .replace('{PREFIX}', co.prefix || 'CMP')
-    .replace('{YYYY}', yyyy)
-    .replace('{YY}', yy)
-    .replace('{SEQ4}', String(seq).padStart(4, '0'))
-    .replace('{SEQ3}', String(seq).padStart(3, '0'))
-    .replace('{SEQ}', String(seq));
+  return formatEmpId(co.settings.idPattern || '{PREFIX}{SEQ3}', co.prefix || 'CMP', co.empSeq);
 }
 
 function addPlatformAudit(action, detail) {
@@ -416,6 +406,7 @@ function saveDB(skipCloud = false) {
 async function cloudPush(silent = false) {
   const cfg = DB.platform.cloudConfig;
   if (!cfg || cfg.provider === 'none') { if (!silent) toast('Configure a cloud database first.', 'err'); return false; }
+  if (!silent) showBuffer('Syncing data to cloud...');
   try {
     const payload = JSON.stringify({ updatedAt: new Date().toISOString(), db: DB });
     let res;
@@ -456,12 +447,15 @@ async function cloudPush(silent = false) {
   } catch (err) {
     if (!silent) toast('Cloud sync failed: ' + (err.message || err), 'err');
     return false;
+  } finally {
+    if (!silent) hideBuffer();
   }
 }
 
 async function cloudPull() {
   const cfg = DB.platform.cloudConfig;
   if (!cfg || cfg.provider === 'none') { toast('Configure a cloud database first.', 'err'); return false; }
+  showBuffer('Loading latest data from cloud...');
   try {
     let loaded = null;
     if (cfg.provider === 'firestore') {
@@ -501,6 +495,8 @@ async function cloudPull() {
   } catch (err) {
     toast('Cloud pull failed: ' + (err.message || err), 'err');
     return false;
+  } finally {
+    hideBuffer();
   }
 }
 

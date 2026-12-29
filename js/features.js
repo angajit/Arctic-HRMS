@@ -53,7 +53,7 @@ function openEmpFormModal(coId, empId = null) {
   const e = empId ? getEmp(co, empId) : null;
   const activeDepts = co.depts.filter(d => !d.archived || d.id === e?.deptId);
   const canSetRole = isSA() || canPerm('manageUsers', co);
-  const previewCode = e ? e.code : co.settings.idPattern.replace('{PREFIX}', co.prefix).replace('{YYYY}', new Date().getFullYear()).replace('{SEQ4}', String((co.empSeq || 0) + 1).padStart(4, '0'));
+  const previewCode = e ? e.code : formatEmpId(co.settings.idPattern, co.prefix, (co.empSeq || 0) + 1);
 
   const m = modal(`<div class="mhd"><div><h3>${e ? `Edit Employee — ${esc(e.name)}` : 'Add New Employee'}</h3><div class="mu sm-t">${e ? `Employee ID: ${esc(e.code)}` : `Auto-generated Employee ID: ${esc(previewCode)} · Temp Pw: ${esc(co.settings.defaultPw)}`}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
@@ -500,7 +500,7 @@ function companySettingsFormHtml(co, canEdit = false) {
       <label class="lb">Legal Entity Name *<input id="cs_legal" value="${esc(co.legal)}" ${ro}></label>
       <label class="lb">Industry<input id="cs_ind" value="${esc(co.industry)}" ${ro}></label>
       <label class="lb">Employee ID Prefix *<input id="cs_pref" value="${esc(co.prefix)}" ${ro} style="text-transform:uppercase"></label>
-      <label class="lb">ID Pattern<input id="cs_pat" value="${esc(co.settings.idPattern)}" ${ro}><span class="hint">{PREFIX}, {YYYY}, {YY}, {SEQ4}</span></label>
+      <label class="lb">ID Pattern<input id="cs_pat" value="${esc(co.settings.idPattern)}" ${ro}><span class="hint">Short default: {PREFIX}{SEQ3} (e.g. APX001). Tokens: {PREFIX}, {SEQ}, {SEQ2}, {SEQ3}, {SEQ4}, {YY}, {YYYY}</span></label>
       <label class="lb">Email Domain<input id="cs_dom" value="${esc(co.domain)}" ${ro}></label>
       <label class="lb">Company Email<input id="cs_em" value="${esc(co.email)}" ${ro}></label>
       <label class="lb">Phone<input id="cs_ph" value="${esc(co.phone)}" ${ro}></label>
@@ -585,7 +585,7 @@ function saveCompanyProfile(coId) {
     gstin: g('cs_gst').toUpperCase(), cin: g('cs_cin').toUpperCase(), pan: g('cs_pan').toUpperCase(),
     tan: g('cs_tan').toUpperCase(), pfCode: g('cs_pf'), esicCode: g('cs_esic')
   });
-  co.settings.idPattern = g('cs_pat') || `${co.prefix}-{YYYY}-{SEQ4}`;
+  co.settings.idPattern = g('cs_pat') || `${co.prefix}{SEQ3}`;
   co.settings.defaultPw = dpw;
   co.settings.forcePwChange = !!document.getElementById('cs_fpw')?.checked;
   addCoAudit(co, 'Company Profile Updated', co.name);

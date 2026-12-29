@@ -304,7 +304,6 @@ function loginView() {
   return `
   <div class="login-shell">
     <aside class="login-side">
-      <div class="login-grid-bg" aria-hidden="true"></div>
       <div class="login-side-top">
         <div class="login-brand">
           ${logoSvg(40)}
@@ -358,7 +357,7 @@ function loginView() {
           <label class="lb login-lb">Employee ID, Username or Email
             <div class="inp-wrap">
               <span class="l-ic">${ic('usr')}</span>
-              <input id="login_id" value="${esc(remId)}" placeholder="e.g. EMP-2026-0001 or name@company.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+              <input id="login_id" value="${esc(remId)}" placeholder="e.g. APX001 or name@company.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
             </div>
           </label>
 
@@ -445,8 +444,10 @@ function handleLogin(ev) {
     tab = 'sa_dash';
     addPlatformAudit('Super Admin Login', `${sa.name} (${sa.id})`);
     saveDB();
-    toast(`Welcome, ${sa.name}`, 'ok');
-    render();
+    withBuffer('Signing in to Platform Console...', () => {
+      toast(`Welcome, ${sa.name}`, 'ok');
+      render();
+    }, 340);
     return false;
   }
 
@@ -461,9 +462,11 @@ function handleLogin(ev) {
       tab = 'dash';
       addCoAudit(co, 'User Signed In', `${u.name} (${u.username})`);
       saveDB();
-      toast(`Welcome to ${co.name}, ${u.name}`, 'ok');
-      render();
-      if (u.mustChangePw) setTimeout(() => changePwModal(true), 120);
+      withBuffer(`Loading ${co.name}...`, () => {
+        toast(`Welcome to ${co.name}, ${u.name}`, 'ok');
+        render();
+        if (u.mustChangePw) setTimeout(() => changePwModal(true), 120);
+      }, 340);
       return false;
     }
   }
@@ -480,9 +483,11 @@ function handleLogin(ev) {
       tab = 'dash';
       addCoAudit(co, 'Employee Signed In', `${e.name} (${e.code})`);
       saveDB();
-      toast(`Welcome to ${co.name}, ${e.name}`, 'ok');
-      render();
-      if (e.mustChangePw) setTimeout(() => changePwModal(true), 120);
+      withBuffer(`Loading ${co.name}...`, () => {
+        toast(`Welcome to ${co.name}, ${e.name}`, 'ok');
+        render();
+        if (e.mustChangePw) setTimeout(() => changePwModal(true), 120);
+      }, 340);
       return false;
     }
   }
@@ -491,13 +496,15 @@ function handleLogin(ev) {
 }
 
 function logout() {
-  const co = curCo();
-  if (isSA()) addPlatformAudit('Super Admin Logout', currentActorName());
-  else if (co) addCoAudit(co, 'Signed Out', currentActorName());
-  SESS = null;
-  saveDB();
-  closeAll();
-  render();
+  withBuffer('Signing out...', () => {
+    const co = curCo();
+    if (isSA()) addPlatformAudit('Super Admin Logout', currentActorName());
+    else if (co) addCoAudit(co, 'Signed Out', currentActorName());
+    SESS = null;
+    saveDB();
+    closeAll();
+    render();
+  }, 240);
 }
 
 function changePwModal(forced = false) {

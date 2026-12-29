@@ -314,23 +314,54 @@ function resizeImageToFixedPng(file, targetW, targetH, cb) {
   reader.readAsDataURL(file);
 }
 
-/* Formal Company Seal (used only when explicitly toggled ON in payslip toolbar) */
-let _stampSeq = 0;
-function stampSvg(label, sub = 'FOR PAYROLL RECORD') {
-  const id = 'st_' + (++_stampSeq);
-  const topTxt = esc(String(label || 'COMPANY').toUpperCase().slice(0, 26));
-  const botTxt = esc(String(sub).toUpperCase().slice(0, 24));
-  return `<svg width="88" height="88" viewBox="0 0 130 130" style="display:block;opacity:.78;flex-shrink:0" aria-hidden="true">
-    <defs><path id="${id}_t" d="M 21,65 A 44,44 0 1,1 109,65"/><path id="${id}_b" d="M 109,65 A 44,44 0 1,1 21,65"/></defs>
-    <circle cx="65" cy="65" r="59" fill="none" stroke="#1E3A5F" stroke-width="2.6"/>
-    <circle cx="65" cy="65" r="54" fill="none" stroke="#1E3A5F" stroke-width="1"/>
-    <circle cx="65" cy="65" r="35" fill="none" stroke="#1E3A5F" stroke-width="1"/>
-    <text font-family="'Times New Roman',Georgia,serif" font-size="8.6" font-weight="700" fill="#1E3A5F" letter-spacing="1"><textPath href="#${id}_t" startOffset="50%" text-anchor="middle">${topTxt}</textPath></text>
-    <text font-family="'Times New Roman',Georgia,serif" font-size="7.4" font-weight="700" fill="#1E3A5F" letter-spacing=".8"><textPath href="#${id}_b" startOffset="50%" text-anchor="middle">${botTxt}</textPath></text>
-    <text x="65" y="63" text-anchor="middle" font-family="'Times New Roman',Georgia,serif" font-size="8.5" font-weight="700" fill="#1E3A5F" letter-spacing=".6">ACCOUNTS</text>
-    <line x1="38" y1="67" x2="92" y2="67" stroke="#1E3A5F" stroke-width=".9"/>
-    <text x="65" y="77" text-anchor="middle" font-family="'Times New Roman',Georgia,serif" font-size="7.5" fill="#1E3A5F">SEAL</text>
-  </svg>`;
+/* Minimal Enterprise Loading Bar & Buffer Helpers */
+let _topLoadTimer = null;
+function flashTopLoader(ms = 260) {
+  const bar = document.getElementById('top-loader');
+  if (!bar) return;
+  clearTimeout(_topLoadTimer);
+  bar.className = '';
+  void bar.offsetWidth;
+  bar.className = 'active';
+  _topLoadTimer = setTimeout(() => { bar.className = 'done'; setTimeout(() => { bar.className = ''; }, 220); }, ms);
+}
+
+let _bufActive = 0;
+function showBuffer(msg = 'Please wait...') {
+  _bufActive++;
+  const el = document.getElementById('app-buffer');
+  const txt = document.getElementById('app-buffer-txt');
+  if (txt) txt.textContent = msg;
+  if (el) el.classList.add('show');
+}
+function hideBuffer(force = false) {
+  _bufActive = force ? 0 : Math.max(0, _bufActive - 1);
+  if (_bufActive > 0 && !force) return;
+  const el = document.getElementById('app-buffer');
+  if (el) el.classList.remove('show');
+}
+function withBuffer(msg, fn, delayMs = 260) {
+  showBuffer(msg);
+  setTimeout(() => {
+    try { fn(); }
+    finally { hideBuffer(); }
+  }, delayMs);
+}
+
+/* Short Employee ID formatter (default pattern: {PREFIX}{SEQ3} -> e.g. APX001) */
+function formatEmpId(pattern, prefix, seq) {
+  const p = String(prefix || 'EMP').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'EMP';
+  const n = Math.max(1, Number(seq) || 1);
+  const yyyy = String(new Date().getFullYear());
+  const yy = yyyy.slice(-2);
+  return String(pattern || '{PREFIX}{SEQ3}')
+    .replace('{PREFIX}', p)
+    .replace('{YYYY}', yyyy)
+    .replace('{YY}', yy)
+    .replace('{SEQ4}', String(n).padStart(4, '0'))
+    .replace('{SEQ3}', String(n).padStart(3, '0'))
+    .replace('{SEQ2}', String(n).padStart(2, '0'))
+    .replace('{SEQ}', String(n));
 }
 
 /* Platform constants */
