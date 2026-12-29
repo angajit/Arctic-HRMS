@@ -300,61 +300,98 @@ function canActOnStep(co, req, kind) {
 function loginView() {
   const remId = lsGet('arctic_rem_id') || '';
   const coCount = DB.companies.length;
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   return `
   <div class="login-shell">
     <aside class="login-side">
-      <div>
-        <div class="row" style="gap:12px;margin-bottom:38px">
+      <div class="login-grid-bg" aria-hidden="true"></div>
+      <div class="login-side-top">
+        <div class="login-brand">
           ${logoSvg(40)}
           <div>
-            <div style="font-size:21px;font-weight:800;letter-spacing:-.3px">Arctic HRMS</div>
-            <div style="font-size:12px;opacity:.72">Enterprise Multi-Company Platform</div>
+            <div class="login-brand-name">Arctic HRMS</div>
+            <div class="login-brand-sub">Workforce &amp; Payroll Platform</div>
           </div>
         </div>
-        <h1>One portal.<br>Every client company.<br>Total control.</h1>
-        <p>Onboard client organizations from an isolated Super Admin console, configure departments, General Managers, shift codes, leave policies, multi-level approvals, and editable payroll.</p>
+        <div class="login-eyebrow">Enterprise HR Suite</div>
+        <h1>Unified HR operations for every organization.</h1>
+        <p class="login-lead">A dedicated multi-company platform built for streamlined onboarding, structured reporting hierarchies, shift-based attendance, leave governance, and compliant payroll processing.</p>
         <div class="login-feats">
-          <div class="login-feat"><span class="fi">${ic('shield')}</span><div><b>Isolated Super Admin Console</b><br><span style="opacity:.76">Manage companies, module assignments, roles & cloud DB sync separately.</span></div></div>
-          <div class="login-feat"><span class="fi">${ic('org')}</span><div><b>Departments, Sub-Depts & GM Hierarchy</b><br><span style="opacity:.76">Assign GMs, upper reporting authorities & visual org charts.</span></div></div>
-          <div class="login-feat"><span class="fi">${ic('shift')}</span><div><b>Shift Codes, Attendance & Leaves</b><br><span style="opacity:.76">Overnight-safe punches, holiday sync, accruals & review/approve flows.</span></div></div>
-          <div class="login-feat"><span class="fi">${ic('pay')}</span><div><b>Editable Payroll & A4 Payslips</b><br><span style="opacity:.76">Inline editing, immutable locked snapshots, NEFT sheets & statutory calculations.</span></div></div>
+          <div class="login-feat"><span class="fi">${ic('shield')}</span><div><b>Dedicated Organization Workspaces</b><span>Strict company separation with role-based access and module controls.</span></div></div>
+          <div class="login-feat"><span class="fi">${ic('org')}</span><div><b>Structured Org Hierarchy</b><span>Departments, sub-departments, General Managers, and escalation chains.</span></div></div>
+          <div class="login-feat"><span class="fi">${ic('shift')}</span><div><b>Time, Shifts &amp; Leave Policies</b><span>Custom shift codes, attendance regularization, accruals, and holiday sync.</span></div></div>
+          <div class="login-feat"><span class="fi">${ic('pay')}</span><div><b>Statutory Payroll &amp; Payslips</b><span>Editable pay runs, locked history, bank payout files, and formal A4 slips.</span></div></div>
         </div>
       </div>
-      <div style="font-size:12px;opacity:.68;position:relative;z-index:1">&copy; ${new Date().getFullYear()} Arctic HRMS Portal · ${coCount} onboarded ${coCount === 1 ? 'company' : 'companies'}</div>
+      <div class="login-side-foot">
+        <div class="login-trust">
+          <span>${ic('check')} Multi-Company Isolation</span>
+          <span>${ic('check')} Audit-Ready Logs</span>
+          <span>${ic('check')} Mobile Friendly</span>
+        </div>
+        <div class="login-copy">&copy; ${new Date().getFullYear()} Arctic HRMS &middot; ${coCount} active ${coCount === 1 ? 'organization' : 'organizations'}</div>
+      </div>
     </aside>
-    <div class="login-main">
-      <form class="login-card" onsubmit="return handleLogin(event)">
-        <div class="row" style="gap:10px">
+
+    <div class="login-right">
+      <div class="login-mob-head">
+        <div class="login-mob-brand">
           ${logoSvg(34)}
           <div>
-            <h2>Sign In</h2>
-            <div class="mu sm-t">Super Admin, Company Admin or Employee ID</div>
+            <div class="login-brand-name">Arctic HRMS</div>
+            <div class="login-brand-sub">Workforce &amp; Payroll Platform</div>
           </div>
         </div>
-        <label class="lb">User ID / Employee ID / Email
-          <div class="inp-wrap">
-            <span class="l-ic">${ic('usr')}</span>
-            <input id="login_id" value="${esc(remId)}" placeholder="e.g. EMP-2026-0001 or admin@company.com" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <button type="button" class="login-theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">${ic(isDark ? 'sun' : 'moon')}</button>
+      </div>
+
+      <button type="button" class="login-theme-btn desktop-only" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle light/dark theme">${ic(isDark ? 'sun' : 'moon')}</button>
+
+      <div class="login-main">
+        <form class="login-card" onsubmit="return handleLogin(event)" novalidate>
+          <div class="login-card-hd">
+            <div class="login-portal-badge">${ic('lock')} Secure Portal Access</div>
+            <h2>Welcome back</h2>
+            <p>Sign in with your Employee ID, work email, or administrator account.</p>
           </div>
-        </label>
-        <label class="lb">Password
-          <div class="inp-wrap">
-            <span class="l-ic">${ic('lock')}</span>
-            <input id="login_pw" type="password" placeholder="Enter password" autocomplete="current-password" required>
-            <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
+
+          <label class="lb login-lb">Employee ID, Username or Email
+            <div class="inp-wrap">
+              <span class="l-ic">${ic('usr')}</span>
+              <input id="login_id" value="${esc(remId)}" placeholder="e.g. EMP-2026-0001 or name@company.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+            </div>
+          </label>
+
+          <label class="lb login-lb">Password
+            <div class="inp-wrap">
+              <span class="l-ic">${ic('lock')}</span>
+              <input id="login_pw" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+              <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
+            </div>
+          </label>
+
+          <div class="login-row-meta">
+            <label class="login-rem"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''}><span>Remember my ID</span></label>
+            <button type="button" class="login-link" onclick="forgotPwModal()">Need help signing in?</button>
           </div>
-        </label>
-        <div class="row sp sm-t">
-          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--blue)"> Remember ID</label>
-          <button type="button" style="background:none;border:0;color:var(--blue);font:inherit;font-weight:600;cursor:pointer;padding:0" onclick="forgotPwModal()">Forgot password?</button>
-        </div>
-        <div id="login_err" style="color:var(--bad);font-size:12.5px;min-height:17px"></div>
-        <button class="login-submit" type="submit">Sign In ${ic('chevR')}</button>
-        <div class="callout info sm-t" style="margin-top:2px">
-          ${ic('co')}
-          <div>${coCount ? `<b>${coCount}</b> client ${coCount === 1 ? 'company is' : 'companies are'} active on this portal. Employees sign in using their auto-generated Employee ID or work email.` : 'No client companies onboarded yet. Sign in as <b>Super Admin</b> to onboard your first company.'}</div>
-        </div>
-      </form>
+
+          <div id="login_err" class="login-err" role="alert"></div>
+
+          <button class="login-submit" type="submit">Sign In to Portal ${ic('chevR')}</button>
+
+          <div class="login-status-note">
+            ${ic(coCount ? 'co' : 'shield')}
+            <span>${coCount
+              ? `<b>${coCount}</b> onboarded ${coCount === 1 ? 'organization' : 'organizations'} currently active. Use your company credentials to continue.`
+              : 'No client organizations onboarded yet. Platform Administrators can sign in to set up the first company.'}</span>
+          </div>
+        </form>
+      </div>
+
+      <div class="login-right-foot">
+        <span>Protected access &middot; Activity is logged for security</span>
+        <span class="login-mob-copy">&copy; ${new Date().getFullYear()} Arctic HRMS</span>
+      </div>
     </div>
   </div>`;
 }
@@ -369,15 +406,15 @@ function toggleLoginPw() {
 }
 
 function forgotPwModal() {
-  modal(`<div class="mhd"><h3>Password Reset Help</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-    <p style="margin-top:0">For security, passwords can only be reset by an authorized administrator:</p>
-    <ul style="padding-left:18px;color:var(--tx-2);line-height:1.7">
-      <li><b>Employees & Managers:</b> Contact your company HR Admin or Company Admin.</li>
-      <li><b>Company Admins / Dept Users:</b> Contact the Arctic HRMS Super Admin.</li>
-      <li><b>Super Admins:</b> Contact the platform owner to rotate credentials.</li>
+  modal(`<div class="mhd"><h3>Sign-In &amp; Password Assistance</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <p style="margin-top:0;color:var(--tx-2)">For account security, password resets are handled by an authorized administrator:</p>
+    <ul style="padding-left:18px;color:var(--tx-2);line-height:1.75;margin:0 0 12px">
+      <li><b>Employees &amp; Managers:</b> Reach out to your company HR or Company Administrator.</li>
+      <li><b>Company Administrators:</b> Contact your Arctic HRMS Platform Administrator.</li>
+      <li><b>Platform Administrators:</b> Coordinate with your organization&rsquo;s system owner.</li>
     </ul>
-    <p class="mu sm-t">Newly created employee/admin accounts use the company's configured temporary password and are prompted to change it on first login.</p>
-    <div class="mft"><button class="b pri" onclick="closeM()">Got it</button></div>`);
+    <div class="callout info sm-t">${ic('key')}<div>First-time users sign in with their issued temporary password and are prompted to set a private password immediately.</div></div>
+    <div class="mft"><button class="b pri" onclick="closeM()">Understood</button></div>`);
 }
 
 function handleLogin(ev) {

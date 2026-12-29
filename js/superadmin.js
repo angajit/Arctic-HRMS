@@ -42,36 +42,36 @@ function saDashV() {
   return `
   <div class="top">
     <div>
-      <h2>Super Admin Platform Console</h2>
-      <div class="sub">Arctic HRMS is a multi-company portal. All employees belong to onboarded client companies.</div>
+      <h2>Platform Overview</h2>
+      <div class="sub">Manage onboarded client organizations, module access, administrators, and data sync.</div>
     </div>
-    <div class="row">
-      ${cos.length === 0 ? `<button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Load Sample Client Company</button>` : ''}
-      <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Company</button>
+    <div class="row top-actions">
+      ${cos.length === 0 ? `<button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Load Sample Company</button>` : ''}
+      <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Organization</button>
     </div>
   </div>
-  ${me?.isDefaultCredential ? `<div class="callout warn mb16">${ic('warn')}<div><b>Security Reminder:</b> You are still using the default Super Admin password. Please click your profile menu &rarr; <b>Change Password</b> before launching publicly.</div></div>` : ''}
+  ${me?.isDefaultCredential ? `<div class="callout warn mb16">${ic('warn')}<div><b>Security Notice:</b> Your account is using the initial default password. Update it under your profile menu &rarr; <b>Change Password</b> before going live.</div></div>` : ''}
   <div class="grid">
-    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Onboarded Companies</span><span class="kic sa">${ic('co')}</span></div><div class="kval">${cos.length}</div><div class="ksub">${activeCos} active · ${cos.length - activeCos} suspended</div></button>
-    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Client Employees</span><span class="kic">${ic('emp')}</span></div><div class="kval">${totEmps}</div><div class="ksub">${activeEmps} active across tenants (0 Arctic)</div></button>
-    <button class="kpi-tile" onclick="go('sa_admins')"><div class="kh"><span class="klbl">Platform Super Admins</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${DB.platform.superAdmins.length}</div><div class="ksub">Isolated from company data</div></button>
-    <button class="kpi-tile" onclick="go('sa_cloud')"><div class="kh"><span class="klbl">Database / Cloud Sync</span><span class="kic ${cloud.provider !== 'none' ? 'ok' : 'warn'}">${ic('cloud')}</span></div><div class="kval" style="font-size:18px">${cloud.provider === 'none' ? 'Local Storage' : cloud.provider.toUpperCase()}</div><div class="ksub">${cloud.lastSync ? 'Last sync: ' + cloud.lastSync : 'Click to configure Cloud DB'}</div></button>
+    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Organizations</span><span class="kic sa">${ic('co')}</span></div><div class="kval">${cos.length}</div><div class="ksub">${activeCos} active &middot; ${cos.length - activeCos} suspended</div></button>
+    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Active Employees</span><span class="kic">${ic('emp')}</span></div><div class="kval">${activeEmps}</div><div class="ksub">${totEmps} total across client tenants</div></button>
+    <button class="kpi-tile" onclick="go('sa_admins')"><div class="kh"><span class="klbl">Administrators</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${DB.platform.superAdmins.length}</div><div class="ksub">Platform-level accounts</div></button>
+    <button class="kpi-tile" onclick="go('sa_cloud')"><div class="kh"><span class="klbl">Data Storage</span><span class="kic ${cloud.provider !== 'none' ? 'ok' : 'warn'}">${ic('cloud')}</span></div><div class="kval" style="font-size:18px">${cloud.provider === 'none' ? 'Local' : cloud.provider.toUpperCase()}</div><div class="ksub">${cloud.lastSync ? 'Synced ' + cloud.lastSync : 'Configure database sync'}</div></button>
   </div>
 
   <div class="card sec">
     <div class="card-hd">
-      <h3>Client Companies</h3>
-      <button class="b g sm" onclick="go('sa_cos')">Manage All &rarr;</button>
+      <h3>Onboarded Organizations</h3>
+      <button class="b g sm" onclick="go('sa_cos')">View Directory &rarr;</button>
     </div>
     ${cos.length ? `<div class="tw"><table>
-      <thead><tr><th>Company</th><th>Prefix / ID Format</th><th>Employees</th><th>Depts / Shifts</th><th>Modules ON</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Organization</th><th>ID Format</th><th>Employees</th><th>Structure</th><th>Modules</th><th>Status</th><th></th></tr></thead>
       <tbody>${cos.map(c => {
         const modOn = ALL_MODULES.filter(m => c.modules[m.key] !== false).length;
         return `<tr>
-          <td><span class="nm">${c.logo ? `<img src="${c.logo}" style="width:30px;height:30px;object-fit:contain;border-radius:7px;border:1px solid var(--bd);background:#fff">` : av(c.name, '#4338CA')}<span><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.city || '—')}${c.state ? ', ' + esc(c.state) : ''}</span></span></span></td>
+          <td><span class="nm">${c.logo ? `<img src="${c.logo}" style="width:34px;height:26px;object-fit:contain;border-radius:6px;border:1px solid var(--bd);background:#fff;padding:1px">` : av(c.name, '#4338CA')}<span><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.city || '—')}${c.state ? ', ' + esc(c.state) : ''}</span></span></span></td>
           <td><span class="code-tag">${esc(c.prefix)}</span><br><span class="mu xs-t">${esc(c.settings.idPattern)}</span></td>
-          <td><b>${c.emps.length}</b> <span class="mu xs-t">(${c.users.length} adm)</span></td>
-          <td>${c.depts.length}d · ${c.shifts.length}s</td>
+          <td><b>${c.emps.length}</b> <span class="mu xs-t">(${c.users.length} admin${c.users.length === 1 ? '' : 's'})</span></td>
+          <td>${c.depts.length} depts &middot; ${c.shifts.length} shifts</td>
           <td>${modOn}/${ALL_MODULES.length}</td>
           <td><span class="pill ${c.status}">${c.status}</span></td>
           <td class="n">
@@ -80,21 +80,21 @@ function saDashV() {
           </td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>No client companies onboarded yet</b><p>Arctic HRMS is purely the platform portal — onboard your first company to create departments, General Managers, shift codes, employee IDs, and payroll.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard First Company</button><button class="b g" onclick="loadDemoCompanyAction()">Load Sample Client (Apex Mfg)</button></div></div>`}
+    </table></div>` : `<div class="empty"><b>No organizations onboarded yet</b><p>Arctic HRMS keeps platform administration separate from client data. Onboard your first organization to configure departments, shifts, employee IDs, and payroll.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard First Organization</button><button class="b g" onclick="loadDemoCompanyAction()">Load Sample Company</button></div></div>`}
   </div>
 
   <div class="grid-2">
     <div class="card">
-      <div class="card-hd"><h3>Default Login Policy</h3><button class="b g sm" onclick="editPlatformDefaults()">Edit</button></div>
+      <div class="card-hd"><h3>Onboarding Credentials</h3><button class="b g sm" onclick="editPlatformDefaults()">Edit</button></div>
       <div class="fg">
-        <div class="lb">New Employee Default Password<div style="margin-top:2px"><span class="code-tag">${esc(DB.platform.defaultPassword)}</span></div></div>
-        <div class="lb">Force Change on First Login<div style="margin-top:2px"><span class="pill ${DB.platform.forceFirstLoginPwChange ? 'ok' : 'warn'}">${DB.platform.forceFirstLoginPwChange ? 'Enabled' : 'Optional'}</span></div></div>
+        <div class="lb">Default Temporary Password<div style="margin-top:3px"><span class="code-tag">${esc(DB.platform.defaultPassword)}</span></div></div>
+        <div class="lb">First-Login Password Reset<div style="margin-top:3px"><span class="pill ${DB.platform.forceFirstLoginPwChange ? 'ok' : 'warn'}">${DB.platform.forceFirstLoginPwChange ? 'Required' : 'Optional'}</span></div></div>
       </div>
-      <div class="mu sm-t mt12">Each onboarded company can customize its own employee ID prefix, domain, and default temporary password inside Company Detail.</div>
+      <div class="mu sm-t mt12">Individual organizations can customize their ID prefix, email domain, and temporary password policy under Organization Settings.</div>
     </div>
     <div class="card">
-      <div class="card-hd"><h3>Recent Platform Activity</h3><button class="b g sm" onclick="go('sa_audit')">Full Log &rarr;</button></div>
-      <div class="timeline">${DB.platform.audit.slice(0, 5).map(a => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(a.action)}</b> — ${esc(a.detail)}<div class="mu xs-t">${esc(a.t)} · ${esc(a.by)}</div></div></div>`).join('') || '<div class="mu sm-t">No activity yet.</div>'}</div>
+      <div class="card-hd"><h3>Recent Platform Activity</h3><button class="b g sm" onclick="go('sa_audit')">Audit Log &rarr;</button></div>
+      <div class="timeline">${DB.platform.audit.slice(0, 5).map(a => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(a.action)}</b> &mdash; ${esc(a.detail)}<div class="mu xs-t">${esc(a.t)} &middot; ${esc(a.by)}</div></div></div>`).join('') || '<div class="mu sm-t">No activity recorded yet.</div>'}</div>
     </div>
   </div>`;
 }

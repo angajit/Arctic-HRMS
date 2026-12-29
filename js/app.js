@@ -62,19 +62,19 @@ function dash() {
     const totAvail = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false).reduce((a, p) => a + getLeaveBalanceObj(co, me.id, p.code).available, 0);
     const myNet = calcEmployeePayroll(co, me, ym).net;
     kpis = [
-      { ic: 'att', cls: '', lbl: 'Present This Month', val: `${sm.totalPresent} d`, sub: `LOP: ${sm.lopDays} d · Late: ${sm.late}`, go: 'att' },
-      { ic: 'lv', cls: 'ok', lbl: 'Leave Balance Available', val: `${totAvail} d`, sub: 'Excl. weekly offs & holidays', go: 'lv' },
-      { ic: 'pay', cls: 'warn', lbl: `Est. Net Pay (${ym})`, val: inr(myNet), sub: co.payrollRuns?.[ym]?.status || 'Provisional', go: 'pay' },
-      { ic: 'desk', cls: '', lbl: 'My Open Tickets', val: openTix, sub: 'Helpdesk support', go: 'desk' }
+      { ic: 'att', cls: '', lbl: 'Days Present', val: `${sm.totalPresent} d`, sub: `${sm.lopDays} LOP &middot; ${sm.late} late`, go: 'att' },
+      { ic: 'lv', cls: 'ok', lbl: 'Leave Balance', val: `${totAvail} d`, sub: 'Available across policies', go: 'lv' },
+      { ic: 'pay', cls: 'warn', lbl: `Est. Net Pay`, val: inr(myNet), sub: `${monthLabel(ym)} &middot; ${co.payrollRuns?.[ym]?.status || 'Draft'}`, go: 'pay' },
+      { ic: 'desk', cls: '', lbl: 'Open Requests', val: openTix, sub: 'Helpdesk tickets', go: 'desk' }
     ];
   } else {
     kpis = [
-      { ic: 'emp', cls: '', lbl: 'Active Workforce', val: actEmps.length, sub: `${co.depts.filter(d => !d.archived).length} depts · ${co.shifts.length} shifts`, go: canModule('emp', co) ? 'emp' : 'dash' },
-      { ic: 'att', cls: 'ok', lbl: 'Present Today', val: presentToday, sub: `${actEmps.length ? Math.round(presentToday / actEmps.length * 100) : 0}% attendance`, go: canModule('att', co) ? 'att' : 'dash' },
-      { ic: 'appr', cls: pendAppr ? 'warn' : 'ok', lbl: 'Pending Approvals', val: pendAppr, sub: 'Action required in inbox', go: canModule('appr', co) ? 'appr' : 'dash' },
+      { ic: 'emp', cls: '', lbl: 'Active Workforce', val: actEmps.length, sub: `${co.depts.filter(d => !d.archived).length} departments &middot; ${co.shifts.length} shifts`, go: canModule('emp', co) ? 'emp' : 'dash' },
+      { ic: 'att', cls: 'ok', lbl: 'Present Today', val: presentToday, sub: `${actEmps.length ? Math.round(presentToday / actEmps.length * 100) : 0}% attendance rate`, go: canModule('att', co) ? 'att' : 'dash' },
+      { ic: 'appr', cls: pendAppr ? 'warn' : 'ok', lbl: 'Pending Approvals', val: pendAppr, sub: pendAppr ? 'Awaiting your review' : 'All caught up', go: canModule('appr', co) ? 'appr' : 'dash' },
       canSal
-        ? { ic: 'pay', cls: '', lbl: `Monthly Payroll (${ym})`, val: inr(payrollBurn), sub: co.payrollRuns?.[ym]?.status || 'Draft', go: canModule('pay', co) ? 'pay' : 'dash' }
-        : { ic: 'desk', cls: '', lbl: 'Open Helpdesk Tickets', val: openTix, sub: 'Active requests', go: canModule('desk', co) ? 'desk' : 'dash' }
+        ? { ic: 'pay', cls: '', lbl: 'Monthly Payroll', val: inr(payrollBurn), sub: `${monthLabel(ym)} &middot; ${co.payrollRuns?.[ym]?.status || 'Draft'}`, go: canModule('pay', co) ? 'pay' : 'dash' }
+        : { ic: 'desk', cls: '', lbl: 'Open Tickets', val: openTix, sub: 'Helpdesk queue', go: canModule('desk', co) ? 'desk' : 'dash' }
     ];
   }
 
@@ -85,33 +85,33 @@ function dash() {
     actEmps.forEach(e => { const dn = empDeptName(co, e); counts[dn] = (counts[dn] || 0) + 1; });
     const entries = Object.entries(counts);
     const mx = Math.max(...entries.map(x => x[1]), 1);
-    deptBlock = `<div class="card"><div class="card-hd"><h3>Department Headcount</h3>${canModule('org', co) ? `<button class="b g sm" onclick="go('org')">Org Chart &rarr;</button>` : ''}</div>
-      ${entries.length ? `<div style="display:grid;gap:11px">${entries.map(([k, n]) => `<div class="bar-row"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><div class="bar-bg"><div class="bar-fg" style="width:${Math.max(10, Math.round(n / mx * 100))}%"></div></div><b style="text-align:right">${n}</b></div>`).join('')}</div>` : '<div class="mu sm-t">No employees onboarded yet. Add employees to populate department analytics.</div>'}
+    deptBlock = `<div class="card"><div class="card-hd"><h3>Headcount by Department</h3>${canModule('org', co) ? `<button class="b g sm" onclick="go('org')">Org Chart &rarr;</button>` : ''}</div>
+      ${entries.length ? `<div style="display:grid;gap:11px">${entries.map(([k, n]) => `<div class="bar-row"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><div class="bar-bg"><div class="bar-fg" style="width:${Math.max(10, Math.round(n / mx * 100))}%"></div></div><b style="text-align:right">${n}</b></div>`).join('')}</div>` : '<div class="mu sm-t">No employees added yet. Add employees to view department analytics.</div>'}
     </div>`;
   }
 
   // Announcements block
-  const annBlock = `<div class="card"><div class="card-hd"><h3>Announcements</h3>${canModule('desk', co) ? `<button class="b g sm" onclick="go('desk')">Open Wall &rarr;</button>` : ''}</div>
-    ${co.announcements.length ? `<div class="timeline">${co.announcements.slice(0, 3).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements yet.</div>'}
+  const annBlock = `<div class="card"><div class="card-hd"><h3>Announcements</h3>${canModule('desk', co) ? `<button class="b g sm" onclick="go('desk')">View All &rarr;</button>` : ''}</div>
+    ${co.announcements.length ? `<div class="timeline">${co.announcements.slice(0, 3).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
   </div>`;
 
   // Quick actions
   const qa = [];
   if (me) {
-    qa.push({ ic: 'att', lbl: 'Punch In / Out', fn: 'punchModal()' });
+    qa.push({ ic: 'att', lbl: 'Mark Attendance', fn: 'punchModal()' });
     qa.push({ ic: 'lv', lbl: 'Apply Leave', fn: 'openApplyLeaveModal()' });
-    qa.push({ ic: 'exp', lbl: 'Expense Claim', fn: 'openNewExpenseModal()' });
-    qa.push({ ic: 'doc', lbl: 'My Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
+    qa.push({ ic: 'exp', lbl: 'Submit Expense', fn: 'openNewExpenseModal()' });
+    qa.push({ ic: 'doc', lbl: 'View Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
   } else {
     if (canModule('emp', co) && canPerm('editEmp', co)) qa.push({ ic: 'emp', lbl: 'Add Employee', fn: `openEmpFormModal('${co.id}')` });
-    if (canModule('org', co)) qa.push({ ic: 'org', lbl: 'Org & GMs', fn: "go('org')" });
+    if (canModule('org', co)) qa.push({ ic: 'org', lbl: 'Org Structure', fn: "go('org')" });
     if (canModule('shifts', co)) qa.push({ ic: 'shift', lbl: 'Shift Codes', fn: "go('shifts')" });
     if (canModule('pay', co)) qa.push({ ic: 'pay', lbl: 'Run Payroll', fn: "go('pay')" });
   }
 
   const firstName = currentActorName().split(' ')[0];
   return `<div class="top">
-    <div><h2>${greetWord()}, ${esc(firstName)}</h2><div class="sub">${esc(co.name)} · ${dateLabel(today)}</div></div>
+    <div><h2>${greetWord()}, ${esc(firstName)}</h2><div class="sub">${esc(co.name)} &middot; ${dateLabel(today)}</div></div>
     <div class="row"><span class="tag">${esc(currentRoleLabel())}</span></div>
   </div>
   <div class="grid">${kpis.map(k => `<button class="kpi-tile" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
