@@ -44,7 +44,16 @@ const IC = {
   swap: '<path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>',
-  palette: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="16.2" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 21a3 3 0 003-3 1.5 1.5 0 011.5-1.5H19"/>'
+  palette: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="16.2" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 21a3 3 0 003-3 1.5 1.5 0 011.5-1.5H19"/>',
+  loan: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 12h.01M18 12h.01"/>',
+  bank: '<path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 20h20M12 3l10 5H2l10-5z"/>',
+  scale: '<path d="M12 3v18M5 7h14M5 7l-2.5 6a3 3 0 005 0L5 7zm14 0l-2.5 6a3 3 0 005 0L19 7zM8 21h8"/>',
+  award: '<circle cx="12" cy="8" r="5.5"/><path d="M8.5 13l-1.5 8 5-2.8 5 2.8-1.5-8"/>',
+  checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8"/>',
+  xCircle: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
+  sliders: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="8" cy="18" r="2" fill="var(--card)"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
 };
 
 const ic = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k] || ''}</svg>`;
@@ -380,6 +389,7 @@ const ALL_MODULES = [
   { key: 'appr', label: 'Approvals Inbox', icon: 'appr', grp: 'Workflow' },
   { key: 'pay', label: 'Payroll', icon: 'pay', grp: 'Finance' },
   { key: 'exp', label: 'Expenses', icon: 'exp', grp: 'Finance' },
+  { key: 'loans', label: 'Staff Loans', icon: 'loan', grp: 'Finance' },
   { key: 'desk', label: 'Helpdesk & Wall', icon: 'desk', grp: 'Workspace' },
   { key: 'rep', label: 'Reports', icon: 'rep', grp: 'Workspace' },
   { key: 'usr', label: 'Users & Access', icon: 'usr', grp: 'Admin' },
@@ -389,7 +399,7 @@ const ALL_MODULES = [
 
 const DEFAULT_MODULES_ON = {
   dash: true, emp: true, org: true, att: true, shifts: true, lv: true,
-  appr: true, pay: true, exp: true, desk: true, rep: true, usr: true, co: true, log: true
+  appr: true, pay: true, exp: true, loans: true, desk: true, rep: true, usr: true, co: true, log: true
 };
 
 const GRANULAR_PERMS = [
@@ -406,6 +416,8 @@ const GRANULAR_PERMS = [
   ['manageLvPolicy', 'Configure leave policies'],
   ['approveReg', 'Approve / reject regularizations'],
   ['approveExp', 'Approve / reject expenses'],
+  ['recommendLoan', 'Recommend / endorse staff loans (GM)'],
+  ['manageLoans', 'Appraise, sanction & disburse loans (Accounts)'],
   ['viewSal', 'View salary & payslips'],
   ['editPayroll', 'Edit payroll & adjustments'],
   ['approvePayroll', 'Approve & lock payroll runs'],

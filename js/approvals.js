@@ -18,13 +18,21 @@ function collectAllApprovalItems(co) {
     items.push({ kind: 'shiftChange', label: 'Shift Change', id: r.id, empId: r.empId, summary: `${sh?.code || r.shiftCode || '—'} · ${rangeTxt}`, status: r.status, createdAt: r.createdAt, req: r });
   });
   co.expenses.forEach(r => items.push({ kind: 'expense', label: 'Expense Claim', id: r.id, empId: r.empId, summary: `${r.category} · ${inr(r.amount)} (${dateLabel(r.date)})`, status: r.status, createdAt: r.createdAt, req: r }));
+  (co.loans || []).forEach(r => {
+    const isPend = ['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(r.status);
+    items.push({ kind: 'loan', label: 'Staff Loan', id: r.id, empId: r.empId, summary: `${r.refNo} · ${r.type} · ${inr(r.sanctionedAmount || r.requestedAmount)} (${r.status})`, status: isPend ? 'Pending' : r.status, createdAt: r.createdAt, req: r });
+  });
   co.salaryRevisions.forEach(r => items.push({ kind: 'salaryRevision', label: 'Salary Revision', id: r.id, empId: r.empId, summary: `Basic ${inr(r.oldBasic)} → ${inr(r.newBasic)} (w.e.f ${r.effectiveDate})`, status: r.status, createdAt: r.createdAt, req: r }));
   return items;
 }
 
 function pendingApprovalsForMeCount(co = curCo()) {
   if (!co) return 0;
-  return collectAllApprovalItems(co).filter(x => x.status === 'Pending' && canActOnStep(co, x.req, x.kind)).length;
+  return collectAllApprovalItems(co).filter(x => {
+    if (x.status !== 'Pending') return false;
+    if (x.kind === 'loan') return (typeof canManageLoans === 'function' && canManageLoans(co)) || (typeof canRecommendLoan === 'function' && canRecommendLoan(co));
+    return canActOnStep(co, x.req, x.kind);
+  }).length;
 }
 
 function apprV() {
@@ -32,7 +40,11 @@ function apprV() {
   if (!co) return '';
   const all = collectAllApprovalItems(co);
   const me = curEmp();
-  const actionQueue = all.filter(x => x.status === 'Pending' && canActOnStep(co, x.req, x.kind));
+  const actionQueue = all.filter(x => {
+    if (x.status !== 'Pending') return false;
+    if (x.kind === 'loan') return (typeof canManageLoans === 'function' && canManageLoans(co)) || (typeof canRecommendLoan === 'function' && canRecommendLoan(co));
+    return canActOnStep(co, x.req, x.kind);
+  });
   const mySubmitted = me ? all.filter(x => x.empId === me.id) : [];
   const history = all.filter(x => x.status !== 'Pending' && (isSA() || canPerm('viewAudit', co) || visibleEmpIds(co).includes(x.empId)));
 
@@ -57,9 +69,9 @@ function apprV() {
           <td><span class="tag">${esc(x.label)}</span></td>
           <td><b>${esc(e?.name || '—')}</b><br><span class="mu xs-t">${esc(e?.code || '')} · ${esc(empDeptName(co, e))}</span></td>
           <td class="wrap">${esc(x.summary)}</td>
-          <td class="sm-t">${x.status === 'Pending' && step ? `Level ${(x.req.currentLevel || 0) + 1}/${x.req.chain.length}: <b>${esc(step.label)}</b>` : '—'}</td>
+          <td class="sm-t">${x.kind === 'loan' ? `<b>${esc(x.req.status)}</b>` : (x.status === 'Pending' && step ? `Level ${(x.req.currentLevel || 0) + 1}/${x.req.chain.length}: <b>${esc(step.label)}</b>` : '—')}</td>
           <td class="xs-t">${esc(x.createdAt || '—')}</td>
-          <td><span class="pill ${x.status}">${esc(x.status)}</span></td>
+          <td><span class="pill ${x.kind === 'loan' && typeof loanPillClass === 'function' ? loanPillClass(x.req.status) : x.status}">${esc(x.kind === 'loan' ? x.req.status : x.status)}</span></td>
           <td class="n"><button class="b ${apprSubTab === 'inbox' ? 'pri' : 'g'} sm" onclick="openApprovalDetail('${x.kind}','${x.id}')">${apprSubTab === 'inbox' ? 'Review & Act' : 'View Details'}</button></td>
         </tr>`;
       }).join('')}</tbody>
@@ -72,6 +84,7 @@ function getApprovalRecord(co, kind, reqId) {
   if (kind === 'regularization') return co.regularizations.find(r => r.id === reqId);
   if (kind === 'shiftChange') return (co.shiftRequests || []).find(r => r.id === reqId);
   if (kind === 'expense') return co.expenses.find(r => r.id === reqId);
+  if (kind === 'loan') return (co.loans || []).find(r => r.id === reqId);
   if (kind === 'salaryRevision') return co.salaryRevisions.find(r => r.id === reqId);
   return null;
 }
@@ -83,6 +96,10 @@ function openApprovalFromSA(coId, kind, reqId) {
 
 function openApprovalDetail(kind, reqId, coOverride = null) {
   const co = coOverride || curCo(); if (!co) return;
+  if (kind === 'loan' && typeof openLoanDetailModal === 'function') {
+    openLoanDetailModal(reqId, co);
+    return;
+  }
   const req = getApprovalRecord(co, kind, reqId); if (!req) return;
   const e = getEmp(co, req.empId);
   const canAct = canActOnStep(co, req, kind);
@@ -106,28 +123,39 @@ function openApprovalDetail(kind, reqId, coOverride = null) {
     title = 'Attendance / Manual In-Out Review';
     const f = req.from || req.date, t = req.to || req.date;
     const cur = f === t ? co.att[`${req.empId}|${f}`] : null;
+    const sh = (req.shiftId ? getShift(co, req.shiftId) : null) || (e ? empShiftForDate(co, e, f) : null);
+    const tv = (sh && req.reqIn && req.reqOut) ? calcShiftTimeVariance(sh, req.reqIn, req.reqOut) : null;
+    const varLine = tv ? [
+      `Net <b>${minToHrsTxt(tv.netMin)}</b> (${esc(tv.dayCredit)})`,
+      tv.lateMin ? `<b style="color:var(--bad)">Late +${tv.lateMin}m</b>` : (tv.inDiffMin < 0 ? `<span style="color:var(--ok)">Early ${fmtSignedMin(tv.inDiffMin)}</span>` : 'On time'),
+      tv.earlyOutMin ? `<b style="color:var(--warn)">Early Exit -${tv.earlyOutMin}m</b>` : (tv.overtimeMin ? `<b style="color:var(--ok)">OT +${tv.overtimeMin}m</b>` : 'On shift end')
+    ].join(' &middot; ') : '—';
     detailRows = [
       ['Employee', `${esc(e?.name)} (${esc(e?.code)})`],
       ['Department', `${esc(empDeptName(co, e))} / ${esc(empSubDeptName(co, e))}`],
       ['Period', f === t ? dateLabel(f) : `${dateLabel(f)} to ${dateLabel(t)} (<b>${req.days || 1} day(s)</b>${req.skipWoHol ? ', excl. WO & Hol' : ''})`],
       ...(f === t ? [['Current Status', cur ? `${cur.s} (In: ${cur.in || '—'}, Out: ${cur.out || '—'})` : attStatusFor(co, e, f) || 'Not marked']] : []),
+      ['Shift Code', sh ? `<span class="code-tag">${esc(sh.code)}</span> ${esc(sh.start)}–${esc(sh.end)}` : '—'],
       ['Requested Status', `<b>${req.reqStatus} — ${esc(ATT_MAP[req.reqStatus]?.label || '')}</b>`],
       ['Requested In / Out', `${esc(req.reqIn || '—')} to ${esc(req.reqOut || '—')}`],
+      ['Time Variance', varLine],
       ['Reason', esc(req.reason)]
     ];
   } else if (kind === 'shiftChange') {
     title = 'Shift Code Change Review';
     const curSh = e ? empShiftForDate(co, e, req.from) : null;
     const newSh = getShift(co, req.shiftId);
+    const tv = (newSh && req.logTime && req.reqIn && req.reqOut) ? calcShiftTimeVariance(newSh, req.reqIn, req.reqOut) : null;
     detailRows = [
       ['Employee', `${esc(e?.name)} (${esc(e?.code)})`],
       ['Department', `${esc(empDeptName(co, e))} / ${esc(empSubDeptName(co, e))}`],
       ['Current Shift', curSh ? `${esc(curSh.code)} — ${esc(curSh.name)} (${curSh.start}–${curSh.end})` : '—'],
       ['Requested Shift', `<b>${esc(newSh?.code || req.shiftCode)} — ${esc(newSh?.name || '')}</b> (${esc(newSh?.start || '—')}–${esc(newSh?.end || '—')})`],
       ['Period', `${dateLabel(req.from)}${req.to !== req.from ? ' to ' + dateLabel(req.to) : ''} (<b>${req.days || 1} day(s)</b>${req.skipWoHol ? ', excl. WO & Hol' : ''})`],
+      ...(req.logTime && req.reqIn ? [['Entry / Exit Times', `${esc(req.reqIn)} to ${esc(req.reqOut || '—')}${tv ? ` · Net <b>${minToHrsTxt(tv.netMin)}</b>${tv.lateMin ? ` · Late +${tv.lateMin}m` : ''}${tv.earlyOutMin ? ` · Early -${tv.earlyOutMin}m` : ''}${tv.overtimeMin ? ` · OT +${tv.overtimeMin}m` : ''}` : ''}`]] : []),
       ['Reason', esc(req.reason)]
     ];
-    ctxHtml = `<div class="callout info mb12">${ic('shift')}<div>Organization: <b>${esc(co.name)}</b> · Approving will update the shift roster automatically across the selected dates.</div></div>`;
+    ctxHtml = `<div class="callout info mb12">${ic('shift')}<div>Organization: <b>${esc(co.name)}</b> · Approving will update the shift roster${req.logTime ? ' and attendance timings' : ''} automatically across the selected dates.</div></div>`;
   } else if (kind === 'expense') {
     title = 'Expense Claim Review';
     detailRows = [
@@ -233,18 +261,24 @@ function processApprovalAction(co, kind, req, approve, remarks, mRef) {
   } else if (kind === 'regularization' && e) {
     const f = req.from || req.date, t = req.to || req.date;
     eachDate(f, t, (iso, dow) => {
-      const sh = empShiftForDate(co, e, iso);
+      const sh = (req.shiftId ? getShift(co, req.shiftId) : null) || empShiftForDate(co, e, iso);
       const wo = (e.wo && e.wo.length ? e.wo : sh?.wo) || [0];
       if (req.skipWoHol && (wo.includes(dow) || isHoliday(co, iso))) return;
-      const lateMin = req.reqIn ? calcLateMinutes(sh, req.reqIn) : 0;
-      co.att[`${e.id}|${iso}`] = {
+      const k = `${e.id}|${iso}`;
+      if (req.shiftId) co.roster[k] = req.shiftId;
+      const tv = calcShiftTimeVariance(sh, req.reqIn || '', req.reqOut || '');
+      co.att[k] = {
         s: req.reqStatus, in: req.reqIn || '—', out: req.reqOut || '', shiftCode: sh.code,
-        late: lateMin > 0, lateMin, workedMin: req.reqIn && req.reqOut ? calcWorkedMinutes(sh, req.reqIn, req.reqOut) : 0,
+        inDiffMin: tv.inDiffMin, outDiffMin: tv.outDiffMin,
+        late: tv.lateMin > 0, lateMin: tv.lateMin,
+        earlyOut: tv.earlyOutMin > 0, earlyOutMin: tv.earlyOutMin, overtimeMin: tv.overtimeMin,
+        workedMin: tv.grossMin, netWorkedMin: tv.netMin,
         note: `Regularized (${req.reason}) [${req.id}]`, source: 'Regularization', updatedBy: actor, updatedAt: nowStamp()
       };
     });
   } else if (kind === 'shiftChange' && e) {
     const prev = {};
+    const newSh = getShift(co, req.shiftId);
     eachDate(req.from, req.to, (iso, dow) => {
       const curSh = empShiftForDate(co, e, iso);
       const wo = (e.wo && e.wo.length ? e.wo : curSh?.wo) || [0];
@@ -252,11 +286,21 @@ function processApprovalAction(co, kind, req, approve, remarks, mRef) {
       const k = `${e.id}|${iso}`;
       prev[k] = Object.prototype.hasOwnProperty.call(co.roster, k) ? co.roster[k] : null;
       co.roster[k] = req.shiftId;
-      const newSh = getShift(co, req.shiftId);
-      if (co.att[k] && newSh) co.att[k].shiftCode = newSh.code;
+      if (req.logTime && req.reqIn && newSh) {
+        const tv = calcShiftTimeVariance(newSh, req.reqIn, req.reqOut || '');
+        co.att[k] = {
+          s: tv.dayCredit === 'Half Day' ? 'H' : 'P', in: req.reqIn, out: req.reqOut || '', shiftCode: newSh.code,
+          inDiffMin: tv.inDiffMin, outDiffMin: tv.outDiffMin,
+          late: tv.lateMin > 0, lateMin: tv.lateMin,
+          earlyOut: tv.earlyOutMin > 0, earlyOutMin: tv.earlyOutMin, overtimeMin: tv.overtimeMin,
+          workedMin: tv.grossMin, netWorkedMin: tv.netMin,
+          note: `Shift ${newSh.code} (${req.reason}) [${req.id}]`, source: 'ShiftChange', updatedBy: actor, updatedAt: nowStamp()
+        };
+      } else if (co.att[k] && newSh) {
+        co.att[k].shiftCode = newSh.code;
+      }
     });
     req.prevRoster = prev;
-    const newSh = getShift(co, req.shiftId);
     e.hist.push({ d: todayLocal(), t: 'Shift Changed', n: `${newSh?.code || req.shiftCode} (${req.from}${req.to !== req.from ? ' to ' + req.to : ''})` });
   } else if (kind === 'salaryRevision' && e) {
     e.salary = { ...e.salary, ...req.newSalary };

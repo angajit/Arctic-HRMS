@@ -83,9 +83,10 @@ function canModule(modKey, co = curCo()) {
     if (modKey === 'att') return canPerm('viewAtt', co) || canPerm('editAtt', co);
     if (modKey === 'shifts') return canPerm('manageShifts', co);
     if (modKey === 'lv') return canPerm('approveLv', co) || canPerm('adjustLv', co) || canPerm('manageLvPolicy', co);
-    if (modKey === 'appr') return canPerm('approveLv', co) || canPerm('approveReg', co) || canPerm('approveExp', co) || canPerm('approvePayroll', co);
+    if (modKey === 'appr') return canPerm('approveLv', co) || canPerm('approveReg', co) || canPerm('approveExp', co) || canPerm('manageLoans', co) || canPerm('recommendLoan', co) || canPerm('approvePayroll', co);
     if (modKey === 'pay') return canPerm('viewSal', co) || canPerm('editPayroll', co) || canPerm('approvePayroll', co) || canPerm('disbursePayroll', co);
     if (modKey === 'exp') return canPerm('approveExp', co);
+    if (modKey === 'loans') return canPerm('manageLoans', co) || canPerm('recommendLoan', co);
     if (modKey === 'desk') return canPerm('resolveTix', co) || canPerm('postAnn', co);
     if (modKey === 'rep') return canPerm('viewReports', co);
     if (modKey === 'usr') return canPerm('manageUsers', co);
@@ -96,7 +97,7 @@ function canModule(modKey, co = curCo()) {
   const e = curEmp();
   if (!e) return false;
   if (e.moduleOverrides && typeof e.moduleOverrides[modKey] === 'boolean') return e.moduleOverrides[modKey];
-  if (['att', 'lv', 'pay', 'exp', 'desk'].includes(modKey)) return true;
+  if (['att', 'lv', 'pay', 'exp', 'loans', 'desk'].includes(modKey)) return true;
   if (e.role === 'Employee') return false;
   if (modKey === 'appr') return true;
   if (modKey === 'emp') return ['Manager', 'General Manager', 'Upper Authority', 'HR Admin', 'Finance / Payroll Admin', 'Company Admin'].includes(e.role);

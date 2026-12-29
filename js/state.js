@@ -17,7 +17,7 @@ function defaultRolePerms(role) {
       viewEmp: true, editEmp: true, viewOrg: true, editOrg: true,
       viewAtt: true, editAtt: true, manageShifts: true, manageHolidays: true,
       approveLv: true, adjustLv: true, manageLvPolicy: true, approveReg: true,
-      approveExp: true, viewSal: true, editPayroll: true,
+      approveExp: true, recommendLoan: true, viewSal: true, editPayroll: true,
       resolveTix: true, postAnn: true, viewReports: true, manageUsers: true,
       editCompany: true, viewAudit: true
     };
@@ -26,7 +26,7 @@ function defaultRolePerms(role) {
     return {
       ...allFalse,
       viewEmp: true, viewOrg: true, viewAtt: true,
-      approveExp: true, viewSal: true, editPayroll: true,
+      approveExp: true, manageLoans: true, viewSal: true, editPayroll: true,
       approvePayroll: true, disbursePayroll: true, resolveTix: true,
       viewReports: true, viewAudit: true
     };
@@ -36,6 +36,7 @@ function defaultRolePerms(role) {
       ...allFalse,
       viewEmp: true, viewOrg: true, viewAtt: true,
       approveLv: true, approveReg: true, approveExp: true,
+      recommendLoan: true, manageLoans: true,
       viewSal: true, approvePayroll: true, resolveTix: true,
       postAnn: true, viewReports: true, viewAudit: true
     };
@@ -45,7 +46,7 @@ function defaultRolePerms(role) {
       ...allFalse,
       viewEmp: true, editEmp: true, viewOrg: true,
       viewAtt: true, editAtt: true, manageShifts: true,
-      approveLv: true, approveReg: true, approveExp: true,
+      approveLv: true, approveReg: true, approveExp: true, recommendLoan: true,
       viewSal: true, resolveTix: true, postAnn: true, viewReports: true
     };
   }
@@ -59,12 +60,33 @@ function defaultRolePerms(role) {
   return allFalse;
 }
 
+function defaultLoanConfig() {
+  return {
+    enabled: true,
+    defaultInterestPct: 0,
+    maxTenureMonths: 36,
+    maxSalaryMultiple: 6,
+    maxEmiPctOfNet: 40,
+    minServiceMonths: 3,
+    preRejectReasons: [
+      'Insufficient service tenure / currently in probation',
+      'Proposed EMI exceeds safe salary deduction limit',
+      'High absenteeism or recent LOP days observed',
+      'Existing active loan / pending recovery balance',
+      'General Manager recommendation pending or declined',
+      'Incomplete purpose or supporting justification',
+      'Monthly loan disbursement budget exhausted'
+    ]
+  };
+}
+
 function defaultApprovalsConfig() {
   return {
     leave: { levels: ['mgr', 'gm'], allowSkipMissing: true, requireRemarksOnReject: true },
     regularization: { levels: ['mgr', 'gm'], allowSkipMissing: true, requireRemarksOnReject: true },
     shiftChange: { levels: ['mgr', 'gm', 'hr'], allowSkipMissing: true, requireRemarksOnReject: true },
     expense: { levels: ['mgr', 'gm', 'fin'], allowSkipMissing: true, requireRemarksOnReject: true },
+    loan: { levels: ['gm', 'fin'], allowSkipMissing: true, requireRemarksOnReject: true },
     payroll: { levels: ['fin', 'upper'], allowSkipMissing: true, requireRemarksOnReject: true },
     salaryRevision: { levels: ['hr', 'upper'], allowSkipMissing: true, requireRemarksOnReject: true }
   };
@@ -153,6 +175,8 @@ function createEmptyCompany(overrides = {}) {
     leaves: [],
     balances: {},
     expenses: [],
+    loans: [],
+    loanConfig: defaultLoanConfig(),
     payrollRuns: {},
     salaryRevisions: [],
     tickets: [],
@@ -175,7 +199,7 @@ function defaultPlans() {
     {
       id: 'plan_starter', code: 'STR', name: 'Starter', priceMonthly: 1999,
       maxEmployees: 25, maxAdmins: 3, desc: 'Essential HR, attendance, shifts & leave management for small teams.',
-      modules: { dash: true, emp: true, org: true, att: true, shifts: true, lv: true, appr: true, pay: false, exp: false, desk: true, rep: true, usr: true, co: true, log: true }
+      modules: { dash: true, emp: true, org: true, att: true, shifts: true, lv: true, appr: true, pay: false, exp: false, loans: false, desk: true, rep: true, usr: true, co: true, log: true }
     },
     {
       id: 'plan_growth', code: 'GRW', name: 'Growth', priceMonthly: 4999,
@@ -332,6 +356,11 @@ function ensureDB() {
     c.leaves = c.leaves || [];
     c.balances = c.balances || {};
     c.expenses = c.expenses || [];
+    c.loans = c.loans || [];
+    c.loanConfig = { ...defaultLoanConfig(), ...(c.loanConfig || {}) };
+    if (!Array.isArray(c.loanConfig.preRejectReasons) || !c.loanConfig.preRejectReasons.length) {
+      c.loanConfig.preRejectReasons = defaultLoanConfig().preRejectReasons;
+    }
     c.payrollRuns = c.payrollRuns || {};
     c.salaryRevisions = c.salaryRevisions || [];
     c.tickets = c.tickets || [];

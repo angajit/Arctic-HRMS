@@ -144,7 +144,8 @@ function dash() {
   if (me) {
     qa.push({ ic: 'att', lbl: 'Mark Attendance', fn: 'punchModal()' });
     qa.push({ ic: 'lv', lbl: 'Apply Leave', fn: 'openApplyLeaveModal()' });
-    qa.push({ ic: 'exp', lbl: 'Submit Expense', fn: 'openNewExpenseModal()' });
+    if (canModule('loans', co)) qa.push({ ic: 'loan', lbl: 'My Loans', fn: "go('loans')" });
+    else qa.push({ ic: 'exp', lbl: 'Submit Expense', fn: 'openNewExpenseModal()' });
     qa.push({ ic: 'doc', lbl: 'View Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
   } else {
     if (canModule('emp', co) && canPerm('editEmp', co)) qa.push({ ic: 'emp', lbl: 'Add Employee', fn: `openEmpFormModal('${co.id}')` });
@@ -291,7 +292,7 @@ function render() {
         <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
       </div>`;
 
-    const views = { dash, emp: empV, org: orgV, att: attV, shifts: shiftsV, lv: lvV, appr: apprV, pay: payV, exp: expV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
+    const views = { dash, emp: empV, org: orgV, att: attV, shifts: shiftsV, lv: lvV, appr: apprV, pay: payV, exp: expV, loans: loansV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
     const bodyHtml = (views[tab] || dash)();
     const me = curEmp();
 

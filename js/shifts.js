@@ -141,9 +141,11 @@ function assignEmpShift(coId, empId, shiftId) {
 
 function openBulkShiftModal(coId) {
   const co = getCo(coId); if (!co) return;
+  if (!isSA() && !canPerm('manageShifts', co)) { toast('Only Admin, HR, GM, or permitted users can bulk assign shifts', 'err'); return; }
+  const visIds = visibleEmpIds(co);
   const m = modal(`<div class="mhd"><h3>Bulk Assign Default Shift</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
-      <label class="lb">Target Department<select id="bs_d"><option value="ALL">All Departments</option>${co.depts.filter(d => !d.archived).map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select></label>
+      <label class="lb">Target Department<select id="bs_d"><option value="ALL">All Departments in Scope</option>${co.depts.filter(d => !d.archived).map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select></label>
       <label class="lb">Shift Code<select id="bs_s">${co.shifts.filter(s => s.active !== false).map(s => `<option value="${s.id}">${esc(s.code)} — ${esc(s.name)} (${s.start}-${s.end})</option>`).join('')}</select></label>
     </div>
     <label class="perm-item mt12"><input type="checkbox" id="bs_wo" checked><span>Also update employees' weekly off days to match this shift</span></label>
@@ -153,7 +155,7 @@ function openBulkShiftModal(coId) {
     const shiftId = m.querySelector('#bs_s').value;
     const updWo = !!m.querySelector('#bs_wo').checked;
     const sh = getShift(co, shiftId);
-    const targets = co.emps.filter(e => e.status !== 'Exited' && (deptId === 'ALL' || e.deptId === deptId));
+    const targets = co.emps.filter(e => visIds.includes(e.id) && e.status !== 'Exited' && (deptId === 'ALL' || e.deptId === deptId));
     targets.forEach(e => { e.shiftId = shiftId; if (updWo) e.wo = [...(sh.wo || [0])]; });
     addCoAudit(co, 'Bulk Shift Assigned', `${sh.code} to ${targets.length} employees`);
     saveDB(); m.remove(); toast(`Assigned ${sh.code} to ${targets.length} employees`, 'ok'); render();
@@ -162,8 +164,10 @@ function openBulkShiftModal(coId) {
 
 function openDateRosterModal(coId, presetEmpId = null) {
   const co = getCo(coId); if (!co) return;
-  const emps = co.emps.filter(e => e.status !== 'Exited');
-  if (!emps.length) { toast('No active employees', 'err'); return; }
+  if (!isSA() && !canPerm('manageShifts', co)) { toast('Only Admin, HR, GM, or permitted users can edit date rosters', 'err'); return; }
+  const visIds = visibleEmpIds(co);
+  const emps = co.emps.filter(e => visIds.includes(e.id) && e.status !== 'Exited');
+  if (!emps.length) { toast('No active employees in scope', 'err'); return; }
   const m = modal(`<div class="mhd"><h3>Date-Range Shift Roster Override</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
       <label class="lb">Employee<select id="dr_e">${emps.map(e => `<option value="${e.id}" ${e.id === presetEmpId ? 'selected' : ''}>${esc(e.name)} (${esc(e.code)})</option>`).join('')}</select></label>

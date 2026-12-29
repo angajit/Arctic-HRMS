@@ -474,6 +474,7 @@ function repV() {
     [`Payroll Register (${payMonth})`, 'Complete earnings, statutory deductions, net pay & CTC register', () => exportPayrollRegisterCsv(co.id, payMonth)],
     [`Bank Payout NEFT (${payMonth})`, 'Beneficiary bank account, IFSC and net transfer amounts', () => exportNeftPayoutCsv(co.id, payMonth)],
     ['Expense Claims Report', 'All submitted, approved, rejected & reimbursed claims', () => csvDownload(`${co.prefix}-expenses.csv`, ['ID', 'Employee', 'Date', 'Category', 'BillNo', 'Amount', 'Status', 'PaidMonth', 'Note'], co.expenses.map(x => [x.id, getEmp(co, x.empId)?.code || '', x.date, x.category, x.billNo, x.amount, x.status, x.paidMonth || '', x.note]))],
+    ['Staff Loans Register', 'Loan applications, credit scores, sanctioned limits, disbursements & EMI balances', () => exportLoansCsv(co.id)],
     ['Company Audit Log', 'Timestamped security, payroll, leave & employee change log', () => csvDownload(`${co.prefix}-audit.csv`, ['Time', 'Actor', 'Role', 'Action', 'Detail'], co.audit.map(a => [a.t, a.by, a.role, a.action, a.detail]))]
   ];
   window._repFns = reports.map(r => r[2]);

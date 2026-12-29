@@ -77,10 +77,12 @@ function calcEmployeePayroll(co, e, ym, overrideArg = null) {
   const pt = ov.pt !== undefined && ov.pt !== '' ? R(Number(ov.pt)) : (ptEnabled && fixedEarnings > Number(cs.ptThreshold || 15000) ? R(ptBase) : 0);
 
   const tds = ov.tds !== undefined && ov.tds !== '' ? R(Number(ov.tds)) : R(Number(s.tdsFlat || 0));
+  const autoLoanEmi = typeof getActiveLoanEmiForEmp === 'function' ? R(getActiveLoanEmiForEmp(co, e.id, ym)) : 0;
+  const loanEmi = ov.loanEmi !== undefined && ov.loanEmi !== '' ? R(Number(ov.loanEmi)) : autoLoanEmi;
   const customDedList = e.customDed?.[ym] || [];
   const customDed = R(customDedList.reduce((a, x) => a + Number(x.amt || 0), 0) + Number(ov.extraDed || 0));
 
-  const ded = pf + esic + pt + tds + customDed;
+  const ded = pf + esic + pt + tds + loanEmi + customDed;
   const net = Math.max(0, gross - ded);
   const monthlyCtc = gross + erPf + erEsic;
   const frozen = ov.frozen !== undefined ? !!ov.frozen : !!e.frozen;
@@ -89,7 +91,7 @@ function calcEmployeePayroll(co, e, ym, overrideArg = null) {
     dim, pd, lop, present: att.totalPresent, leaveDays: att.L,
     fullBasic, basic, da, hra, conv, spec, medical, hostel, otherAllow, fixedEarnings,
     overtime, arrears, bonus, customEarn, reimb, gross,
-    pf, esic, pt, tds, customDed, ded, net,
+    pf, esic, pt, tds, loanEmi, customDed, ded, net,
     erPf, erEsic, monthlyCtc,
     frozen, remarks: ov.remarks || '',
     hasOverride: Object.keys(ov).length > 0,
@@ -201,7 +203,7 @@ function payrollRunHtml(co) {
         <td class="n">${c.pd}/${c.lop}</td>
         <td class="n">${inr(c.basic)}</td>
         <td class="n">${inr(c.gross)}</td>
-        <td class="n">${inr(c.ded)}<br><span class="mu xs-t">Stat ${inr(c.pf + c.esic + c.pt + c.tds)}${c.customDed ? ` · Oth ${inr(c.customDed)}` : ''}</span></td>
+        <td class="n">${inr(c.ded)}<br><span class="mu xs-t">Stat ${inr(c.pf + c.esic + c.pt + c.tds)}${c.loanEmi ? ` · EMI ${inr(c.loanEmi)}` : ''}${c.customDed ? ` · Oth ${inr(c.customDed)}` : ''}</span></td>
         <td class="n"><b>${c.frozen ? 'Held' : inr(c.net)}</b></td>
         <td><span class="pill ${c.frozen ? 'Frozen' : e.status}">${c.frozen ? 'Held' : e.status}</span></td>
         <td class="n">
@@ -344,6 +346,24 @@ function lockPayrollRun(coId, ym) {
           x.paidMonth = ym;
         }
       });
+      // Auto-sync active staff loan EMI repayments from locked payroll
+      (co.loans || []).forEach(l => {
+        if (l.status !== 'Disbursement Completed' || l.paused || (Number(l.remainingBalance) || 0) <= 0) return;
+        if (l.emiStartMonth && l.emiStartMonth > ym) return;
+        const already = (l.repayments || []).some(r => r.ym === ym && r.source === 'Payroll');
+        if (already) return;
+        const amt = Math.min(Number(l.emi) || 0, Number(l.remainingBalance) || 0);
+        if (amt <= 0) return;
+        l.remainingBalance = Math.max(0, Number(l.remainingBalance) - amt);
+        l.repayments = l.repayments || [];
+        l.repayments.push({ date: todayLocal(), ym, source: 'Payroll', amount: amt, balanceAfter: l.remainingBalance, note: `Auto-deducted in ${ym} payroll` });
+        l.history = l.history || [];
+        l.history.push({ at: nowStamp(), by: currentActorName(), action: 'EMI Deducted (Payroll)', note: `${ym}: ${inr(amt)} · Balance ${inr(l.remainingBalance)}` });
+        if (l.remainingBalance === 0) {
+          l.status = 'Closed';
+          l.history.push({ at: nowStamp(), by: currentActorName(), action: 'Loan Closed', note: `Final EMI recovered in ${ym} payroll` });
+        }
+      });
       run.status = 'Locked';
       run.lockedAt = nowStamp();
       run.lockedBy = currentActorName();
@@ -374,13 +394,22 @@ function unlockPayrollRun(coId, ym) {
   const co = getCo(coId); if (!co) return;
   const run = getOrCreateRun(co, ym);
   const m = modal(`<div class="mhd"><h3>Reopen / Unlock Payroll — ${monthLabel(ym)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-    <div class="callout warn mb12">${ic('warn')}<div>Reopening clears the locked snapshot and unmarks expenses reimbursed in ${ym} so edits can be made.</div></div>
+    <div class="callout warn mb12">${ic('warn')}<div>Reopening clears the locked snapshot, unmarks reimbursed expenses, and reverses payroll loan EMIs recorded for ${ym}.</div></div>
     <label class="lb">Mandatory Reason *<textarea id="ul_r" placeholder="e.g. Missed overtime / revised attendance correction"></textarea></label>
     <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b bad" id="ul_ok">Unlock Payroll</button></div>`);
   m.querySelector('#ul_ok').onclick = () => {
     const r = m.querySelector('#ul_r').value.trim();
     if (!r) { toast('Reason is required', 'err'); return; }
     co.expenses.forEach(x => { if (x.paidMonth === ym) x.paidMonth = null; });
+    (co.loans || []).forEach(l => {
+      const idx = (l.repayments || []).findIndex(rp => rp.ym === ym && rp.source === 'Payroll');
+      if (idx >= 0) {
+        const rev = l.repayments.splice(idx, 1)[0];
+        l.remainingBalance = (Number(l.remainingBalance) || 0) + Number(rev.amount || 0);
+        if (l.status === 'Closed' && l.remainingBalance > 0) l.status = 'Disbursement Completed';
+        l.history.push({ at: nowStamp(), by: currentActorName(), action: 'Payroll EMI Reversed', note: `${ym}: +${inr(rev.amount)} restored (payroll unlocked)` });
+      }
+    });
     run.items = {};
     run.status = 'Draft';
     run.history.push({ at: nowStamp(), by: currentActorName(), action: 'Unlocked / Reopened', note: r });
@@ -578,9 +607,9 @@ function exportPayrollRegisterCsv(coId, ym) {
   const co = getCo(coId);
   const rows = co.emps.filter(e => e.status !== 'Exited').map(e => {
     const c = calcEmployeePayroll(co, e, ym);
-    return [e.code, e.name, empDeptName(co, e), c.pd, c.lop, c.basic, c.da, c.hra, c.conv, c.spec, c.medical, c.hostel, c.otherAllow, c.overtime, c.arrears, c.bonus, c.customEarn, c.reimb, c.gross, c.pf, c.esic, c.pt, c.tds, c.customDed, c.ded, c.net, c.erPf, c.erEsic, c.monthlyCtc, c.frozen ? 'Held' : 'Payable'];
+    return [e.code, e.name, empDeptName(co, e), c.pd, c.lop, c.basic, c.da, c.hra, c.conv, c.spec, c.medical, c.hostel, c.otherAllow, c.overtime, c.arrears, c.bonus, c.customEarn, c.reimb, c.gross, c.pf, c.esic, c.pt, c.tds, c.loanEmi || 0, c.customDed, c.ded, c.net, c.erPf, c.erEsic, c.monthlyCtc, c.frozen ? 'Held' : 'Payable'];
   });
-  csvDownload(`${co.prefix}-payroll-register-${ym}.csv`, ['Code', 'Name', 'Dept', 'PaidDays', 'LOP', 'Basic', 'DA', 'HRA', 'Conveyance', 'Special', 'Medical', 'Hostel', 'Other', 'Overtime', 'Arrears', 'Bonus', 'CustomEarn', 'Reimb', 'Gross', 'PF', 'ESIC', 'PT', 'TDS', 'CustomDed', 'TotalDed', 'NetPay', 'EmployerPF', 'EmployerESIC', 'MonthlyCTC', 'Status'], rows);
+  csvDownload(`${co.prefix}-payroll-register-${ym}.csv`, ['Code', 'Name', 'Dept', 'PaidDays', 'LOP', 'Basic', 'DA', 'HRA', 'Conveyance', 'Special', 'Medical', 'Hostel', 'Other', 'Overtime', 'Arrears', 'Bonus', 'CustomEarn', 'Reimb', 'Gross', 'PF', 'ESIC', 'PT', 'TDS', 'LoanEMI', 'CustomDed', 'TotalDed', 'NetPay', 'EmployerPF', 'EmployerESIC', 'MonthlyCTC', 'Status'], rows);
 }
 
 /* Company Statutory Payroll Settings (reused in Super Admin Detail too!) */
@@ -677,6 +706,7 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
     [`ESIC Contribution (${co.settings.esicEmpRate}%)`, c.esic, c.esic > 0],
     ['Professional Tax (PT)', c.pt, true],
     ['Income Tax / TDS', c.tds, c.tds > 0],
+    ['Staff Loan / EMI Recovery', c.loanEmi || 0, (c.loanEmi || 0) > 0],
     ['Other Deductions / Recoveries', c.customDed, c.customDed > 0]
   ].filter(r => r[2]);
 
