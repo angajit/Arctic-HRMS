@@ -199,10 +199,9 @@ const SA_NAV = [
   { key: 'sa_dash', label: 'Platform Overview', icon: 'dash', grp: 'Platform' },
   { key: 'sa_cos', label: 'Organizations', icon: 'co', grp: 'Platform' },
   { key: 'sa_plans', label: 'Plans & Billing', icon: 'pay', grp: 'Platform' },
-  { key: 'sa_users', label: 'Global Users', icon: 'emp', grp: 'Directory & Access' },
-  { key: 'sa_modules', label: 'Modules Matrix', icon: 'grid', grp: 'Directory & Access' },
-  { key: 'sa_admins', label: 'Super Admins', icon: 'shield', grp: 'Directory & Access' },
-  { key: 'sa_approvals', label: 'Cross-Org Approvals', icon: 'appr', grp: 'Governance' },
+  { key: 'sa_users', label: 'Company Admins', icon: 'emp', grp: 'Access' },
+  { key: 'sa_modules', label: 'Modules Matrix', icon: 'grid', grp: 'Access' },
+  { key: 'sa_admins', label: 'Super Admins', icon: 'shield', grp: 'Access' },
   { key: 'sa_broadcast', label: 'Broadcasts & Notices', icon: 'desk', grp: 'Governance' },
   { key: 'sa_templates', label: 'Global Templates', icon: 'doc', grp: 'Governance' },
   { key: 'sa_reports', label: 'Platform Reports', icon: 'rep', grp: 'Operations' },
@@ -257,13 +256,11 @@ function render() {
     nav.className = inSA ? 'sa-mode' : '';
 
     if (inSA) {
-      const saValidTabs = ['sa_dash', 'sa_cos', 'sa_co_detail', 'sa_plans', 'sa_users', 'sa_modules', 'sa_admins', 'sa_approvals', 'sa_broadcast', 'sa_templates', 'sa_reports', 'sa_security', 'sa_cloud', 'sa_audit'];
+      const saValidTabs = ['sa_dash', 'sa_cos', 'sa_co_detail', 'sa_plans', 'sa_users', 'sa_modules', 'sa_admins', 'sa_broadcast', 'sa_templates', 'sa_reports', 'sa_security', 'sa_cloud', 'sa_audit'];
       if (!saValidTabs.includes(tab)) tab = 'sa_dash';
-      const totalCrossPend = DB.companies.reduce((a, c) => a + collectAllApprovalItems(c).filter(x => x.status === 'Pending').length, 0);
-      const saBadges = totalCrossPend ? { sa_approvals: totalCrossPend } : {};
       nav.innerHTML = `<div class="nav-brand">${logoSvg(32)}<div class="nav-brand-txt"><b>${esc(DB.platform.name || 'Arctic HRMS')}</b><span>Super Admin Console</span></div></div>
         <div style="padding:0 8px 8px"><span class="sa-pill-badge">${ic('shield')} Platform Control</span></div>
-        ${renderNavGroups(SA_NAV, tab === 'sa_co_detail' ? 'sa_cos' : tab, saBadges)}
+        ${renderNavGroups(SA_NAV, tab === 'sa_co_detail' ? 'sa_cos' : tab, {})}
         <div class="nav-foot">
           <button onclick="openOnboardWizard()" style="background:rgba(99,102,241,.22);color:#E0E7FF"><span class="nl">${ic('plus')}<span>Onboard Organization</span></span></button>
           <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
@@ -272,7 +269,7 @@ function render() {
       const saViews = {
         sa_dash: saDashV, sa_cos: saCompaniesV, sa_co_detail: saCoDetailV,
         sa_plans: saPlansV, sa_users: saUsersV, sa_modules: saModulesV,
-        sa_admins: saAdminsV, sa_approvals: saApprovalsV, sa_broadcast: saBroadcastV,
+        sa_admins: saAdminsV, sa_broadcast: saBroadcastV,
         sa_templates: saTemplatesV, sa_reports: saReportsV, sa_security: saSecurityV,
         sa_cloud: saCloudV, sa_audit: saAuditV
       };

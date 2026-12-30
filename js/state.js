@@ -342,7 +342,7 @@ function ensureDB() {
   };
   DB.platform.defaultModules = { ...DEFAULT_MODULES_ON, ...(DB.platform.defaultModules || {}) };
   DB.platform.audit = Array.isArray(DB.platform.audit) ? DB.platform.audit : [];
-  DB.companies = Array.isArray(DB.companies) ? DB.companies : [];
+  DB.companies = (Array.isArray(DB.companies) ? DB.companies : []).filter(c => !(c?.prefix === 'APX' && c?.domain === 'apexmfg.in'));
 
   DB.companies.forEach(c => {
     c.modules = { ...DEFAULT_MODULES_ON, ...(c.modules || {}) };
@@ -620,96 +620,6 @@ function importBackupJSON(fileInput) {
     }
   };
   r.readAsText(f);
-}
-
-/* Optional Demo Client Company (only created when Super Admin explicitly clicks it) */
-function createDemoClientCompany() {
-  const co = createEmptyCompany({
-    name: 'Apex Manufacturing Pvt Ltd',
-    legal: 'Apex Manufacturing Private Limited',
-    prefix: 'APX',
-    domain: 'apexmfg.in',
-    industry: 'Manufacturing',
-    email: 'hr@apexmfg.in',
-    phone: '0381-2345678',
-    mobile: '+91 98620 11223',
-    addr: 'Plot 14, Industrial Estate',
-    city: 'Agartala',
-    state: 'Tripura',
-    pin: '799006',
-    gstin: '16AABCA1234F1Z5',
-    cin: 'U28100TR2021PTC014221',
-    pan: 'AABCA1234F',
-    tan: 'SHLA12345B',
-    pfCode: 'TR/AGT/0045123/000',
-    esicCode: '39000451230000101'
-  });
-
-  const dExec = { id: uid('d'), code: 'EXEC', name: 'Executive Leadership', gmId: null, reportsToId: null, archived: false, subs: [{ id: uid('sd'), code: 'BOD', name: 'Directors Office', leadId: null }] };
-  const dOps = { id: uid('d'), code: 'OPS', name: 'Operations', gmId: null, reportsToId: null, archived: false, subs: [{ id: uid('sd'), code: 'PROD', name: 'Production', leadId: null }, { id: uid('sd'), code: 'QA', name: 'Quality Assurance', leadId: null }] };
-  const dHR = { id: uid('d'), code: 'HR', name: 'Human Resources', gmId: null, reportsToId: null, archived: false, subs: [{ id: uid('sd'), code: 'TA', name: 'Talent Acquisition', leadId: null }] };
-  const dFin = { id: uid('d'), code: 'FIN', name: 'Finance & Accounts', gmId: null, reportsToId: null, archived: false, subs: [{ id: uid('sd'), code: 'PAY', name: 'Payroll & Compliance', leadId: null }] };
-  co.depts = [dExec, dOps, dHR, dFin];
-
-  const genShift = co.shifts[0];
-  const makeE = (name, dept, sub, des, role, basic, mgrId, opts = {}) => {
-    const id = uid('e');
-    const code = generateEmpCode(co);
-    const email = `${slugify(name.split(' ')[0])}.${slugify(name.split(' ')[1] || 'x')}@${co.domain}`;
-    const e = {
-      id, code, name, email,
-      phone: opts.phone || '9862000000', pemail: '', gender: opts.gender || '', dob: '1992-05-15',
-      addr: 'Agartala, Tripura', emg: '',
-      doj: opts.doj || '2025-04-01', status: 'Active', exitDate: '',
-      employmentType: opts.employmentType || 'Full-Time', workLocation: opts.workLocation || 'Agartala Plant',
-      confirmDate: opts.confirmDate || '2025-10-01', bloodGroup: opts.bloodGroup || '', noticePeriodDays: opts.noticePeriodDays ?? 30,
-      deptId: dept.id, subDeptId: sub?.id || '', des, role, mgrId,
-      shiftId: genShift.id, wo: [0],
-      pwHash: hashPw(co.settings.defaultPw), mustChangePw: false,
-      banned: false, banReason: '', frozen: false, freezeReason: '',
-      bank: opts.bank || '501009988776', bankName: 'HDFC Bank', ifsc: 'HDFC0001234',
-      pan: opts.pan || 'ABCDE1234F', uan: '100234567890', esicNo: '',
-      moduleOverrides: {}, permOverrides: {},
-      salary: {
-        basic, daMode: 'pct', daPct: 10, daFlat: 0, hraMode: 'pct', hraPct: 40, hraFlat: 0,
-        conv: 1600, spec: Math.round(basic * 0.15), medical: 1250, hostel: 0, otherAllow: 0,
-        pfEnabled: true, pfCapApply: true, esicEnabled: basic * 1.65 <= 21000, ptEnabled: true, ptAmount: 200, tdsFlat: 0
-      },
-      bonus: {}, customEarn: {}, customDed: {}, hist: [{ d: todayLocal(), t: 'Joined', n: `Onboarded as ${des}` }]
-    };
-    co.emps.push(e);
-    ensureEmpBalances(co, e.id);
-    return e;
-  };
-
-  const md = makeE('Vikram Sen', dExec, dExec.subs[0], 'Managing Director', 'Upper Authority', 95000, null, { pan: 'AABPV1234K', bank: '501001112201' });
-  const gmOps = makeE('Ananya Roy', dOps, dOps.subs[0], 'General Manager - Ops', 'General Manager', 65000, md.id, { pan: 'AABPA2234K', bank: '501001112202' });
-  const mgrProd = makeE('Rohan Das', dOps, dOps.subs[0], 'Production Manager', 'Manager', 42000, gmOps.id, { pan: 'AABPR3234K', bank: '501001112203' });
-  makeE('Priya Nair', dOps, dOps.subs[1], 'QA Engineer', 'Employee', 24000, mgrProd.id, { pan: 'AABPP4234K', bank: '501001112204' });
-  const hr = makeE('Meera Iyer', dHR, dHR.subs[0], 'HR Admin', 'HR Admin', 46000, md.id, { pan: 'AABPM5234K', bank: '501001112205' });
-  const fin = makeE('Kabir Sharma', dFin, dFin.subs[0], 'Payroll & Finance Head', 'Finance / Payroll Admin', 50000, md.id, { pan: 'AABPK6234K', bank: '501001112206' });
-
-  dOps.gmId = gmOps.id; dOps.reportsToId = md.id;
-  dOps.subs[0].leadId = mgrProd.id;
-  dHR.gmId = hr.id; dHR.reportsToId = md.id;
-  dFin.gmId = fin.id; dFin.reportsToId = md.id;
-  dExec.gmId = md.id;
-
-  co.users.push({
-    id: uid('u'), username: 'apx.admin', name: 'Apex Company Admin',
-    email: 'admin@apexmfg.in', pwHash: hashPw(co.settings.defaultPw), mustChangePw: false,
-    type: 'coAdmin', role: 'Company Admin', deptId: '', subDeptId: '',
-    scope: 'company', empIds: [], moduleAccess: {}, perms: {}, banned: false, banReason: '', createdAt: todayLocal()
-  });
-
-  co.announcements.push({
-    id: uid('an'), title: 'Welcome to Apex HRMS Portal', body: 'All attendance punches, shift schedules, leave applications, and payslips are now live.', priority: 'Normal', date: todayLocal(), by: 'Apex Company Admin', pinned: true
-  });
-
-  DB.companies.push(co);
-  addPlatformAudit('Demo Company Created', `${co.name} (${co.prefix}) with ${co.emps.length} sample employees`);
-  saveDB();
-  return co;
 }
 
 /* Data lookup helpers */

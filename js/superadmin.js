@@ -48,18 +48,17 @@ function saDashV() {
   <div class="top">
     <div>
       <h2>Platform Overview</h2>
-      <div class="sub">Manage onboarded client organizations, module access, administrators, and data sync.</div>
+      <div class="sub">Super Admin console for onboarding organizations, assigning modules, and creating Company Admin logins.</div>
     </div>
     <div class="row top-actions">
-      ${cos.length === 0 ? `<button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Load Sample Company</button>` : ''}
       <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Organization</button>
     </div>
   </div>
   ${me?.isDefaultCredential ? `<div class="callout warn mb16">${ic('warn')}<div><b>Security Notice:</b> Your account is using the initial default password. Update it under your profile menu &rarr; <b>Change Password</b> before going live.</div></div>` : ''}
   <div class="grid">
     <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Organizations</span><span class="kic sa">${ic('co')}</span></div><div class="kval">${cos.length}</div><div class="ksub">${activeCos} active &middot; ${cos.length - activeCos} suspended</div></button>
-    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Active Employees</span><span class="kic">${ic('emp')}</span></div><div class="kval">${activeEmps}</div><div class="ksub">${totEmps} total across client tenants</div></button>
-    <button class="kpi-tile" onclick="go('sa_admins')"><div class="kh"><span class="klbl">Administrators</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${DB.platform.superAdmins.length}</div><div class="ksub">Platform-level accounts</div></button>
+    <button class="kpi-tile" onclick="go('sa_users')"><div class="kh"><span class="klbl">Company Admins</span><span class="kic">${ic('emp')}</span></div><div class="kval">${cos.reduce((s, c) => s + c.users.length, 0)}</div><div class="ksub">Client admin accounts created</div></button>
+    <button class="kpi-tile" onclick="go('sa_admins')"><div class="kh"><span class="klbl">Super Admins</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${DB.platform.superAdmins.length}</div><div class="ksub">Platform-level accounts</div></button>
     <button class="kpi-tile" onclick="go('sa_cloud')"><div class="kh"><span class="klbl">Data Storage</span><span class="kic ${cloud.provider !== 'none' ? 'ok' : 'warn'}">${ic('cloud')}</span></div><div class="kval" style="font-size:18px">${cloud.provider === 'none' ? 'Local' : cloud.provider.toUpperCase()}</div><div class="ksub">${cloud.lastSync ? 'Synced ' + cloud.lastSync : 'Configure database sync'}</div></button>
   </div>
 
@@ -69,23 +68,21 @@ function saDashV() {
       <button class="b g sm" onclick="go('sa_cos')">View Directory &rarr;</button>
     </div>
     ${cos.length ? `<div class="tw"><table>
-      <thead><tr><th>Organization</th><th>ID Format</th><th>Employees</th><th>Structure</th><th>Modules</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Organization</th><th>ID Format</th><th>Company Admins</th><th>Modules</th><th>Status</th><th></th></tr></thead>
       <tbody>${cos.map(c => {
         const modOn = ALL_MODULES.filter(m => c.modules[m.key] !== false).length;
         return `<tr>
           <td><span class="nm">${c.logo ? `<img src="${c.logo}" style="width:34px;height:26px;object-fit:contain;border-radius:6px;border:1px solid var(--bd);background:#fff;padding:1px">` : av(c.name, '#4338CA')}<span><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.city || '—')}${c.state ? ', ' + esc(c.state) : ''}</span></span></span></td>
           <td><span class="code-tag">${esc(c.prefix)}</span><br><span class="mu xs-t">${esc(c.settings.idPattern)}</span></td>
-          <td><b>${c.emps.length}</b> <span class="mu xs-t">(${c.users.length} admin${c.users.length === 1 ? '' : 's'})</span></td>
-          <td>${c.depts.length} depts &middot; ${c.shifts.length} shifts</td>
+          <td><b>${c.users.length}</b> <span class="mu xs-t">admin${c.users.length === 1 ? '' : 's'}</span></td>
           <td>${modOn}/${ALL_MODULES.length}</td>
           <td><span class="pill ${c.status}">${c.status}</span></td>
           <td class="n">
-            <button class="b g sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
-            <button class="b sa sm" onclick="enterCompanyWorkspace('${c.id}')">Open</button>
+            <button class="b sa sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
           </td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>No organizations onboarded yet</b><p>Arctic HRMS keeps platform administration separate from client data. Onboard your first organization to configure departments, shifts, employee IDs, and payroll.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard First Organization</button><button class="b g" onclick="loadDemoCompanyAction()">Load Sample Company</button></div></div>`}
+    </table></div>` : `<div class="empty"><b>No organizations onboarded yet</b><p>Use <b>Onboard Organization</b> to register a client company and create its Company Admin login. Each company's admin manages its own employees, departments, attendance, leaves, and payroll.</p><div class="row" style="justify-content:center;margin-top:12px"><button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard First Organization</button></div></div>`}
   </div>
 
   <div class="grid-2">
@@ -95,7 +92,7 @@ function saDashV() {
         <div class="lb">Default Temporary Password<div style="margin-top:3px"><span class="code-tag">${esc(DB.platform.defaultPassword)}</span></div></div>
         <div class="lb">First-Login Password Reset<div style="margin-top:3px"><span class="pill ${DB.platform.forceFirstLoginPwChange ? 'ok' : 'warn'}">${DB.platform.forceFirstLoginPwChange ? 'Required' : 'Optional'}</span></div></div>
       </div>
-      <div class="mu sm-t mt12">Individual organizations can customize their ID prefix, email domain, and temporary password policy under Organization Settings.</div>
+      <div class="mu sm-t mt12">Each onboarded organization receives its own Company Admin login to set up employees, shifts, policies, and payroll independently.</div>
     </div>
     <div class="card">
       <div class="card-hd"><h3>Recent Platform Activity</h3><button class="b g sm" onclick="go('sa_audit')">Audit Log &rarr;</button></div>
@@ -104,16 +101,10 @@ function saDashV() {
   </div>`;
 }
 
-function loadDemoCompanyAction() {
-  const co = createDemoClientCompany();
-  toast(`Created sample company: ${co.name} (Admin login: apx.admin / ${co.settings.defaultPw})`, 'ok');
-  render();
-}
-
 function editPlatformDefaults() {
   const m = modal(`<div class="mhd"><h3>Platform Default Policies</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg full">
-      <label class="lb">Default Temporary Password for New Companies / Users (min 8 chars)<input id="pd_pw" value="${esc(DB.platform.defaultPassword)}"></label>
+      <label class="lb">Default Temporary Password for New Companies / Users (min ${minPwLen()} chars)<input id="pd_pw" value="${esc(DB.platform.defaultPassword)}"></label>
       <label class="perm-item"><input type="checkbox" id="pd_force" ${DB.platform.forceFirstLoginPwChange ? 'checked' : ''}><span>Force password change on first login by default</span></label>
     </div>
     <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b sa" id="pd_ok">Save Defaults</button></div>`);
@@ -137,9 +128,8 @@ function saCompaniesV() {
   });
   return `
   <div class="top">
-    <div><h2>Organizations</h2><div class="sub">Onboard, inspect, edit, toggle modules, or suspend client organizations</div></div>
+    <div><h2>Organizations</h2><div class="sub">Onboard client organizations, assign module access, manage plans &amp; Company Admin logins</div></div>
     <div class="row">
-      <button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Sample Client</button>
       <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Organization</button>
     </div>
   </div>
@@ -149,24 +139,22 @@ function saCompaniesV() {
   </div>
   <div class="card flush">
     ${list.length ? `<div class="tw"><table>
-      <thead><tr><th>Company & Legal Entity</th><th>ID Prefix</th><th>Email Domain</th><th>Employees</th><th>Admins</th><th>Modules</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Company &amp; Legal Entity</th><th>ID Prefix</th><th>Email Domain</th><th>Company Admins</th><th>Modules</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map(c => {
         const modOn = ALL_MODULES.filter(m => c.modules[m.key] !== false).length;
         return `<tr>
           <td><span class="nm">${c.logo ? `<img src="${c.logo}" style="width:32px;height:32px;object-fit:contain;border-radius:7px;border:1px solid var(--bd);background:#fff">` : av(c.name, '#4338CA')}<span><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.legal)}</span></span></span></td>
           <td><span class="code-tag">${esc(c.prefix)}</span></td>
           <td class="mono">${esc(c.domain)}</td>
-          <td><b>${c.emps.length}</b></td>
           <td>${c.users.length}</td>
           <td>${modOn}/${ALL_MODULES.length}</td>
           <td><span class="pill ${c.status}">${c.status}</span></td>
           <td class="n">
-            <button class="b g sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
-            <button class="b sa sm" onclick="enterCompanyWorkspace('${c.id}')">Open</button>
+            <button class="b sa sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
           </td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>No organizations match</b><p>Click "Onboard Organization" to register a client organization.</p></div>`}
+    </table></div>` : `<div class="empty"><b>No organizations match</b><p>Click "Onboard Organization" to register a client organization and create its Company Admin account.</p></div>`}
   </div>`;
 }
 
@@ -358,58 +346,67 @@ function isGlobalIdTaken(idStr) {
   return false;
 }
 
-/* Company Detail Workspace Inside Super Admin Console */
+/* Company Onboarding Detail Inside Super Admin Console */
 function saCoDetailV() {
   const co = getCo(saSelectedCoId);
   if (!co) { tab = 'sa_cos'; return saCompaniesV(); }
   const tabs = [
     ['overview', 'Profile & Statutory', 'co'],
     ['plan', 'Plan & Billing', 'pay'],
-    ['modules', 'Modules Matrix', 'grid'],
-    ['org', 'Departments & GMs', 'org'],
-    ['shifts', 'Shifts & Codes', 'shift'],
-    ['leaves', 'Leave & Holidays', 'lv'],
-    ['employees', `Employees (${co.emps.length})`, 'emp'],
-    ['users', `Users & Perms (${co.users.length})`, 'usr'],
-    ['approvals', 'Approval Rules', 'appr'],
-    ['payroll', 'Payroll Defaults', 'settings'],
-    ['desk', `Desk (${co.tickets.length})`, 'desk'],
+    ['modules', 'Module Access', 'grid'],
+    ['admins', `Company Admins (${co.users.length})`, 'usr'],
     ['audit', `Audit (${co.audit.length})`, 'log']
   ];
+  if (!tabs.some(t => t[0] === saCoSubTab)) saCoSubTab = 'overview';
   let content = '';
   if (saCoSubTab === 'overview') content = companySettingsFormHtml(co, true);
   else if (saCoSubTab === 'plan') content = saCoPlanHtml(co);
   else if (saCoSubTab === 'modules') content = saCoModulesHtml(co);
-  else if (saCoSubTab === 'org') content = orgContentHtml(co, true);
-  else if (saCoSubTab === 'shifts') content = shiftsContentHtml(co, 'codes');
-  else if (saCoSubTab === 'leaves') content = leavePoliciesAndHolidaysHtml(co);
-  else if (saCoSubTab === 'employees') content = employeesTableHtml(co, true);
-  else if (saCoSubTab === 'users') content = usersAccessHtml(co, true);
-  else if (saCoSubTab === 'approvals') content = approvalRulesHtml(co);
-  else if (saCoSubTab === 'payroll') content = payrollSettingsHtml(co);
-  else if (saCoSubTab === 'desk') content = saCoDeskHtml(co);
+  else if (saCoSubTab === 'admins') content = saCoAdminsHtml(co);
   else if (saCoSubTab === 'audit') content = saCoAuditHtml(co);
 
   return `
   <div class="top">
     <div>
-      <button class="b g sm mb12" onclick="go('sa_cos')">&larr; All Companies</button>
+      <button class="b g sm mb12" onclick="go('sa_cos')">&larr; All Organizations</button>
       <div class="row" style="gap:10px">
         ${co.logo ? `<img src="${co.logo}" style="width:40px;height:40px;object-fit:contain;border-radius:10px;border:1px solid var(--bd);background:#fff;padding:2px">` : av(co.name, '#4338CA')}
         <div>
           <h2 style="display:flex;align-items:center;gap:8px">${esc(co.name)} <span class="pill ${co.status}">${co.status}</span></h2>
-          <div class="sub">${esc(co.legal)} · Prefix <span class="code-tag">${esc(co.prefix)}</span> · ${co.emps.length} employees</div>
+          <div class="sub">${esc(co.legal)} · Prefix <span class="code-tag">${esc(co.prefix)}</span> · ${co.users.length} admin account(s)</div>
         </div>
       </div>
     </div>
     <div class="row">
-      <button class="b g" onclick="toggleCompanyStatus('${co.id}')">${co.status === 'Active' ? 'Suspend Company' : 'Activate Company'}</button>
+      <button class="b g" onclick="toggleCompanyStatus('${co.id}')">${co.status === 'Active' ? 'Suspend Organization' : 'Activate Organization'}</button>
       <button class="b bad-g" onclick="deleteCompanyPrompt('${co.id}')">${ic('trash')} Delete</button>
-      <button class="b sa" onclick="enterCompanyWorkspace('${co.id}')">Open Live Workspace &rarr;</button>
     </div>
   </div>
   <div class="subtabs sa-tabs">${tabs.map(([k, l, icon]) => `<button class="${saCoSubTab === k ? 'on' : ''}" onclick="saCoSubTab='${k}';render()">${ic(icon)} ${l}</button>`).join('')}</div>
   ${content}`;
+}
+
+function saCoAdminsHtml(co) {
+  return `<div class="card flush">
+    <div class="card-hd" style="padding:16px 18px 0">
+      <div><h3>Company Admin Accounts — ${esc(co.name)}</h3><div class="mu sm-t">These admin logins manage the organization's own employees, departments, attendance, leaves, and payroll.</div></div>
+      <button class="b sa sm" onclick="openCoUserModal('${co.id}')">${ic('plus')} Add Company Admin</button>
+    </div>
+    <div class="tw mt12"><table>
+      <thead><tr><th>Username</th><th>Name &amp; Email</th><th>Role</th><th>Status</th><th></th></tr></thead>
+      <tbody>${co.users.map(u => `<tr>
+        <td><span class="code-tag">${esc(u.username)}</span></td>
+        <td><b>${esc(u.name)}</b><br><span class="mu xs-t">${esc(u.email || '—')}</span></td>
+        <td><span class="tag">${esc(u.role)}</span></td>
+        <td><span class="pill ${u.banned ? 'Banned' : 'Active'}">${u.banned ? 'Suspended' : 'Active'}</span></td>
+        <td class="n">
+          <button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit</button>
+          <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button>
+          <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore' : 'Suspend'}</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="5" class="mu">No Company Admin created yet. Click "Add Company Admin" to create login credentials.</td></tr>'}</tbody>
+    </table></div>
+  </div>`;
 }
 
 function saCoModulesHtml(co) {

@@ -120,58 +120,53 @@ function deletePlan(planId) {
   }, 'Delete', 'bad');
 }
 
-/* === 2. GLOBAL USER DIRECTORY (ACROSS ALL COMPANIES) === */
-let guQ = '', guCo = 'ALL', guType = 'ALL';
+/* === 2. COMPANY ADMINS DIRECTORY (NO EMPLOYEE LISTINGS IN SUPER ADMIN) === */
+let guQ = '', guCo = 'ALL';
 
 function saUsersV() {
   const records = [];
   DB.companies.forEach(c => {
-    c.users.forEach(u => records.push({ kind: 'user', co: c, id: u.id, login: u.username, name: u.name, email: u.email, role: u.role, banned: !!u.banned, mustChangePw: !!u.mustChangePw, status: u.banned ? 'Banned' : 'Active' }));
-    c.emps.forEach(e => records.push({ kind: 'emp', co: c, id: e.id, login: e.code, name: e.name, email: e.email, role: e.role, banned: !!e.banned, mustChangePw: !!e.mustChangePw, status: e.banned ? 'Banned' : e.status }));
+    c.users.forEach(u => records.push({ kind: 'user', co: c, id: u.id, login: u.username, name: u.name, email: u.email, role: u.role, banned: !!u.banned, mustChangePw: !!u.mustChangePw, status: u.banned ? 'Suspended' : 'Active' }));
   });
   const q = guQ.toLowerCase();
   const filtered = records.filter(r => {
     if (guCo !== 'ALL' && r.co.id !== guCo) return false;
-    if (guType !== 'ALL' && r.kind !== guType) return false;
     if (q && !(r.name + r.login + r.email + r.role + r.co.name).toLowerCase().includes(q)) return false;
     return true;
   });
 
   return `<div class="top">
-    <div><h2>Global User Directory</h2><div class="sub">Search, reset passwords, ban, or manage every admin and employee across all client organizations</div></div>
-    <button class="b g" onclick="exportGlobalUsersCsv()">${ic('dl')} Export All Users CSV</button>
+    <div><h2>Company Admins</h2><div class="sub">Manage administrator logins created for onboarded organizations. Employees are managed inside each company by its own admin.</div></div>
+    <button class="b g" onclick="exportGlobalUsersCsv()">${ic('dl')} Export Admins CSV</button>
   </div>
   <div class="row mb12">
-    <input id="gu_q_inp" style="min-width:230px" placeholder="Search name, ID, email, role..." value="${esc(guQ)}" oninput="guQ=this.value;renderKeepFocus('gu_q_inp')">
+    <input id="gu_q_inp" style="min-width:230px" placeholder="Search admin name, username, email..." value="${esc(guQ)}" oninput="guQ=this.value;renderKeepFocus('gu_q_inp')">
     <select onchange="guCo=this.value;render()"><option value="ALL">All Organizations (${DB.companies.length})</option>${DB.companies.map(c => `<option value="${c.id}" ${guCo === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-    <select onchange="guType=this.value;render()"><option value="ALL" ${guType === 'ALL' ? 'selected' : ''}>All Accounts (${records.length})</option><option value="user" ${guType === 'user' ? 'selected' : ''}>Company Admins / Dept Users</option><option value="emp" ${guType === 'emp' ? 'selected' : ''}>Employees</option></select>
   </div>
   <div class="card flush">
     ${filtered.length ? `<div class="tw"><table>
-      <thead><tr><th>Organization</th><th>Login / ID</th><th>Name &amp; Email</th><th>Account Type</th><th>Role</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Organization</th><th>Username</th><th>Name &amp; Email</th><th>Role</th><th>Status</th><th></th></tr></thead>
       <tbody>${filtered.map(r => `<tr>
-        <td><button class="login-link" onclick="openSACompanyDetail('${r.co.id}','overview')">${esc(r.co.name)}</button></td>
+        <td><button class="login-link" onclick="openSACompanyDetail('${r.co.id}','admins')">${esc(r.co.name)}</button></td>
         <td><span class="code-tag">${esc(r.login)}</span></td>
         <td><b>${esc(r.name)}</b><br><span class="mu xs-t">${esc(r.email || '—')}</span></td>
-        <td><span class="tag">${r.kind === 'user' ? 'Admin User' : 'Employee'}</span></td>
         <td>${esc(r.role)}</td>
-        <td><span class="pill ${r.status}">${esc(r.status)}</span>${r.mustChangePw ? ' <span class="pill warn">Temp Pw</span>' : ''}</td>
+        <td><span class="pill ${r.banned ? 'Banned' : 'Active'}">${esc(r.status)}</span>${r.mustChangePw ? ' <span class="pill warn">Temp Pw</span>' : ''}</td>
         <td class="n">
-          <button class="b g sm" onclick="resetAccountPwModal(getCo('${r.co.id}'),'${r.kind}','${r.id}')">Reset Pw</button>
-          <button class="b bad-g sm" onclick="toggleBan(getCo('${r.co.id}'),'${r.kind}','${r.id}')">${r.banned ? 'Unban' : 'Ban'}</button>
+          <button class="b g sm" onclick="resetAccountPwModal(getCo('${r.co.id}'),'user','${r.id}')">Reset Password</button>
+          <button class="b bad-g sm" onclick="toggleBan(getCo('${r.co.id}'),'user','${r.id}')">${r.banned ? 'Restore' : 'Suspend'}</button>
         </td>
       </tr>`).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>No users match</b><p>Onboard organizations and add admins or employees to manage them here.</p></div>`}
+    </table></div>` : `<div class="empty"><b>No company admins found</b><p>Onboard an organization to create its Company Admin login.</p></div>`}
   </div>`;
 }
 
 function exportGlobalUsersCsv() {
   const rows = [];
   DB.companies.forEach(c => {
-    c.users.forEach(u => rows.push([c.prefix, c.name, 'AdminUser', u.username, u.name, u.email, u.role, u.banned ? 'Banned' : 'Active']));
-    c.emps.forEach(e => rows.push([c.prefix, c.name, 'Employee', e.code, e.name, e.email, e.role, e.banned ? 'Banned' : e.status]));
+    c.users.forEach(u => rows.push([c.prefix, c.name, u.username, u.name, u.email, u.role, u.banned ? 'Suspended' : 'Active']));
   });
-  csvDownload(`arctic-global-users-${todayLocal()}.csv`, ['OrgPrefix', 'Organization', 'Type', 'LoginID', 'Name', 'Email', 'Role', 'Status'], rows);
+  csvDownload(`arctic-company-admins-${todayLocal()}.csv`, ['OrgPrefix', 'Organization', 'Username', 'Name', 'Email', 'Role', 'Status'], rows);
 }
 
 /* === 3. CROSS-ORG APPROVALS & PAYROLL OVERSIGHT === */
