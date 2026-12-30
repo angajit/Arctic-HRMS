@@ -145,6 +145,7 @@ function createEmptyCompany(overrides = {}) {
     pfCode: overrides.pfCode || '',
     esicCode: overrides.esicCode || '',
     logo: overrides.logo || '',
+    watermarkImg: overrides.watermarkImg || '',
     signatureImg: overrides.signatureImg || '',
     status: overrides.status || 'Active',
     createdAt: todayLocal(),
@@ -164,6 +165,9 @@ function createEmptyCompany(overrides = {}) {
       }),
       autoLopFromAtt: true,
       overtimeMultiplier: 1.5,
+      bgWatermark: false,
+      docWatermark: true,
+      watermarkOpacity: 6,
       ...(overrides.settings || {})
     },
     approvals: defaultApprovalsConfig(),
@@ -345,6 +349,7 @@ function ensureDB() {
   DB.companies = (Array.isArray(DB.companies) ? DB.companies : []).filter(c => !(c?.prefix === 'APX' && c?.domain === 'apexmfg.in'));
 
   DB.companies.forEach(c => {
+    c.watermarkImg = c.watermarkImg || '';
     c.modules = { ...DEFAULT_MODULES_ON, ...(c.modules || {}) };
     c.settings = {
       defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
@@ -355,6 +360,7 @@ function ensureDB() {
       esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
       ptDefault: 200, ptThreshold: 15000, autoLopFromAtt: true,
       overtimeMultiplier: 1.5, payDayOfMonth: 1,
+      bgWatermark: false, docWatermark: true, watermarkOpacity: 6,
       ...(c.settings || {})
     };
     c.subscription = {
@@ -478,11 +484,16 @@ function loadDB() {
   } catch (e) { SESS = null; }
 }
 
+let _lastSavedAt = '';
 function saveDB(skipCloud = false) {
   try {
     lsSet(STORE_KEY, JSON.stringify(DB));
     if (SESS) lsSet(SESS_KEY, JSON.stringify(SESS));
     else lsDel(SESS_KEY);
+    const now = new Date();
+    _lastSavedAt = now.toTimeString().slice(0, 8);
+    const el = document.getElementById('sys_saved_lbl');
+    if (el) el.textContent = _lastSavedAt;
   } catch (e) {
     toast('Storage limit reached. Export a backup JSON from Settings.', 'err');
   }

@@ -277,9 +277,12 @@ function render() {
       main.innerHTML = `<header class="appbar sa-bar">
         <div class="appbar-l">
           <button class="icon-btn mob-menu-btn" onclick="openNavPopup()">${ic('menu')}</button>
-          <span class="appbar-title">${esc(DB.platform.name || 'Arctic HRMS')} · Super Admin Platform</span>
+          <span class="appbar-title">${esc(DB.platform.name || 'Arctic HRMS')} · Super Admin Console</span>
+          <span class="live-chip hide-sm"><span class="live-dot"></span>LIVE</span>
+          <span class="meta-chip hide-md">${esc(currentFyLabel())}</span>
         </div>
         <div class="appbar-r">
+          <span class="clock-chip hide-md mono" id="live_clock">${liveClockStr()}</span>
           <button class="icon-btn" title="Choose Theme" onclick="openThemeModal()">${ic('palette')}</button>
           <button class="icon-btn" title="Toggle Dark Mode" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
           <div class="prof-wrap">
@@ -296,6 +299,7 @@ function render() {
         </div>
       </header>
       <div class="page-body">${bodyHtml}</div>
+      ${renderStatusBar(null)}
       <div class="bnav">
         <button class="${tab === 'sa_dash' ? 'on' : ''}" onclick="go('sa_dash')">${ic('dash')}<span>Home</span></button>
         <button class="${['sa_cos', 'sa_co_detail'].includes(tab) ? 'on' : ''}" onclick="go('sa_cos')">${ic('co')}<span>Orgs</span></button>
@@ -312,10 +316,9 @@ function render() {
     const allowedMods = ALL_MODULES.filter(m => canModule(m.key, co));
     const pendAppr = pendingApprovalsForMeCount(co);
     const badgeMap = pendAppr ? { appr: pendAppr } : {};
-    nav.innerHTML = `<div class="nav-brand">${co.logo ? `<img src="${co.logo}" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:8px;padding:2px">` : logoSvg(32)}<div class="nav-brand-txt"><b>${esc(co.name)}</b><span>${esc(DB.platform.name || 'Arctic HRMS')} Workspace</span></div></div>
+    nav.innerHTML = `<div class="nav-brand">${co.logo ? `<img src="${co.logo}" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:4px;padding:2px">` : logoSvg(32)}<div class="nav-brand-txt"><b>${esc(co.name)}</b><span>${esc(DB.platform.name || 'Arctic HRMS')} · ${esc(co.prefix)}</span></div></div>
       ${renderNavGroups(allowedMods, tab, badgeMap)}
       <div class="nav-foot">
-        ${isViewingCo() ? `<button onclick="exitCompanyWorkspace()" style="background:rgba(99,102,241,.28);color:#fff"><span class="nl">${ic('chevL')}<span>Super Admin Console</span></span></button>` : ''}
         <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
       </div>`;
 
@@ -323,18 +326,22 @@ function render() {
     const bodyHtml = (views[tab] || dash)();
     const me = curEmp();
 
+    const wmSrc = co.watermarkImg || co.logo || '';
+    const wmLayer = (co.settings?.bgWatermark && wmSrc) ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="workspace-wm" style="opacity:${Math.min(0.18, Math.max(0.02, (Number(co.settings?.watermarkOpacity) || 6) / 100)).toFixed(2)}">` : '';
     const mntBanner = DB.platform.settings?.maintenanceMode ? `<div class="sa-banner" style="background:#92400E"><div>${ic('warn')} <b>Maintenance Notice:</b> ${esc(DB.platform.settings.maintenanceMsg || 'Scheduled maintenance in progress.')}</div></div>` : '';
-    const saBanner = isViewingCo() ? `<div class="sa-banner"><div>${ic('shield')} Super Admin viewing workspace: <b>${esc(co.name)}</b> (${esc(co.prefix)})</div><button class="b g sm" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#fff" onclick="exitCompanyWorkspace()">&larr; Return to Super Admin Console</button></div>` : '';
 
     const primaryMob = ['dash', 'att', 'lv', 'pay'].filter(k => canModule(k, co));
-    main.innerHTML = `${mntBanner}${saBanner}
+    main.innerHTML = `${mntBanner}
       <header class="appbar">
         <div class="appbar-l">
           <button class="icon-btn mob-menu-btn" onclick="openNavPopup()">${ic('menu')}</button>
           <span class="appbar-title">${esc(co.name)}</span>
-          <span class="code-tag" style="display:none" id="hdr_pref">${esc(co.prefix)}</span>
+          <span class="code-tag hide-sm">${esc(co.prefix)}</span>
+          <span class="live-chip hide-sm"><span class="live-dot"></span>LIVE</span>
+          <span class="meta-chip hide-md">${esc(currentFyLabel())}</span>
         </div>
         <div class="appbar-r">
+          <span class="clock-chip hide-md mono" id="live_clock">${liveClockStr()}</span>
           ${canModule('appr', co) ? `<button class="icon-btn" title="Approvals Inbox" onclick="go('appr')">${ic('appr')}${pendAppr ? '<span class="dot"></span>' : ''}</button>` : ''}
           <button class="icon-btn" title="Choose Theme" onclick="openThemeModal()">${ic('palette')}</button>
           <button class="icon-btn" title="Toggle Dark Mode" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
@@ -344,14 +351,14 @@ function render() {
               <div class="prof-head"><b>${esc(currentActorName())}</b><div class="mu xs-t">${esc(currentRoleLabel())} · ${esc(co.name)}</div></div>
               ${me ? `<button onclick="document.getElementById('profMenu').classList.remove('open');openEmpProfileModal('${co.id}','${me.id}')">${ic('usr')} My Profile</button>` : ''}
               <button onclick="document.getElementById('profMenu').classList.remove('open');openThemeModal()">${ic('palette')} Workspace Theme</button>
-              ${isViewingCo() ? `<button onclick="exitCompanyWorkspace()">${ic('shield')} Super Admin Console</button>` : ''}
               <button onclick="document.getElementById('profMenu').classList.remove('open');changePwModal(false)">${ic('key')} Change Password</button>
               <button class="danger" onclick="logout()">${ic('out')} Sign Out</button>
             </div>
           </div>
         </div>
       </header>
-      <div class="page-body">${bodyHtml}</div>
+      <div class="ws-stage">${wmLayer}<div class="page-body">${bodyHtml}</div></div>
+      ${renderStatusBar(co)}
       <div class="bnav">
         ${primaryMob.map(k => { const m = ALL_MODULES.find(x => x.key === k); return `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')">${ic(m.icon)}<span>${esc(m.short || m.label.split(' ')[0])}</span></button>`; }).join('')}
         <button onclick="openNavPopup()">${ic('more')}<span>More</span></button>
@@ -363,6 +370,62 @@ function render() {
   }
 }
 
+function currentFyLabel() {
+  const d = new Date();
+  const y = d.getFullYear(), m = d.getMonth() + 1;
+  const start = m >= 4 ? y : y - 1;
+  return `FY ${start}-${String(start + 1).slice(-2)}`;
+}
+function liveClockStr() {
+  try {
+    return new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' IST';
+  } catch (e) {
+    return new Date().toTimeString().slice(0, 8);
+  }
+}
+let _clockTimer = null;
+function startLiveClock() {
+  if (_clockTimer) clearInterval(_clockTimer);
+  _clockTimer = setInterval(() => {
+    const el = document.getElementById('live_clock');
+    if (el) el.textContent = liveClockStr();
+  }, 1000);
+}
+function renderStatusBar(co) {
+  const cfg = DB?.platform?.cloudConfig || {};
+  const cloudOn = cfg.provider && cfg.provider !== 'none';
+  const dbMode = cloudOn ? `CLOUD: ${String(cfg.provider).toUpperCase()}` : 'LOCAL ENGINE';
+  const auditCnt = co ? (co.audit || []).length : (DB?.platform?.audit || []).length;
+  const staffCnt = co ? (co.emps || []).filter(e => e.status !== 'Exited').length : (DB?.companies || []).reduce((a, c) => a + (c.emps || []).length, 0);
+  const orgCnt = (DB?.companies || []).length;
+  return `<footer class="sys-statusbar">
+    <div class="sb-grp">
+      <span class="sb-item"><span class="live-dot"></span><b>${dbMode}</b></span>
+      <span class="sb-sep">|</span>
+      <span class="sb-item mono">SCHEMA v3.2</span>
+      <span class="sb-sep hide-sm">|</span>
+      <span class="sb-item hide-sm mono">SAVED: <b id="sys_saved_lbl">${esc(_lastSavedAt || 'READY')}</b></span>
+    </div>
+    <div class="sb-grp">
+      <span class="sb-item hide-md mono">${co ? `ORG: ${esc(co.prefix)} · STAFF: ${staffCnt} · AUDIT: ${auditCnt}` : `ORGS: ${orgCnt} · STAFF: ${staffCnt} · AUDIT: ${auditCnt}`}</span>
+      <span class="sb-sep hide-md">|</span>
+      <span class="sb-item hide-sm mono">SEC: SHA-256</span>
+      <button type="button" class="sb-btn" onclick="manualStatusSync()">${ic('repeat', 'i sm')} Sync</button>
+    </div>
+  </footer>`;
+}
+function manualStatusSync() {
+  const cfg = DB?.platform?.cloudConfig || {};
+  if (cfg.provider && cfg.provider !== 'none') {
+    cloudPush(false).then(() => render());
+  } else {
+    saveDB(true);
+    flashTopLoader(200);
+    toast('Local state verified & persisted', 'ok');
+  }
+}
+
 applySavedTheme();
+startLiveClock();
 flashTopLoader(320);
 render();

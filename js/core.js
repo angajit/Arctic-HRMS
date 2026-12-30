@@ -344,6 +344,50 @@ function resizeImageToFixedPng(file, targetW, targetH, cb) {
   reader.readAsDataURL(file);
 }
 
+const WM_MAX_W = 640, WM_MAX_H = 360;
+function prepareWatermarkPng(file, maxW, maxH, cb) {
+  if (!file || !file.type.startsWith('image/')) { toast('Please select a PNG, JPG, WebP, or SVG image', 'err'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast('Could not read image file', 'err');
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxW / img.width, maxH / img.height);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+        const id = ctx.getImageData(0, 0, w, h);
+        const d = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+          if (a === 0) continue;
+          const lum = (r + g + b) / 3;
+          const maxDiff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+          if (lum > 240 && maxDiff < 18) {
+            d[i + 3] = 0;
+          } else if (lum > 218 && maxDiff < 18) {
+            d[i + 3] = Math.round(a * ((240 - lum) / 22));
+          }
+        }
+        ctx.putImageData(id, 0, 0);
+        cb(canvas.toDataURL('image/png'), { width: w, height: h });
+      } catch (e) {
+        toast('Failed to process watermark image', 'err');
+      }
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+}
+
 /* Minimal Enterprise Loading Bar & Buffer Helpers */
 let _topLoadTimer = null;
 function flashTopLoader(ms = 260) {

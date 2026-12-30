@@ -36,6 +36,9 @@ function generateAssetTag(co) {
 function letterHeadHtml(co, title, refNo, dateIso, bodyHtml, opts = {}) {
   const showLogo = opts.showLogo !== false && !!co.logo;
   const showSig = !!opts.showSig;
+  const wmSrc = co.watermarkImg || co.logo || '';
+  const showWm = opts.showWm !== false && co.settings?.docWatermark !== false && !!wmSrc;
+  const wmOp = Math.min(0.18, Math.max(0.02, (Number(co.settings?.watermarkOpacity) || 6) / 100));
   const regParts = [];
   if (co.cin) regParts.push(`CIN: ${esc(co.cin)}`);
   if (co.gstin) regParts.push(`GSTIN: ${esc(co.gstin)}`);
@@ -46,6 +49,7 @@ function letterHeadHtml(co, title, refNo, dateIso, bodyHtml, opts = {}) {
 
   return `<div class="letter-a4" id="printableLetter">
     <div class="letter-inner">
+      ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="letter-wm" style="opacity:${wmOp.toFixed(2)}">` : ''}
       <div class="letter-hd">
         <div class="letter-hd-left">
           ${showLogo ? `<img src="${co.logo}" alt="${esc(co.name)} logo" class="letter-logo">` : ''}

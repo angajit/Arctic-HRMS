@@ -805,7 +805,7 @@ function savePayrollSettings(coId) {
 }
 
 /* Classic Old-School Formal A4 Payslip — Strictly Uses Onboarded Company Branding */
-let _psOpts = { showLogo: true, showCtc: true, showLeave: true, showSigSpace: false, showSig: true };
+let _psOpts = { showLogo: true, showWm: true, showCtc: true, showLeave: true, showSigSpace: false, showSig: true };
 
 function openPayslip(coId, empId, ym, zoom = 'fit') {
   const co = getCo(coId); const e = getEmp(co, empId); if (!co || !e) return;
@@ -898,6 +898,7 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
     </div>
     <div class="a4opts">
       <label><input type="checkbox" id="po_logo" ${_psOpts.showLogo ? 'checked' : ''}> Company Logo</label>
+      ${(co.watermarkImg || co.logo) ? `<label><input type="checkbox" id="po_wm" ${_psOpts.showWm && co.settings?.docWatermark !== false ? 'checked' : ''}> Watermark</label>` : ''}
       <label><input type="checkbox" id="po_ctc" ${_psOpts.showCtc ? 'checked' : ''}> Employer CTC</label>
       <label><input type="checkbox" id="po_lv" ${_psOpts.showLeave ? 'checked' : ''}> Leave Balance</label>
       <label><input type="checkbox" id="po_sigspace" ${_psOpts.showSigSpace ? 'checked' : ''}> Signature Space</label>
@@ -912,6 +913,7 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
     <div class="slip a4" style="transform:scale(${k})">
       <div class="ps-outer">
         <div class="ps-inner">
+          ${(_psOpts.showWm && co.settings?.docWatermark !== false && (co.watermarkImg || co.logo)) ? `<img src="${co.watermarkImg || co.logo}" alt="" aria-hidden="true" class="ps-wm" style="opacity:${Math.min(0.18, Math.max(0.02, (Number(co.settings?.watermarkOpacity) || 6) / 100)).toFixed(2)}">` : ''}
           <div class="ps-head">
             ${_psOpts.showLogo ? `<div class="ps-logo-slot ${co.logo ? '' : 'empty'}">
               ${co.logo ? `<img src="${co.logo}" alt="${esc(co.name)} logo">` : 'Company<br>Logo'}
@@ -1083,6 +1085,7 @@ function openPayslip(coId, empId, ym, zoom = 'fit') {
   </div>`);
 
   mk.querySelector('#po_logo')?.addEventListener('change', ev => { _psOpts.showLogo = ev.target.checked; reOpen(); });
+  mk.querySelector('#po_wm')?.addEventListener('change', ev => { _psOpts.showWm = ev.target.checked; reOpen(); });
   mk.querySelector('#po_ctc')?.addEventListener('change', ev => { _psOpts.showCtc = ev.target.checked; reOpen(); });
   mk.querySelector('#po_lv')?.addEventListener('change', ev => { _psOpts.showLeave = ev.target.checked; reOpen(); });
   mk.querySelector('#po_sigspace')?.addEventListener('change', ev => { _psOpts.showSigSpace = ev.target.checked; reOpen(); });

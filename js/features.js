@@ -762,6 +762,27 @@ function companySettingsFormHtml(co, canEdit = false) {
           ${co.signatureImg ? `<button type="button" class="b bad-g sm" onclick="removeCoSig('${co.id}')">${ic('trash')} Remove</button>` : ''}
         </div>` : ''}
       </div>
+      <div class="brand-upload-box" style="grid-column:1/-1">
+        <div>
+          <b class="sm-t">Background Watermark Logo (Transparent PNG Auto-Fit · Workspace &amp; A4 Documents)</b>
+          <div class="mu xs-t">Upload any PNG/JPG logo (white background is auto-removed cleanly) to render subtly behind the company workspace, A4 payslips &amp; formal HR letters.</div>
+        </div>
+        <div class="wm-settings-row">
+          <div class="brand-preview-frame wm-box">${(co.watermarkImg || co.logo) ? `<img src="${co.watermarkImg || co.logo}" alt="Watermark preview" id="wm_prev_img" style="opacity:${Math.min(0.45, Math.max(0.08, (Number(co.settings.watermarkOpacity) || 6) / 100 * 3)).toFixed(2)}">` : 'No Watermark Set'}</div>
+          <div class="wm-controls">
+            ${canEdit ? `<div class="row">
+              <label class="b pri sm">${ic('up')} Upload Watermark<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none" onchange="uploadCoWatermark('${co.id}',this)"></label>
+              ${co.logo && co.watermarkImg !== co.logo ? `<button type="button" class="b g sm" onclick="useLogoAsWatermark('${co.id}')">Use Company Logo</button>` : ''}
+              ${co.watermarkImg ? `<button type="button" class="b bad-g sm" onclick="removeCoWatermark('${co.id}')">${ic('trash')} Remove</button>` : ''}
+            </div>
+            <label class="chk-box mt8"><input type="checkbox" id="cs_bgwm" ${co.settings.bgWatermark ? 'checked' : ''}><span>Show watermark in portal workspace background</span></label>
+            <label class="chk-box"><input type="checkbox" id="cs_docwm" ${co.settings.docWatermark !== false ? 'checked' : ''}><span>Show watermark on printed A4 payslips &amp; HR letters</span></label>
+            <label class="lb mt8" style="max-width:280px">Watermark Opacity: <b id="cs_wmop_val" class="mono">${Math.min(18, Math.max(3, Number(co.settings.watermarkOpacity) || 6))}%</b>
+              <input type="range" id="cs_wmop" min="3" max="18" step="1" value="${Math.min(18, Math.max(3, Number(co.settings.watermarkOpacity) || 6))}" oninput="updateWmOpacityPreview(this.value)">
+            </label>` : `<div class="mu sm-t">Portal background: <b>${co.settings.bgWatermark ? 'Enabled' : 'Off'}</b> · A4 documents: <b>${co.settings.docWatermark !== false ? 'Enabled' : 'Off'}</b> · Opacity: <b>${Number(co.settings.watermarkOpacity) || 6}%</b></div>`}
+          </div>
+        </div>
+      </div>
     </div>
     ${canEdit ? `<label class="perm-item mt12"><input type="checkbox" id="cs_fpw" ${co.settings.forcePwChange ? 'checked' : ''}><span>Force password change on first login for newly created accounts</span></label>` : ''}
   </div>`;
@@ -778,6 +799,39 @@ function uploadCoLogo(coId, inp) {
 function removeCoLogo(coId) {
   const co = getCo(coId); if (!co) return;
   co.logo = ''; addCoAudit(co, 'Logo Removed', co.name); saveDB(); toast('Logo removed', 'ok'); render();
+}
+function uploadCoWatermark(coId, inp) {
+  const co = getCo(coId); const f = inp.files?.[0]; if (!co || !f) return;
+  prepareWatermarkPng(f, WM_MAX_W, WM_MAX_H, (dataUrl, meta) => {
+    co.watermarkImg = dataUrl;
+    co.settings.bgWatermark = true;
+    co.settings.docWatermark = true;
+    addCoAudit(co, 'Watermark Updated', `${f.name} (transparent ${meta.width}×${meta.height} PNG)`);
+    saveDB(); toast('Background watermark enabled & saved', 'ok'); render();
+  });
+}
+function useLogoAsWatermark(coId) {
+  const co = getCo(coId); if (!co || !co.logo) return;
+  co.watermarkImg = co.logo;
+  co.settings.bgWatermark = true;
+  co.settings.docWatermark = true;
+  addCoAudit(co, 'Watermark Enabled', 'Reused company logo as background watermark');
+  saveDB(); toast('Company logo enabled as background watermark', 'ok'); render();
+}
+function removeCoWatermark(coId) {
+  const co = getCo(coId); if (!co) return;
+  co.watermarkImg = '';
+  co.settings.bgWatermark = false;
+  addCoAudit(co, 'Watermark Removed', co.name);
+  saveDB(); toast('Background watermark removed', 'ok'); render();
+}
+function updateWmOpacityPreview(val) {
+  const lbl = document.getElementById('cs_wmop_val');
+  if (lbl) lbl.textContent = val + '%';
+  const prev = document.getElementById('wm_prev_img');
+  if (prev) prev.style.opacity = Math.min(0.45, Math.max(0.08, Number(val) / 100 * 3)).toFixed(2);
+  const bg = document.querySelector('.workspace-wm');
+  if (bg) bg.style.opacity = (Number(val) / 100).toFixed(2);
 }
 function uploadCoSig(coId, inp) {
   const co = getCo(coId); const f = inp.files?.[0]; if (!co || !f) return;
@@ -810,6 +864,12 @@ function saveCompanyProfile(coId) {
   co.settings.idPattern = g('cs_pat') || '{PREFIX}{SEQ}';
   co.settings.defaultPw = dpw;
   co.settings.forcePwChange = !!document.getElementById('cs_fpw')?.checked;
+  const bgCb = document.getElementById('cs_bgwm');
+  if (bgCb) co.settings.bgWatermark = !!bgCb.checked;
+  const docCb = document.getElementById('cs_docwm');
+  if (docCb) co.settings.docWatermark = !!docCb.checked;
+  const opEl = document.getElementById('cs_wmop');
+  if (opEl) co.settings.watermarkOpacity = Math.min(18, Math.max(3, Number(opEl.value) || 6));
   addCoAudit(co, 'Company Profile Updated', co.name);
   saveDB(); toast('Company settings saved', 'ok'); render();
 }
