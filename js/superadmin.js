@@ -136,6 +136,7 @@ function saCompaniesV() {
           <td><span class="pill ${c.status}">${c.status}</span></td>
           <td class="n">
             <button class="b sa sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
+            <button class="b bad-g sm" title="Delete Organization" aria-label="Delete ${esc(c.name)}" onclick="deleteCompanyPrompt('${c.id}')">${ic('trash', 'i sm')}</button>
           </td>
         </tr>`;
       }).join('')}</tbody>
@@ -153,7 +154,7 @@ function openOnboardWizard() {
     gstin: '', cin: '', pan: '', tan: '', pfCode: '', esicCode: '', logo: '',
     defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
     forcePwChange: DB.platform.forceFirstLoginPwChange,
-    idPattern: '{PREFIX}{SEQ3}',
+    idPattern: '{PREFIX}{SEQ}',
     modules: { ...DB.platform.defaultModules },
     adminName: '', adminUsername: '', adminEmail: '',
     initDepts: 'Operations, Human Resources, Finance & Accounts'
@@ -185,7 +186,7 @@ function renderOnboardWizard() {
       <label class="lb">Company Name *<input id="wz_name" value="${esc(w.name)}" placeholder="e.g. Horizon Logistics"></label>
       <label class="lb">Legal Entity Name *<input id="wz_legal" value="${esc(w.legal)}" placeholder="e.g. Horizon Logistics Pvt Ltd"></label>
       <label class="lb">Industry<input id="wz_ind" value="${esc(w.industry)}"></label>
-      <label class="lb">Employee ID Prefix *<input id="wz_pref" value="${esc(w.prefix)}" placeholder="e.g. HRZ (2-6 chars)" style="text-transform:uppercase"></label>
+      <label class="lb">Short ID Prefix *<input id="wz_pref" value="${esc(w.prefix)}" placeholder="e.g. HL (gives HL1, HL2)" maxlength="6" style="text-transform:uppercase"></label>
       <label class="lb">Company Email Domain<input id="wz_dom" value="${esc(w.domain)}" placeholder="e.g. horizon.in"></label>
       <label class="lb">Company Email<input id="wz_em" type="email" value="${esc(w.email)}" placeholder="hr@horizon.in"></label>
       <label class="lb">Phone / Landline<input id="wz_ph" value="${esc(w.phone)}"></label>
@@ -212,13 +213,22 @@ function renderOnboardWizard() {
       <div class="brand-preview-frame logo-box" id="wz_logo_prev">${w.logo ? `<img src="${w.logo}" alt="Logo preview">` : '320 × 120 PNG'}</div>
     </div>`;
   } else if (w.step === 2) {
+    const sampleP = w.prefix || 'E';
     body = `<div class="fg mb16">
-      <label class="lb">Auto Employee ID Pattern<input id="wz_pat" value="${esc(w.idPattern)}"><span class="hint">Short default: {PREFIX}{SEQ3} &rarr; e.g. HRZ001. Tokens: {PREFIX}, {SEQ}, {SEQ2}, {SEQ3}, {SEQ4}, {YY}, {YYYY}</span></label>
-      <label class="lb">Default Temp Password (min 8 chars)<input id="wz_dpw" value="${esc(w.defaultPw)}"></label>
-      <label class="lb span2">Initial Departments (comma-separated)<input id="wz_depts" value="${esc(w.initDepts)}" placeholder="Operations, HR, Finance, Engineering"></label>
+      <label class="lb">Easy ID Format Preset
+        <select onchange="document.getElementById('wz_pat').value=this.value;document.getElementById('wz_id_prev').textContent=formatEmpId(this.value,'${esc(sampleP)}',1)+', '+formatEmpId(this.value,'${esc(sampleP)}',2)">
+          ${EMP_ID_PRESETS.map(([pat, lbl]) => `<option value="${esc(pat)}" ${w.idPattern === pat ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+        </select>
+      </label>
+      <label class="lb">ID Pattern (Preview: <b id="wz_id_prev" class="mono">${esc(formatEmpId(w.idPattern, sampleP, 1))}, ${esc(formatEmpId(w.idPattern, sampleP, 2))}</b>)
+        <input id="wz_pat" value="${esc(w.idPattern)}" oninput="document.getElementById('wz_id_prev').textContent=formatEmpId(this.value,'${esc(sampleP)}',1)+', '+formatEmpId(this.value,'${esc(sampleP)}',2)">
+        <span class="hint">Tokens: {PREFIX}, {SEQ}, {SEQ2}, {SEQ3}, {YY}</span>
+      </label>
+      <label class="lb">Default Temp Password (min ${minPwLen()} chars)<input id="wz_dpw" value="${esc(w.defaultPw)}"></label>
+      <label class="lb">Initial Departments (comma-separated)<input id="wz_depts" value="${esc(w.initDepts)}" placeholder="Operations, HR, Finance"></label>
     </div>
     <label class="perm-item mb16"><input type="checkbox" id="wz_force" ${w.forcePwChange ? 'checked' : ''}><span>Force password change on first login for new users/employees</span></label>
-    <div class="mb12"><b>Enabled Modules for This Company</b><div class="mu sm-t">Super Admin can modify these anytime inside Company Detail.</div></div>
+    <div class="mb12"><b>Enabled Modules for This Company</b><div class="mu sm-t">Super Admin can modify these anytime inside Organization Detail.</div></div>
     <div class="perm-grid">${ALL_MODULES.map(m => `<label class="perm-item"><input type="checkbox" class="wz_mod" value="${m.key}" ${w.modules[m.key] !== false ? 'checked' : ''}><span>${esc(m.label)} <span class="mu xs-t">(${m.grp})</span></span></label>`).join('')}</div>`;
   } else {
     const autoUser = w.adminUsername || (w.prefix.toLowerCase() + '.admin');
@@ -233,13 +243,13 @@ function renderOnboardWizard() {
     <div class="card flush"><div class="tw"><table class="compact">
       <tr><td class="mu" style="width:36%">Company</td><td><b>${esc(w.name)}</b> (${esc(w.legal)})</td></tr>
       <tr><td class="mu">Location</td><td>${esc(w.city)}, ${esc(w.state)} ${esc(w.pin)}</td></tr>
-      <tr><td class="mu">Employee ID Format</td><td><span class="code-tag">${esc(formatEmpId(w.idPattern, w.prefix || 'CMP', 1))}</span></td></tr>
+      <tr><td class="mu">Employee ID Format</td><td><span class="code-tag">${esc(formatEmpId(w.idPattern, w.prefix || 'E', 1))}</span>, <span class="code-tag">${esc(formatEmpId(w.idPattern, w.prefix || 'E', 2))}</span></td></tr>
       <tr><td class="mu">Enabled Modules</td><td><b>${modCount} / ${ALL_MODULES.length}</b> modules enabled</td></tr>
       <tr><td class="mu">Initial Departments</td><td>${esc(w.initDepts || 'None (can add later)')}</td></tr>
     </table></div></div>`;
   }
 
-  modal(`<div class="mhd"><div><h3>Onboard New Client Company</h3><div class="mu sm-t">Step ${w.step} of 3</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  modal(`<div class="mhd"><div><h3>Onboard New Organization</h3><div class="mu sm-t">Step ${w.step} of 3</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     ${stepper}
     ${body}
     <div class="mft">
@@ -253,7 +263,7 @@ function saveWizStep(nextStep) {
   const w = wizData;
   if (w.step === 1) {
     w.name = g('wz_name'); w.legal = g('wz_legal') || w.name; w.industry = g('wz_ind');
-    w.prefix = g('wz_pref').toUpperCase().replace(/[^A-Z0-9]/g, '') || w.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+    w.prefix = g('wz_pref').toUpperCase().replace(/[^A-Z0-9]/g, '') || w.name.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'E';
     w.domain = g('wz_dom').toLowerCase() || ((slugify(w.name).slice(0, 18) || 'company') + '.com');
     w.email = g('wz_em'); w.phone = g('wz_ph'); w.mobile = g('wz_mb');
     w.addr = g('wz_ad'); w.city = g('wz_ci'); w.state = g('wz_st'); w.pin = g('wz_pin');
@@ -264,7 +274,7 @@ function saveWizStep(nextStep) {
       return;
     }
   } else if (w.step === 2) {
-    w.idPattern = g('wz_pat') || '{PREFIX}{SEQ3}';
+    w.idPattern = g('wz_pat') || '{PREFIX}{SEQ}';
     w.defaultPw = g('wz_dpw') || DEFAULT_TEMP_PW;
     w.forcePwChange = !!document.getElementById('wz_force')?.checked;
     w.initDepts = g('wz_depts');

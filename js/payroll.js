@@ -428,7 +428,10 @@ function salaryStructuresHtml(co) {
   const canEdit = canPerm('editPayroll', co);
   const emps = co.emps.filter(e => visibleEmpIds(co).includes(e.id) && e.status !== 'Exited');
   return `<div class="card flush">
-    <div class="card-hd" style="padding:16px 18px 0"><div><h3>Master Salary Structures</h3><div class="mu sm-t">Base monthly components used to generate payroll every month.</div></div></div>
+    <div class="card-hd" style="padding:16px 18px 0">
+      <div><h3>Master Salary Structures</h3><div class="mu sm-t">Base monthly components used to generate payroll every month.</div></div>
+      ${canEdit && emps.length ? `<button class="b g sm" onclick="openMassIncrementModal('${co.id}')">${ic('up')} Mass Increment</button>` : ''}
+    </div>
     <div class="tw mt12"><table>
       <thead><tr><th>Employee</th><th class="n">Basic</th><th class="n">DA</th><th class="n">HRA</th><th class="n">Other Allow.</th><th class="n">PF / ESIC</th><th class="n">Est. Gross</th><th></th></tr></thead>
       <tbody>${emps.map(e => {
@@ -449,6 +452,74 @@ function salaryStructuresHtml(co) {
       }).join('') || '<tr><td colspan="8" class="mu">No employees yet.</td></tr>'}</tbody>
     </table></div>
   </div>`;
+}
+
+function openMassIncrementModal(coId) {
+  const co = getCo(coId); if (!co) return;
+  if (!canPerm('editPayroll', co) && !isSA()) { toast('Payroll edit permission required', 'err'); return; }
+  const depts = co.depts.filter(d => !d.archived);
+  const m = modal(`<div class="mhd"><div><h3>Mass Salary Increment</h3><div class="mu sm-t">Apply a percentage or flat basic pay revision to all active staff or a department.</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="fg">
+      <label class="lb">Target Group<select id="mi_dept"><option value="all">All Active Employees</option>${depts.map(d => `<option value="${d.id}">${esc(d.name)} (${esc(d.code)})</option>`).join('')}</select></label>
+      <label class="lb">Increment Mode<select id="mi_mode"><option value="pct">Percentage of Basic (%)</option><option value="flat">Flat Amount (₹ / month)</option></select></label>
+      <label class="lb">Increment Value *<input id="mi_val" type="number" min="0.1" step="0.5" placeholder="e.g. 10"></label>
+      <label class="lb">Effective Date<input id="mi_eff" type="date" value="${todayLocal()}"></label>
+      <label class="lb span2">Reason / Appraisal Cycle *<input id="mi_note" placeholder="e.g. Annual Appraisal FY 2026-27"></label>
+    </div>
+    <div class="callout info mt12" id="mi_prev">Choose target group and value to revise monthly basic pay across matching employees.</div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="mi_ok">Apply Increment</button></div>`);
+  const updatePrev = () => {
+    const dept = m.querySelector('#mi_dept').value;
+    const mode = m.querySelector('#mi_mode').value;
+    const val = Number(m.querySelector('#mi_val').value || 0);
+    const vis = visibleEmpIds(co);
+    const targets = co.emps.filter(e => vis.includes(e.id) && e.status !== 'Exited' && (dept === 'all' || e.deptId === dept));
+    const delta = targets.reduce((a, e) => a + Math.round(mode === 'pct' ? Number(e.salary?.basic || 0) * (val / 100) : val), 0);
+    m.querySelector('#mi_prev').innerHTML = targets.length
+      ? `Affects <b>${targets.length}</b> active employee(s).${val > 0 ? ` Estimated monthly basic increase: <b>+${inr(delta)}</b>.` : ''}`
+      : 'No active employees match the selected department.';
+  };
+  ['mi_dept', 'mi_mode', 'mi_val'].forEach(id => m.querySelector('#' + id).addEventListener('input', updatePrev));
+  updatePrev();
+  m.querySelector('#mi_ok').onclick = () => {
+    const res = applyMassIncrement(coId, {
+      deptId: m.querySelector('#mi_dept').value,
+      mode: m.querySelector('#mi_mode').value,
+      value: Number(m.querySelector('#mi_val').value || 0),
+      effectiveDate: m.querySelector('#mi_eff').value || todayLocal(),
+      note: m.querySelector('#mi_note').value.trim()
+    });
+    if (!res.ok) { toast(res.error, 'err'); return; }
+    m.remove();
+    toast(`Updated ${res.count} employee(s) (+${inr(res.totalDelta)}/mo basic)`, 'ok');
+    render();
+  };
+}
+
+function applyMassIncrement(coId, { deptId = 'all', mode = 'pct', value = 0, effectiveDate = todayLocal(), note = '' } = {}) {
+  const co = getCo(coId); if (!co) return { ok: false, error: 'Company not found' };
+  const val = Number(value);
+  if (!(val > 0)) return { ok: false, error: 'Enter a positive increment value' };
+  if (mode === 'pct' && val > 200) return { ok: false, error: 'Percentage increment capped at 200%' };
+  const reason = (note || 'Mass Salary Revision').trim();
+  const vis = visibleEmpIds(co);
+  const targets = co.emps.filter(e => vis.includes(e.id) && e.status !== 'Exited' && (deptId === 'all' || e.deptId === deptId));
+  if (!targets.length) return { ok: false, error: 'No matching active employees' };
+  let totalDelta = 0;
+  targets.forEach(e => {
+    if (!e.salary) e.salary = {};
+    const oldB = Math.max(0, Number(e.salary.basic || 0));
+    const inc = Math.round(mode === 'pct' ? oldB * (val / 100) : val);
+    const newB = oldB + inc;
+    e.salary.basic = newB;
+    totalDelta += inc;
+    if (!Array.isArray(e.hist)) e.hist = [];
+    e.hist.push({ d: effectiveDate, t: 'Mass Increment', n: `Basic ${inr(oldB)} → ${inr(newB)} (${mode === 'pct' ? '+' + val + '%' : '+' + inr(val)}) · ${reason}` });
+  });
+  const scopeLbl = deptId === 'all' ? 'All Active Staff' : (getDept(co, deptId)?.name || deptId);
+  addCoAudit(co, 'Mass Salary Increment', `${scopeLbl}: ${targets.length} emp(s), ${mode === 'pct' ? '+' + val + '%' : '+' + inr(val)} (+${inr(totalDelta)}/mo) — ${reason}`);
+  saveDB();
+  return { ok: true, count: targets.length, totalDelta };
 }
 
 function openEmpSalaryModal(coId, empId) {

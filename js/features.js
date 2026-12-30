@@ -171,6 +171,9 @@ function openEmpFormModal(coId, empId = null) {
       <label class="lb">PAN<input id="ef_pan" value="${esc(e?.pan || '')}" style="text-transform:uppercase"></label>
       <label class="lb">UAN / PF No.<input id="ef_uan" value="${esc(e?.uan || '')}"></label>
       <label class="lb">ESIC No.<input id="ef_esic" value="${esc(e?.esicNo || '')}"></label>
+      <label class="lb">Family / Nominee<input id="ef_nom" value="${esc(e?.nominee || '')}" placeholder="Name & relationship"></label>
+      <label class="lb">Education / Qualification<input id="ef_edu" value="${esc(e?.education || '')}" placeholder="e.g. B.Tech, MBA"></label>
+      <label class="lb">Previous Employer<input id="ef_prev" value="${esc(e?.prevEmployer || '')}" placeholder="Company & last role"></label>
       <label class="lb span2">Address<input id="ef_addr" value="${esc(e?.addr || '')}"></label>
     </div>
     ${!e ? `<div class="callout info mt12">${ic('key')}<div>Employee can sign in with <b>${esc(previewCode)}</b> or their email using temporary password <span class="code-tag">${esc(co.settings.defaultPw)}</span>${co.settings.forcePwChange ? ' (forced password change on first login)' : ''}.</div></div>` : ''}
@@ -205,7 +208,8 @@ function openEmpFormModal(coId, empId = null) {
       bloodGroup: g('ef_bg'), emg: g('ef_emg'),
       bankName: g('ef_bn'), bank: g('ef_bk'),
       ifsc: g('ef_ifsc').toUpperCase(), pan: g('ef_pan').toUpperCase(),
-      uan: g('ef_uan'), esicNo: g('ef_esic'), addr: g('ef_addr')
+      uan: g('ef_uan'), esicNo: g('ef_esic'), addr: g('ef_addr'),
+      nominee: g('ef_nom'), education: g('ef_edu'), prevEmployer: g('ef_prev')
     };
     if (e) {
       Object.assign(e, common, { email: (g('ef_email') || e.email).toLowerCase() });
@@ -275,6 +279,8 @@ function openEmpProfileModal(coId, empId) {
     <div class="lb">Location / DOB<span style="color:var(--tx)">${esc(e.workLocation || '—')} · ${e.dob ? dateLabel(e.dob) : '—'}</span></div>
     <div class="lb">Bank & IFSC<span style="color:var(--tx)">${esc(e.bank || '—')} ${e.ifsc ? '/ ' + esc(e.ifsc) : ''}</span></div>
     <div class="lb">PAN / UAN<span style="color:var(--tx)">${esc(e.pan || '—')} / ${esc(e.uan || '—')}</span></div>
+    <div class="lb">Family / Nominee<span style="color:var(--tx)">${esc(e.nominee || '—')}</span></div>
+    <div class="lb">Education / Prev. Employer<span style="color:var(--tx)">${esc(e.education || '—')}${e.prevEmployer ? ' · ' + esc(e.prevEmployer) : ''}</span></div>
     ${canSal ? `<div class="lb">Monthly Basic<span style="color:var(--tx);font-weight:700">${inr(e.salary?.basic)}</span></div><div class="lb">Est. Net (${monthLocal()})<span style="color:var(--ok);font-weight:700">${inr(c.net)}</span></div>` : ''}
   </div>
   <div class="g4 mb12">
@@ -467,8 +473,9 @@ function expV() {
   const ids = visibleEmpIds(co);
   const me = curEmp();
   const list = co.expenses.filter(x => ids.includes(x.empId)).slice().reverse();
+  const canPayExp = canPerm('disbursePayroll', co) || canPerm('approveExp', co) || isSA();
   return `<div class="top">
-    <div><h2>Expenses & Reimbursements</h2><div class="sub">Submit claims with review & approval workflow — approved claims sync into payroll</div></div>
+    <div><h2>Expenses & Reimbursements</h2><div class="sub">Submit claims with review & approval workflow — approved claims sync into payroll or can be marked paid directly</div></div>
     ${me ? `<button class="b pri" onclick="openNewExpenseModal()">${ic('plus')} New Expense Claim</button>` : ''}
   </div>
   <div class="card flush"><div class="tw"><table>
@@ -482,12 +489,28 @@ function expV() {
         <td class="mono">${esc(x.billNo || '—')}</td>
         <td class="wrap">${esc(x.note || '—')}</td>
         <td class="n"><b>${inr(x.amount)}</b></td>
-        <td class="xs-t">${x.paidMonth ? `<span class="pill ok">Paid ${x.paidMonth}</span>` : '—'}</td>
+        <td class="xs-t">${x.paidMonth ? `<span class="pill ok">Paid ${esc(x.paidMonth)}</span>` : '—'}</td>
         <td><span class="pill ${x.status}">${esc(x.status)}</span></td>
-        <td class="n"><button class="b g sm" onclick="openApprovalDetail('expense','${x.id}')">Review</button></td>
+        <td class="n">${canPayExp && x.status === 'Approved' && !x.paidMonth ? `<button class="b ok sm" onclick="markExpensePaid('${x.id}')">Mark Paid</button> ` : ''}<button class="b g sm" onclick="openApprovalDetail('expense','${x.id}')">Review</button></td>
       </tr>`;
     }).join('') || '<tr><td colspan="9" class="mu">No expense claims yet.</td></tr>'}</tbody>
   </table></div></div>`;
+}
+
+function markExpensePaid(expId) {
+  const co = curCo(); if (!co) return;
+  if (!(canPerm('disbursePayroll', co) || canPerm('approveExp', co) || isSA())) {
+    toast('Reimbursement payout permission required', 'err'); return;
+  }
+  const x = (co.expenses || []).find(i => i.id === expId);
+  if (!x || x.status !== 'Approved' || x.paidMonth) return;
+  const ym = (typeof payMonth === 'string' && payMonth) ? payMonth : monthLocal();
+  x.paidMonth = ym;
+  if (!Array.isArray(x.history)) x.history = [];
+  x.history.push({ at: nowStamp(), by: currentActorName(), action: 'Reimbursed / Paid', note: `Marked paid for ${ym}` });
+  const e = getEmp(co, x.empId);
+  addCoAudit(co, 'Expense Paid', `${e?.code || x.empId} ${x.category} ${inr(x.amount)} (${ym})`);
+  saveDB(); toast(`Marked paid for ${ym}`, 'ok'); render();
 }
 
 function openNewExpenseModal() {
@@ -698,7 +721,7 @@ function companySettingsFormHtml(co, canEdit = false) {
       <label class="lb">Legal Entity Name *<input id="cs_legal" value="${esc(co.legal)}" ${ro}></label>
       <label class="lb">Industry<input id="cs_ind" value="${esc(co.industry)}" ${ro}></label>
       <label class="lb">Employee ID Prefix *<input id="cs_pref" value="${esc(co.prefix)}" ${ro} style="text-transform:uppercase"></label>
-      <label class="lb">ID Pattern<input id="cs_pat" value="${esc(co.settings.idPattern)}" ${ro}><span class="hint">Short default: {PREFIX}{SEQ3} (e.g. CMP001). Tokens: {PREFIX}, {SEQ}, {SEQ2}, {SEQ3}, {SEQ4}, {YY}, {YYYY}</span></label>
+      <label class="lb">ID Pattern${canEdit ? ` <select style="margin-bottom:6px" onchange="document.getElementById('cs_pat').value=this.value">${EMP_ID_PRESETS.map(([pat, lbl]) => `<option value="${esc(pat)}" ${co.settings.idPattern === pat ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}</select>` : ''}<input id="cs_pat" value="${esc(co.settings.idPattern)}" ${ro}><span class="hint">Shortest default: {PREFIX}{SEQ} (e.g. ${esc(formatEmpId(co.settings.idPattern, co.prefix, 1))}, ${esc(formatEmpId(co.settings.idPattern, co.prefix, 2))}). Tokens: {PREFIX}, {SEQ}, {SEQ2}, {SEQ3}, {YY}</span></label>
       <label class="lb">Email Domain<input id="cs_dom" value="${esc(co.domain)}" ${ro}></label>
       <label class="lb">Company Email<input id="cs_em" value="${esc(co.email)}" ${ro}></label>
       <label class="lb">Phone<input id="cs_ph" value="${esc(co.phone)}" ${ro}></label>
@@ -784,7 +807,7 @@ function saveCompanyProfile(coId) {
     gstin: g('cs_gst').toUpperCase(), cin: g('cs_cin').toUpperCase(), pan: g('cs_pan').toUpperCase(),
     tan: g('cs_tan').toUpperCase(), pfCode: g('cs_pf'), esicCode: g('cs_esic')
   });
-  co.settings.idPattern = g('cs_pat') || `${co.prefix}{SEQ3}`;
+  co.settings.idPattern = g('cs_pat') || '{PREFIX}{SEQ}';
   co.settings.defaultPw = dpw;
   co.settings.forcePwChange = !!document.getElementById('cs_fpw')?.checked;
   addCoAudit(co, 'Company Profile Updated', co.name);

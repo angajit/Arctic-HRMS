@@ -118,7 +118,7 @@ function defaultLeavePolicies() {
 
 function createEmptyCompany(overrides = {}) {
   const name = (overrides.name || 'New Company').trim();
-  const prefix = (overrides.prefix || name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'CMP');
+  const prefix = (overrides.prefix || name.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'E');
   const domain = (overrides.domain || (slugify(name).slice(0, 18) || 'company') + '.com').toLowerCase();
   const year = new Date().getFullYear();
   return {
@@ -154,7 +154,7 @@ function createEmptyCompany(overrides = {}) {
     settings: {
       defaultPw: overrides.defaultPw || (DB?.platform?.defaultPassword || DEFAULT_TEMP_PW),
       forcePwChange: overrides.forcePwChange !== undefined ? overrides.forcePwChange : true,
-      idPattern: `${prefix}{SEQ3}`,
+      idPattern: '{PREFIX}{SEQ}',
       currency: 'INR',
       fyStart: '04',
       ...(DB?.platform?.templates?.payroll || {
@@ -349,7 +349,7 @@ function ensureDB() {
     c.settings = {
       defaultPw: DB.platform.defaultPassword || DEFAULT_TEMP_PW,
       forcePwChange: true,
-      idPattern: `${c.prefix || 'CMP'}{SEQ3}`,
+      idPattern: '{PREFIX}{SEQ}',
       currency: 'INR', fyStart: '04',
       pfRate: 12, pfErRate: 12, pfCap: 15000, pfApplyCap: true,
       esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
@@ -440,7 +440,7 @@ function ensureEmpBalances(co, empId) {
 
 function generateEmpCode(co) {
   co.empSeq = (Number(co.empSeq) || 0) + 1;
-  return formatEmpId(co.settings.idPattern || '{PREFIX}{SEQ3}', co.prefix || 'CMP', co.empSeq);
+  return formatEmpId(co.settings.idPattern || '{PREFIX}{SEQ}', co.prefix || 'E', co.empSeq);
 }
 
 function addPlatformAudit(action, detail) {

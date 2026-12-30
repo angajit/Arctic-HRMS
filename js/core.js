@@ -378,13 +378,21 @@ function withBuffer(msg, fn, delayMs = 260) {
   }, delayMs);
 }
 
-/* Short Employee ID formatter (default pattern: {PREFIX}{SEQ3} -> e.g. CMP001) */
+/* Ultra-short Employee ID formatter (default: {PREFIX}{SEQ} -> e.g. AC1, AC2, AC10) */
+const EMP_ID_PRESETS = [
+  ['{PREFIX}{SEQ}', 'Shortest (e.g. AC1, AC2, AC10)'],
+  ['{PREFIX}{SEQ2}', '2-Digit (e.g. AC01, AC02)'],
+  ['{PREFIX}{SEQ3}', '3-Digit (e.g. AC001, AC002)'],
+  ['E{SEQ}', 'Simple E-Number (e.g. E1, E2)'],
+  ['{SEQ}', 'Numbers Only (e.g. 1, 2, 3)'],
+  ['{SEQ3}', '3-Digit Numbers (e.g. 001, 002)']
+];
 function formatEmpId(pattern, prefix, seq) {
-  const p = String(prefix || 'EMP').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'EMP';
+  const p = String(prefix || 'E').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'E';
   const n = Math.max(1, Number(seq) || 1);
   const yyyy = String(new Date().getFullYear());
   const yy = yyyy.slice(-2);
-  return String(pattern || '{PREFIX}{SEQ3}')
+  return String(pattern || '{PREFIX}{SEQ}')
     .replace('{PREFIX}', p)
     .replace('{YYYY}', yyyy)
     .replace('{YY}', yy)
