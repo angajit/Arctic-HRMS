@@ -379,7 +379,7 @@ function loginView() {
           <label class="lb login-lb">Employee ID, Username or Email
             <div class="inp-wrap">
               <span class="l-ic">${ic('usr')}</span>
-              <input id="login_id" value="${esc(remId)}" placeholder="e.g. APX001 or name@company.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+              <input id="login_id" value="${esc(remId)}" placeholder="e.g. EMP001 or name@company.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
             </div>
           </label>
 

@@ -12,28 +12,13 @@ function openSACompanyDetail(coId, subTab = 'overview') {
   render();
 }
 
-function enterCompanyWorkspace(coId, targetTab = 'dash') {
-  if (!isSA() || !getCo(coId)) return;
-  const coName = getCo(coId).name;
-  withBuffer(`Opening ${coName}...`, () => {
-    SESS.viewingCompanyId = coId;
-    tab = targetTab || 'dash';
-    saveDB();
-    closeAll();
-    toast(`Entered workspace: ${coName}`, 'ok');
-    render();
-  }, 280);
-}
-
 function exitCompanyWorkspace() {
   if (!isSA()) return;
-  withBuffer('Returning to Super Admin Console...', () => {
-    SESS.viewingCompanyId = null;
-    tab = saSelectedCoId ? 'sa_co_detail' : 'sa_cos';
-    saveDB();
-    closeAll();
-    render();
-  }, 240);
+  SESS.viewingCompanyId = null;
+  tab = saSelectedCoId ? 'sa_co_detail' : 'sa_cos';
+  saveDB();
+  closeAll();
+  render();
 }
 
 function saDashV() {

@@ -378,7 +378,7 @@ function withBuffer(msg, fn, delayMs = 260) {
   }, delayMs);
 }
 
-/* Short Employee ID formatter (default pattern: {PREFIX}{SEQ3} -> e.g. APX001) */
+/* Short Employee ID formatter (default pattern: {PREFIX}{SEQ3} -> e.g. CMP001) */
 function formatEmpId(pattern, prefix, seq) {
   const p = String(prefix || 'EMP').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'EMP';
   const n = Math.max(1, Number(seq) || 1);
