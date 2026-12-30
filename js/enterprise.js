@@ -593,140 +593,416 @@ function exportIssuedLettersCSV() {
 }
 
 /* =========================================================================
-   EMPLOYEE CR-80 ID CARD GENERATOR (Front & Back + Bulk Print + Photo)
+   OFFICIAL EMPLOYEE ID CARD GENERATOR (Reference Portrait + CR-80 + Generate Animation)
    ========================================================================= */
-function buildIdCardPairHtml(co, emp, opts = {}) {
-  const orient = opts.orient === 'v' ? 'v' : 'h';
+let idCardLayout = 'portrait', idCardAccent = '#A91D22', idCardShowLogo = true, idCardShowBack = true, idCardDeptLine = '', idCardLastGeneratedId = '';
+let _idGenTimer = null;
+
+function fmtDobSlash(iso) {
+  if (!iso) return '—';
+  const parts = String(iso).split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return dateLabel(iso);
+}
+
+function idGeoCornerSvg() {
+  return `<svg class="ido-hex" viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M0 0L24 14L48 0M24 14V42L48 56L72 42V14L48 0M48 56V84L24 98L0 84V56L24 42M72 42L96 56L120 42V14L96 0L72 14M96 56V84L72 98L48 84M120 42L144 56L168 42V14L144 0L120 14M0 28L24 14M72 14L96 28L120 14M96 28V56M24 70L48 56M48 28L72 42M120 14L144 28L168 14" stroke="#94A3B8" stroke-opacity="0.42" stroke-width="0.9"/>
+  </svg>`;
+}
+
+function idSideArcsSvg() {
+  return `<svg class="ido-arcs" viewBox="0 0 90 180" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M-20 10C52 38 64 118 32 174" stroke="#94A3B8" stroke-opacity="0.28" stroke-width="1"/>
+    <path d="M-12 22C46 48 54 116 26 168" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="1"/>
+    <path d="M-4 34C40 58 44 114 20 162" stroke="#94A3B8" stroke-opacity="0.18" stroke-width="1"/>
+    <path d="M4 46C34 68 34 112 14 156" stroke="#94A3B8" stroke-opacity="0.14" stroke-width="1"/>
+  </svg>`;
+}
+
+function buildOfficialPortraitCardHtml(co, emp, opts = {}) {
+  const accent = /^#[0-9a-fA-F]{6}$/.test(opts.accent || '') ? opts.accent : '#A91D22';
   const validYears = Math.max(1, Number(opts.validYears) || 2);
-  const issueIso = todayLocal();
+  const issueIso = opts.issueDate || todayLocal();
   const validDate = parseLocalDate(issueIso);
   validDate.setFullYear(validDate.getFullYear() + validYears);
-  const validStr = formatLocalDate(validDate);
-  const dept = empDeptName(co, emp);
+  const validStr = opts.validThru || formatLocalDate(validDate);
+  const deptName = empDeptName(co, emp);
+  const deptSub = (opts.deptLine || '').trim() || (deptName && deptName !== '—' ? `DEPARTMENT OF ${deptName.toUpperCase()}` : 'OFFICIAL STAFF IDENTITY');
+  const locLine = (opts.locLine || emp.workLocation || [co.city, co.state].filter(Boolean).join(', ') || '').toUpperCase();
   const addrLine = [co.addr, co.city, co.state, co.pin].filter(Boolean).join(', ');
   const contactLine = [co.phone || co.mobile, co.email].filter(Boolean).join(' · ');
   const wmSrc = co.watermarkImg || co.logo || '';
+  const showLogo = opts.showLogo !== false && !!co.logo;
   const showWm = opts.showWm !== false && !!wmSrc;
   const showSig = opts.showSig !== false;
+  const includeBack = opts.showBack !== false;
   const photoHtml = emp.photo
-    ? `<img src="${emp.photo}" alt="${esc(emp.name)}" class="id-photo">`
-    : `<div class="id-photo id-photo-ph">${esc(initials(emp.name))}</div>`;
+    ? `<img src="${emp.photo}" alt="${esc(emp.name)}" class="ido-photo">`
+    : `<div class="ido-photo ido-photo-ph">${esc(initials(emp.name))}</div>`;
 
-  return `<div class="id-pair ${orient}">
-    <div class="id-card id-front ${orient}">
-      ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="id-wm">` : ''}
-      <div class="id-top">
-        ${co.logo ? `<img src="${co.logo}" alt="${esc(co.name)}" class="id-co-logo">` : ''}
-        <div class="id-co-txt">
-          <div class="id-co-name">${esc(co.name)}</div>
-          <div class="id-co-sub">EMPLOYEE IDENTITY CARD</div>
-        </div>
-      </div>
-      <div class="id-f-body">
-        <div class="id-photo-wrap">${photoHtml}</div>
-        <div class="id-f-info">
-          <div class="id-emp-name">${esc(emp.name)}</div>
-          <div class="id-emp-des">${esc(emp.des)}</div>
-          <div class="id-emp-id mono">${esc(emp.code)}</div>
-          <div class="id-meta-grid">
-            <div><span>DEPT</span><b>${esc(dept)}</b></div>
-            <div><span>DOJ</span><b>${esc(dateLabel(emp.doj))}</b></div>
-            <div><span>BLOOD</span><b>${esc(emp.bloodGroup || '—')}</b></div>
-            <div><span>VALID</span><b>${esc(dateLabel(validStr))}</b></div>
-          </div>
-        </div>
-      </div>
-      <div class="id-barcode-bar">${empBarcodeSvg(emp.code, 22)}<span class="mono">${esc(emp.code)}</span></div>
+  const front = `<div class="ido-card ido-front" style="--id-accent:${accent}">
+    ${idGeoCornerSvg()}
+    ${idSideArcsSvg()}
+    ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="ido-wm">` : ''}
+    <div class="ido-logo-wrap">
+      ${showLogo ? `<img src="${co.logo}" alt="${esc(co.name)}" class="ido-logo">` : `<div class="ido-logo-txt">${esc(co.prefix || initials(co.name))}</div>`}
     </div>
-
-    <div class="id-card id-back ${orient}">
-      ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="id-wm">` : ''}
-      <div class="id-top back">
-        <div class="id-co-txt">
-          <div class="id-co-name">${esc(co.legal || co.name)}</div>
-          <div class="id-co-sub">OFFICIAL EMPLOYEE CREDENTIAL</div>
-        </div>
+    <div class="ido-org-block">
+      <div class="ido-org-name">${esc(co.legal || co.name)}</div>
+      <div class="ido-org-dept">${esc(deptSub)}</div>
+      ${locLine ? `<div class="ido-org-loc">${esc(locLine)}</div>` : ''}
+    </div>
+    <div class="ido-title-rule">
+      <span class="ido-line"></span>
+      <span class="ido-badge">IDENTITY CARD</span>
+      <span class="ido-line"></span>
+    </div>
+    <div class="ido-photo-frame">${photoHtml}</div>
+    <table class="ido-kv">
+      <tr><td class="k">NAME</td><td class="c">:</td><td class="v">${esc(emp.name)}</td></tr>
+      <tr><td class="k">D.O.B.</td><td class="c">:</td><td class="v">${esc(fmtDobSlash(emp.dob))}</td></tr>
+      <tr><td class="k">GENDER</td><td class="c">:</td><td class="v">${esc(emp.gender || '—')}</td></tr>
+      <tr><td class="k">E-HRMS Code</td><td class="c">:</td><td class="v mono">${esc(emp.code)}</td></tr>
+      <tr><td class="k">DESIGNATION</td><td class="c">:</td><td class="v">${esc(emp.des)}</td></tr>
+    </table>
+    <div class="ido-sigs">
+      <div class="ido-sig-col">
+        ${showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Authorized Signatory" class="ido-sig-img">` : '<div class="ido-sig-gap"></div>'}
+        <div class="ido-sig-lbl">Authorized Signatory</div>
       </div>
-      <div class="id-b-body">
-        <div class="id-b-row"><span>DATE OF BIRTH</span><b>${emp.dob ? esc(dateLabel(emp.dob)) : '—'}</b></div>
-        <div class="id-b-row"><span>EMERGENCY</span><b>${esc(emp.emg || emp.phone || '—')}</b></div>
-        <div class="id-b-row"><span>LOCATION</span><b>${esc(emp.workLocation || co.city || 'Head Office')}</b></div>
-        <div class="id-b-row"><span>ISSUED ON</span><b>${esc(dateLabel(issueIso))}</b></div>
-        <div class="id-b-terms">
-          This card is the property of <b>${esc(co.legal || co.name)}</b> and is non-transferable. It must be carried on duty. If found, please return to HR / Administration.
-        </div>
-        ${addrLine ? `<div class="id-b-addr"><b>Reg. Office:</b> ${esc(addrLine)}</div>` : ''}
-        ${contactLine ? `<div class="id-b-addr">${esc(contactLine)}</div>` : ''}
-      </div>
-      <div class="id-b-foot">
-        <div class="id-sig-wrap">
-          ${showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Signatory" class="id-sig-img">` : '<div class="id-sig-gap"></div>'}
-          <div class="id-sig-line">Authorised Signatory</div>
-        </div>
-        <span class="id-foot-tag mono">${esc(co.prefix)} · HR DEPT</span>
+      <div class="ido-sig-col">
+        <div class="ido-sig-gap"></div>
+        <div class="ido-sig-lbl">Signature of Card Holder</div>
       </div>
     </div>
   </div>`;
+
+  if (!includeBack) return `<div class="id-pair official">${front}</div>`;
+
+  const back = `<div class="ido-card ido-back" style="--id-accent:${accent}">
+    ${idGeoCornerSvg()}
+    ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="ido-wm">` : ''}
+    <div class="ido-back-hd">
+      <div class="ido-org-name sm">${esc(co.legal || co.name)}</div>
+      <div class="ido-org-loc">OFFICIAL EMPLOYEE CREDENTIAL — BACK</div>
+    </div>
+    <div class="ido-title-rule">
+      <span class="ido-line"></span>
+      <span class="ido-badge">CARD DETAILS</span>
+      <span class="ido-line"></span>
+    </div>
+    <table class="ido-kv back-kv">
+      <tr><td class="k">CARD NO.</td><td class="c">:</td><td class="v mono">${esc(opts.cardNo || `${co.prefix}/ID/${emp.code}`)}</td></tr>
+      <tr><td class="k">DEPARTMENT</td><td class="c">:</td><td class="v">${esc(deptName)}</td></tr>
+      <tr><td class="k">DATE OF JOIN</td><td class="c">:</td><td class="v">${esc(fmtDobSlash(emp.doj))}</td></tr>
+      <tr><td class="k">BLOOD GROUP</td><td class="c">:</td><td class="v">${esc(emp.bloodGroup || '—')}</td></tr>
+      <tr><td class="k">EMERGENCY</td><td class="c">:</td><td class="v">${esc(emp.emg || emp.phone || '—')}</td></tr>
+      <tr><td class="k">ISSUED ON</td><td class="c">:</td><td class="v">${esc(fmtDobSlash(issueIso))}</td></tr>
+      <tr><td class="k">VALID THRU</td><td class="c">:</td><td class="v"><b>${esc(fmtDobSlash(validStr))}</b></td></tr>
+    </table>
+    <div class="ido-terms">
+      <b>Instructions:</b> This Identity Card is the sole property of <b>${esc(co.legal || co.name)}</b> and is non-transferable. It must be displayed while on duty. Loss must be reported immediately to HR / Administration. If found, please return to the address below.
+    </div>
+    <div class="ido-back-addr">
+      ${addrLine ? `<div><b>Reg. Office:</b> ${esc(addrLine)}</div>` : ''}
+      ${contactLine ? `<div>${esc(contactLine)}</div>` : ''}
+    </div>
+    <div class="ido-barcode-wrap">
+      ${empBarcodeSvg(emp.code, 26)}
+      <div class="mono ido-bc-lbl">${esc(emp.code)}</div>
+    </div>
+  </div>`;
+
+  return `<div class="id-pair official">${front}${back}</div>`;
+}
+
+function buildIdCardPairHtml(co, emp, opts = {}) {
+  if (opts.layout === 'cr80h' || opts.orient === 'h') {
+    const validYears = Math.max(1, Number(opts.validYears) || 2);
+    const issueIso = opts.issueDate || todayLocal();
+    const validDate = parseLocalDate(issueIso);
+    validDate.setFullYear(validDate.getFullYear() + validYears);
+    const validStr = opts.validThru || formatLocalDate(validDate);
+    const dept = empDeptName(co, emp);
+    const addrLine = [co.addr, co.city, co.state, co.pin].filter(Boolean).join(', ');
+    const contactLine = [co.phone || co.mobile, co.email].filter(Boolean).join(' · ');
+    const wmSrc = co.watermarkImg || co.logo || '';
+    const showWm = opts.showWm !== false && !!wmSrc;
+    const showSig = opts.showSig !== false;
+    const photoHtml = emp.photo
+      ? `<img src="${emp.photo}" alt="${esc(emp.name)}" class="id-photo">`
+      : `<div class="id-photo id-photo-ph">${esc(initials(emp.name))}</div>`;
+
+    return `<div class="id-pair h">
+      <div class="id-card id-front h">
+        ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="id-wm">` : ''}
+        <div class="id-top">
+          ${opts.showLogo !== false && co.logo ? `<img src="${co.logo}" alt="${esc(co.name)}" class="id-co-logo">` : ''}
+          <div class="id-co-txt">
+            <div class="id-co-name">${esc(co.name)}</div>
+            <div class="id-co-sub">EMPLOYEE IDENTITY CARD</div>
+          </div>
+        </div>
+        <div class="id-f-body">
+          <div class="id-photo-wrap">${photoHtml}</div>
+          <div class="id-f-info">
+            <div class="id-emp-name">${esc(emp.name)}</div>
+            <div class="id-emp-des">${esc(emp.des)}</div>
+            <div class="id-emp-id mono">${esc(emp.code)}</div>
+            <div class="id-meta-grid">
+              <div><span>DEPT</span><b>${esc(dept)}</b></div>
+              <div><span>DOB</span><b>${esc(fmtDobSlash(emp.dob))}</b></div>
+              <div><span>BLOOD</span><b>${esc(emp.bloodGroup || '—')}</b></div>
+              <div><span>VALID</span><b>${esc(fmtDobSlash(validStr))}</b></div>
+            </div>
+          </div>
+        </div>
+        <div class="id-barcode-bar">${empBarcodeSvg(emp.code, 22)}<span class="mono">${esc(emp.code)}</span></div>
+      </div>
+      ${opts.showBack !== false ? `<div class="id-card id-back h">
+        ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="id-wm">` : ''}
+        <div class="id-top back">
+          <div class="id-co-txt">
+            <div class="id-co-name">${esc(co.legal || co.name)}</div>
+            <div class="id-co-sub">OFFICIAL EMPLOYEE CREDENTIAL</div>
+          </div>
+        </div>
+        <div class="id-b-body">
+          <div class="id-b-row"><span>CARD NO.</span><b class="mono">${esc(opts.cardNo || `${co.prefix}/ID/${emp.code}`)}</b></div>
+          <div class="id-b-row"><span>EMERGENCY</span><b>${esc(emp.emg || emp.phone || '—')}</b></div>
+          <div class="id-b-row"><span>LOCATION</span><b>${esc(emp.workLocation || co.city || 'Head Office')}</b></div>
+          <div class="id-b-row"><span>ISSUED ON</span><b>${esc(fmtDobSlash(issueIso))}</b></div>
+          <div class="id-b-terms">This card is the property of <b>${esc(co.legal || co.name)}</b> and is non-transferable. If found, please return to HR / Administration.</div>
+          ${addrLine ? `<div class="id-b-addr"><b>Reg. Office:</b> ${esc(addrLine)}</div>` : ''}
+          ${contactLine ? `<div class="id-b-addr">${esc(contactLine)}</div>` : ''}
+        </div>
+        <div class="id-b-foot">
+          <div class="id-sig-wrap">
+            ${showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Signatory" class="id-sig-img">` : '<div class="id-sig-gap"></div>'}
+            <div class="id-sig-line">Authorized Signatory</div>
+          </div>
+          <span class="id-foot-tag mono">${esc(co.prefix)} · HR DEPT</span>
+        </div>
+      </div>` : ''}
+    </div>`;
+  }
+  return buildOfficialPortraitCardHtml(co, emp, opts);
+}
+
+function generateIdCardRecord(coId, empId, opts = {}) {
+  const co = getCo(coId); const emp = getEmp(co, empId);
+  if (!co || !emp) return { ok: false, error: 'Employee not found' };
+  const issueDate = todayLocal();
+  const validYears = Math.max(1, Number(opts.validYears) || 2);
+  const vd = parseLocalDate(issueIsoOr(issueDate));
+  vd.setFullYear(vd.getFullYear() + validYears);
+  const validThru = formatLocalDate(vd);
+  if (!Array.isArray(co.issuedIdCards)) co.issuedIdCards = [];
+  const cardNo = `${co.prefix || 'ID'}/ID/${new Date().getFullYear()}/${emp.code}`;
+  const layout = opts.layout === 'cr80h' ? 'cr80h' : 'portrait';
+  const htmlSnapshot = buildIdCardPairHtml(co, emp, {
+    ...opts, layout, cardNo, issueDate, validThru, validYears
+  });
+  // Mark any previous active card for this employee as Superseded
+  co.issuedIdCards.forEach(c => {
+    if (c.empId === emp.id && c.status === 'Active') c.status = 'Superseded';
+  });
+  const rec = {
+    id: uid('idc'),
+    cardNo,
+    empId: emp.id,
+    empCode: emp.code,
+    empName: emp.name,
+    des: emp.des,
+    deptName: empDeptName(co, emp),
+    layout,
+    accent: opts.accent || '#A91D22',
+    issueDate,
+    validThru,
+    issuedAt: nowStamp(),
+    issuedBy: currentActorName(),
+    status: 'Active',
+    htmlSnapshot
+  };
+  co.issuedIdCards.push(rec);
+  if (!Array.isArray(emp.hist)) emp.hist = [];
+  emp.hist.push({ d: issueDate, t: 'ID Card Generated', n: `Card ${cardNo} (${layout === 'portrait' ? 'Official Portrait' : 'CR-80 Horizontal'}) valid thru ${validThru}` });
+  addCoAudit(co, 'ID Card Generated', `${emp.code} (${cardNo})`);
+  saveDB();
+  return { ok: true, card: rec };
+}
+function issueIsoOr(d) { return d || todayLocal(); }
+
+function triggerGenerateIdCard(coId, empId, targetStageId = 'idCardPrintArea', reopenModal = false) {
+  const co = getCo(coId); const emp = getEmp(co, empId);
+  if (!co || !emp) return;
+  const stage = document.getElementById(targetStageId);
+  if (!stage) return;
+  const opts = {
+    layout: idCardLayout,
+    accent: idCardAccent,
+    validYears: idCardValidYears,
+    deptLine: idCardDeptLine,
+    showLogo: idCardShowLogo,
+    showWm: idCardShowWm,
+    showSig: idCardShowSig,
+    showBack: idCardShowBack
+  };
+  clearTimeout(_idGenTimer);
+  stage.innerHTML = `<div class="id-gen-anim">
+    <div class="id-gen-card-sk">
+      <div class="sk-scan"></div>
+      <div class="sk-icon">${ic('shield', 'i lg')}</div>
+      <div class="sk-title">Generating Official ID Card</div>
+      <div class="sk-sub mono">${esc(emp.code)} · ${esc(emp.name)}</div>
+      <div class="sk-bar"><span id="id_gen_fill"></span></div>
+      <div class="sk-steps">
+        <div class="sk-st on" id="id_st_1">1. Verifying employee profile &amp; photo</div>
+        <div class="sk-st" id="id_st_2">2. Applying ${esc(co.name)} branding &amp; seals</div>
+        <div class="sk-st" id="id_st_3">3. Rendering card &amp; syncing to portal</div>
+      </div>
+    </div>
+  </div>`;
+  setTimeout(() => {
+    const f = document.getElementById('id_gen_fill'); if (f) f.style.width = '42%';
+    document.getElementById('id_st_2')?.classList.add('on');
+  }, 260);
+  setTimeout(() => {
+    const f = document.getElementById('id_gen_fill'); if (f) f.style.width = '82%';
+    document.getElementById('id_st_3')?.classList.add('on');
+  }, 580);
+  _idGenTimer = setTimeout(() => {
+    const f = document.getElementById('id_gen_fill'); if (f) f.style.width = '100%';
+    const res = generateIdCardRecord(co.id, emp.id, opts);
+    if (!res.ok) { toast(res.error, 'err'); return; }
+    idCardLastGeneratedId = res.card.id;
+    toast(`ID Card ${res.card.cardNo} generated & synced`, 'ok');
+    if (reopenModal) {
+      stage.innerHTML = `<div class="id-reveal">${res.card.htmlSnapshot}</div>`;
+    } else {
+      render();
+      const s2 = document.getElementById(targetStageId);
+      if (s2) s2.querySelector('.id-pair')?.classList.add('id-reveal');
+    }
+  }, 950);
 }
 
 function idCardsTabHtml(co, me, canMgr) {
   const activeEmps = co.emps.filter(e => e.status !== 'Exited').sort((a, b) => a.name.localeCompare(b.name));
+  const allCards = (co.issuedIdCards || []).slice().reverse();
+
   if (!canMgr) {
     if (!me) return '<div class="empty">No employee profile linked to this account.</div>';
+    const myCard = allCards.find(c => c.empId === me.id && c.status === 'Active');
     return `<div class="card">
       <div class="row-b mb12 wrap g8">
-        <div><h3 style="margin:0">My Employee ID Card</h3><div class="xs mut">Printable CR-80 identity card (front &amp; back) issued by ${esc(co.name)}.</div></div>
+        <div><h3 style="margin:0">My Official ID Card</h3><div class="xs mut">Identity card generated &amp; issued by ${esc(co.name)} HR.</div></div>
         <div class="row g6">
-          <select onchange="idCardOrient=this.value;render()"><option value="h" ${idCardOrient === 'h' ? 'selected' : ''}>Horizontal (CR-80)</option><option value="v" ${idCardOrient === 'v' ? 'selected' : ''}>Vertical (Badge)</option></select>
-          <label class="b g sm">${ic('up')} Upload Photo<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${me.id}',this)"></label>
-          <button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(me.code)}')">${ic('printer')} Print ID Card</button>
+          <label class="b g sm">${ic('up')} ${me.photo ? 'Update Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${me.id}',this)"></label>
+          ${myCard ? `<button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(me.code)}')">${ic('printer')} Print ID Card</button>` : ''}
         </div>
       </div>
-      <div class="id-stage" id="idCardPrintArea">${buildIdCardPairHtml(co, me, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>
+      <div class="id-stage" id="idCardPrintArea">${myCard ? myCard.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>Upload your photo if needed — once HR generates your ID card, it will appear here automatically.</p></div></div>`}</div>
     </div>`;
   }
-  if (!activeEmps.length) return `<div class="card"><div class="empty">${ic('shield', 'i lg')}<div><b>No active employees yet</b><p>Add employees in the Employee Directory to generate CR-80 ID cards.</p></div></div></div>`;
+
+  if (!activeEmps.length) return `<div class="card"><div class="empty">${ic('shield', 'i lg')}<div><b>No active employees yet</b><p>Add employees in the Employee Directory to generate official ID cards.</p></div></div></div>`;
   if (!idCardEmpIdState || !activeEmps.some(e => e.id === idCardEmpIdState)) idCardEmpIdState = activeEmps[0].id;
   const selEmp = getEmp(co, idCardEmpIdState);
-  return `<div class="card">
+  const shownCard = allCards.find(c => c.id === idCardLastGeneratedId && c.empId === selEmp.id)
+    || allCards.find(c => c.empId === selEmp.id && c.status === 'Active');
+
+  return `<div class="card sec">
     <div class="row-b mb12 wrap g8">
-      <div><h3 style="margin:0">Employee ID Card Generator</h3><div class="xs mut">Standard CR-80 printable front &amp; back identity cards with photo, vector barcode, and company watermark.</div></div>
+      <div><h3 style="margin:0">Official ID Card Generator</h3><div class="xs mut">Configure layout &amp; branding, then click <b>Generate ID Card</b> to run verification, animate creation, and auto-sync to the employee's portal.</div></div>
       <div class="row g6">
         <button class="b g sm" onclick="printAllIdCards('${co.id}')">${ic('printer')} Bulk Print All (${activeEmps.length})</button>
-        <button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(selEmp.code)}')">${ic('printer')} Print Card</button>
+        ${shownCard ? `<button class="b g sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(selEmp.code)}')">${ic('printer')} Print Card</button>` : ''}
+        <button class="b pri sm" onclick="triggerGenerateIdCard('${co.id}','${selEmp.id}','idCardPrintArea',false)">${ic('shield')} ${shownCard ? 'Regenerate ID Card' : 'Generate ID Card'}</button>
       </div>
     </div>
     <div class="g4 mb12">
       <label class="f">Employee
-        <select onchange="idCardEmpIdState=this.value;render()">${activeEmps.map(e => `<option value="${esc(e.id)}" ${e.id === idCardEmpIdState ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select>
+        <select onchange="idCardEmpIdState=this.value;idCardLastGeneratedId='';render()">${activeEmps.map(e => `<option value="${esc(e.id)}" ${e.id === idCardEmpIdState ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select>
       </label>
-      <label class="f">Card Layout
-        <select onchange="idCardOrient=this.value;render()"><option value="h" ${idCardOrient === 'h' ? 'selected' : ''}>Horizontal (85.6 × 54 mm)</option><option value="v" ${idCardOrient === 'v' ? 'selected' : ''}>Vertical (54 × 85.6 mm)</option></select>
+      <label class="f">Card Design
+        <select onchange="idCardLayout=this.value;render()">
+          <option value="portrait" ${idCardLayout === 'portrait' ? 'selected' : ''}>Official Portrait (Vertical)</option>
+          <option value="cr80h" ${idCardLayout === 'cr80h' ? 'selected' : ''}>CR-80 Horizontal (Landscape)</option>
+        </select>
+      </label>
+      <label class="f">Accent Color
+        <select onchange="idCardAccent=this.value;render()">
+          <option value="#A91D22" ${idCardAccent === '#A91D22' ? 'selected' : ''}>Official Crimson (#A91D22)</option>
+          <option value="#102147" ${idCardAccent === '#102147' ? 'selected' : ''}>Corporate Navy (#102147)</option>
+          <option value="#0F766E" ${idCardAccent === '#0F766E' ? 'selected' : ''}>Medical Teal (#0F766E)</option>
+          <option value="#334155" ${idCardAccent === '#334155' ? 'selected' : ''}>Executive Slate (#334155)</option>
+        </select>
       </label>
       <label class="f">Validity (Years)
         <select onchange="idCardValidYears=Number(this.value)||2;render()">${[1, 2, 3, 5].map(y => `<option value="${y}" ${idCardValidYears === y ? 'selected' : ''}>${y} Year${y > 1 ? 's' : ''}</option>`).join('')}</select>
       </label>
-      <div class="row" style="align-items:flex-end;gap:8px">
+    </div>
+    <div class="g2 mb12">
+      <label class="f">Department Heading Override (optional)
+        <input value="${esc(idCardDeptLine)}" placeholder="Auto: DEPARTMENT OF ${esc((empDeptName(co, selEmp) || 'OPERATIONS').toUpperCase())}" oninput="idCardDeptLine=this.value">
+      </label>
+      <div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap">
         <label class="b g sm">${ic('up')} ${selEmp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${selEmp.id}',this)"></label>
-        ${selEmp.photo ? `<button class="b bad-g sm" onclick="removeEmpPhoto('${co.id}','${selEmp.id}')">${ic('trash', 'i sm')}</button>` : ''}
+        ${selEmp.photo ? `<button class="b bad-g sm" onclick="removeEmpPhoto('${co.id}','${selEmp.id}')">${ic('trash', 'i sm')} Remove Photo</button>` : ''}
       </div>
     </div>
-    <div class="row mb12" style="gap:16px">
+    <div class="row mb12" style="gap:16px;flex-wrap:wrap">
+      <label class="chk-box"><input type="checkbox" ${idCardShowLogo ? 'checked' : ''} onchange="idCardShowLogo=this.checked;render()"><span>Include Company Logo</span></label>
       <label class="chk-box"><input type="checkbox" ${idCardShowWm ? 'checked' : ''} onchange="idCardShowWm=this.checked;render()"><span>Include Watermark</span></label>
-      <label class="chk-box"><input type="checkbox" ${idCardShowSig ? 'checked' : ''} onchange="idCardShowSig=this.checked;render()"><span>Include Authorised Signatory</span></label>
+      <label class="chk-box"><input type="checkbox" ${idCardShowSig ? 'checked' : ''} onchange="idCardShowSig=this.checked;render()"><span>Include Signature PNG</span></label>
+      <label class="chk-box"><input type="checkbox" ${idCardShowBack ? 'checked' : ''} onchange="idCardShowBack=this.checked;render()"><span>Include Back Side</span></label>
     </div>
-    <div class="id-stage" id="idCardPrintArea">${buildIdCardPairHtml(co, selEmp, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>
+    <div class="id-stage" id="idCardPrintArea">
+      ${shownCard ? shownCard.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>Ready to generate ID card for ${esc(selEmp.name)} (${esc(selEmp.code)})</b><p>Select options above and click <b>Generate ID Card</b> to create, animate, and auto-sync the official card.</p><button class="b pri mt8" onclick="triggerGenerateIdCard('${co.id}','${selEmp.id}','idCardPrintArea',false)">${ic('shield')} Generate ID Card</button></div></div>`}
+    </div>
+  </div>
+  <div class="card flush">
+    <div class="card-hd" style="padding:14px 16px 10px"><h3>Issued ID Cards Register (${allCards.length})</h3></div>
+    ${allCards.length ? `<div class="tw"><table>
+      <thead><tr><th>Card No.</th><th>Employee</th><th>Layout</th><th>Issued On</th><th>Valid Thru</th><th>Status</th><th class="n">Action</th></tr></thead>
+      <tbody>${allCards.map(c => `<tr>
+        <td><span class="code-tag">${esc(c.cardNo)}</span></td>
+        <td><b>${esc(c.empName)}</b><div class="xs mut mono">${esc(c.empCode)} · ${esc(c.des)}</div></td>
+        <td class="xs">${c.layout === 'portrait' ? 'Official Portrait' : 'CR-80 Horizontal'}</td>
+        <td class="xs">${esc(c.issuedAt)}<div class="mut">${esc(c.issuedBy || '—')}</div></td>
+        <td class="xs">${esc(fmtDobSlash(c.validThru))}</td>
+        <td><span class="pill ${c.status === 'Active' ? 'ok' : 'mu'}">${esc(c.status)}</span></td>
+        <td class="n nowrap"><button class="b g sm" onclick="viewIssuedIdCard('${esc(c.id)}')">${ic('printer', 'i sm')} View / Print</button></td>
+      </tr>`).join('')}</tbody>
+    </table></div>` : `<div class="empty"><b>No ID cards generated yet</b><p>Generated employee cards appear here automatically and sync to each employee's portal.</p></div>`}
   </div>`;
+}
+
+function viewIssuedIdCard(cardId) {
+  const co = curCo(); if (!co) return;
+  const c = (co.issuedIdCards || []).find(x => x.id === cardId);
+  if (!c) { toast('ID card record not found', 'err'); return; }
+  modal(`<div class="mhd"><div><h3>Issued ID Card — ${esc(c.empName)} <span class="pill ${c.status === 'Active' ? 'ok' : 'mu'}">${esc(c.status)}</span></h3><div class="mu sm-t mono">${esc(c.cardNo)} · Issued ${esc(c.issuedAt)} · Valid thru ${esc(fmtDobSlash(c.validThru))}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="id-stage" id="idViewModalArea">${c.htmlSnapshot}</div>
+    <div class="mft">
+      <button class="b pri sm" onclick="printIdCardById('idViewModalArea','ID-${esc(c.empCode)}')">${ic('printer')} Print / Save PDF</button>
+      <button class="b g sm" onclick="closeM()">Close</button>
+    </div>`, 'lg');
 }
 
 function openIdCardModal(coId, empId) {
   const co = getCo(coId); const emp = getEmp(co, empId); if (!co || !emp) return;
-  const canEdit = canManageDocs(co) || canPerm('editEmp', co) || curEmp()?.id === emp.id;
-  modal(`<div class="mhd"><div><h3>Employee ID Card — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · ${esc(emp.des)} · CR-80 Front &amp; Back</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-    <div class="id-stage" id="idModalPrintArea">${buildIdCardPairHtml(co, emp, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>
+  const canGen = canManageDocs(co) || canPerm('editEmp', co);
+  const canPhoto = canGen || curEmp()?.id === emp.id;
+  const existing = (co.issuedIdCards || []).slice().reverse().find(c => c.empId === emp.id && c.status === 'Active');
+  modal(`<div class="mhd"><div><h3>Employee ID Card — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · ${esc(emp.des)} · Official Identity Card</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="id-stage" id="idModalPrintArea">${existing ? existing.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>${canGen ? 'Click <b>Generate ID Card</b> below to run verification, create the card, and sync it automatically.' : 'Ask HR to generate your official ID card.'}</p></div></div>`}</div>
     <div class="mft">
-      ${canEdit ? `<label class="b g sm">${ic('up')} ${emp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${emp.id}',this,true)"></label>` : ''}
-      <button class="b pri sm" onclick="printIdCardById('idModalPrintArea','ID-${esc(emp.code)}')">${ic('printer')} Print / Save PDF</button>
+      ${canPhoto ? `<label class="b g sm">${ic('up')} ${emp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${emp.id}',this,true)"></label>` : ''}
+      ${canGen ? `<button class="b pri sm" onclick="triggerGenerateIdCard('${co.id}','${emp.id}','idModalPrintArea',true)">${ic('shield')} ${existing ? 'Regenerate ID Card' : 'Generate ID Card'}</button>` : ''}
+      <button class="b g sm" onclick="printIdCardById('idModalPrintArea','ID-${esc(emp.code)}')">${ic('printer')} Print / Save PDF</button>
       <button class="b g sm" onclick="closeM()">Close</button>
     </div>`, 'lg');
 }
@@ -753,11 +1029,11 @@ function removeEmpPhoto(coId, empId) {
 
 function printIdCardById(elId, title = 'Employee ID Card') {
   const el = document.getElementById(elId); if (!el) return;
-  const win = window.open('', '_blank', 'width=920,height=640');
+  const win = window.open('', '_blank', 'width=920,height=720');
   if (!win) { window.print(); return; }
   win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
     <link rel="stylesheet" href="styles.css">
-    <style>body{background:#fff!important;margin:0;padding:18px;display:flex;justify-content:center}.id-card{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4;margin:10mm}body{padding:0}}</style>
+    <style>body{background:#fff!important;margin:0;padding:18px;display:flex;justify-content:center}.ido-card,.id-card{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4;margin:10mm}body{padding:0}}</style>
   </head><body>${el.innerHTML}<script>setTimeout(()=>window.print(),350);<\/script></body></html>`);
   win.document.close();
 }
@@ -768,10 +1044,10 @@ function printAllIdCards(coId) {
   if (!emps.length) return;
   const win = window.open('', '_blank', 'width=1024,height=780');
   if (!win) { toast('Allow popups to print bulk ID cards', 'err'); return; }
-  const html = emps.map(e => `<div class="id-cut-block">${buildIdCardPairHtml(co, e, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>`).join('');
+  const html = emps.map(e => `<div class="id-cut-block">${buildIdCardPairHtml(co, e, { layout: idCardLayout, accent: idCardAccent, deptLine: idCardDeptLine, validYears: idCardValidYears, showLogo: idCardShowLogo, showWm: idCardShowWm, showSig: idCardShowSig, showBack: idCardShowBack })}</div>`).join('');
   win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(co.name)} - Employee ID Cards</title>
     <link rel="stylesheet" href="styles.css">
-    <style>body{background:#fff!important;margin:0;padding:12px}.id-cut-block{border-bottom:1px dashed #94A3B8;padding:12px 0;page-break-inside:avoid;display:flex;justify-content:center}.id-card{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4;margin:8mm}body{padding:0}}</style>
+    <style>body{background:#fff!important;margin:0;padding:12px}.id-cut-block{border-bottom:1px dashed #94A3B8;padding:14px 0;page-break-inside:avoid;display:flex;justify-content:center}.ido-card,.id-card{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4;margin:8mm}body{padding:0}}</style>
   </head><body>${html}<script>setTimeout(()=>window.print(),450);<\/script></body></html>`);
   win.document.close();
 }

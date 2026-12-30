@@ -192,6 +192,7 @@ function createEmptyCompany(overrides = {}) {
     policies: [],
     documents: [],
     issuedLetters: [],
+    issuedIdCards: [],
     assets: [],
     assetRequests: [],
     reviewCycles: [],
@@ -402,6 +403,7 @@ function ensureDB() {
     c.policies = Array.isArray(c.policies) ? c.policies : [];
     c.documents = Array.isArray(c.documents) ? c.documents : [];
     c.issuedLetters = Array.isArray(c.issuedLetters) ? c.issuedLetters : [];
+    c.issuedIdCards = Array.isArray(c.issuedIdCards) ? c.issuedIdCards : [];
     c.assets = Array.isArray(c.assets) ? c.assets : [];
     c.assetRequests = Array.isArray(c.assetRequests) ? c.assetRequests : [];
     c.reviewCycles = Array.isArray(c.reviewCycles) ? c.reviewCycles : [];
