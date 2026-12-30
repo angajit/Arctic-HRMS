@@ -97,6 +97,31 @@ function printElementById(elId, docTitle = 'Document') {
 /* =========================================================================
    1. DOCUMENTS, POLICIES & FORMAL HR LETTERS (docsV)
    ========================================================================= */
+let letterQuery = '', idCardOrient = 'h', idCardEmpIdState = '', idCardValidYears = 2, idCardShowWm = true, idCardShowSig = true;
+
+const LETTER_TYPES = [
+  ['offer', 'Appointment / Offer Letter', 'APPT'],
+  ['confirmation', 'Confirmation Letter', 'CNF'],
+  ['promotion', 'Promotion Letter', 'PRM'],
+  ['increment', 'Increment / Revision Letter', 'INC'],
+  ['transfer', 'Transfer / Relocation Letter', 'TRF'],
+  ['employment', 'Employment Verification', 'EMP'],
+  ['bonafide', 'Bonafide / NOC Letter', 'NOC'],
+  ['salary', 'Salary Certificate', 'SAL'],
+  ['relieving', 'Experience & Relieving Letter', 'REL'],
+  ['termination', 'Termination Letter', 'TRM']
+];
+function letterTypeLabel(type) {
+  return (LETTER_TYPES.find(t => t[0] === type) || [type, 'HR Letter'])[1];
+}
+function letterTypeCode(type) {
+  return (LETTER_TYPES.find(t => t[0] === type) || [type, 'HR Letter', 'LTR'])[2];
+}
+function generateLetterRef(co, type) {
+  co.letterSeq = (Number(co.letterSeq) || 0) + 1;
+  return `${co.prefix || 'HR'}/${new Date().getFullYear()}/${letterTypeCode(type)}/${String(co.letterSeq).padStart(3, '0')}`;
+}
+
 function docsV() {
   const co = curCo();
   if (!co) return '';
@@ -104,14 +129,17 @@ function docsV() {
   const canMgr = canManageDocs(co);
   const policies = co.policies || [];
   const allDocs = co.documents || [];
+  const allIssued = co.issuedLetters || [];
   const visIds = visibleEmpIds(co);
   const visibleDocs = canMgr ? allDocs : allDocs.filter(d => d.empId === me?.id || visIds.includes(d.empId));
+  const visibleLetters = (canMgr ? allIssued : allIssued.filter(l => l.empId === me?.id)).slice().reverse();
   const pendingDocs = allDocs.filter(d => d.status === 'Pending Review').length;
 
   const tabs = [
     ['policies', `Policies (${policies.length})`, 'doc'],
     ['vault', canMgr ? `Document Vault (${visibleDocs.length}${pendingDocs ? ` · ${pendingDocs} pending` : ''})` : 'My Documents', 'folder'],
-    ...(canMgr ? [['letters', 'HR Letter Generator', 'printer']] : [])
+    ['letters', canMgr ? `Issued Letters (${allIssued.length})` : `My Issued Letters (${visibleLetters.length})`, 'printer'],
+    ['idcards', canMgr ? 'ID Cards' : 'My ID Card', 'shield']
   ];
   if (!tabs.some(t => t[0] === docsSubTab)) docsSubTab = tabs[0][0];
 
@@ -166,7 +194,7 @@ function docsV() {
     </div>
     <div class="card">
       <div class="row-b mb12 wrap g8">
-        <div><h3 style="margin:0">${canMgr ? 'Employee Document Vault' : 'My Uploaded Documents'}</h3><div class="xs mut">KYC records, certificates, bank proofs, and expiry tracking.</div></div>
+        <div><h3 style="margin:0">${canMgr ? 'Employee Document Vault' : 'My Uploaded Documents'}</h3><div class="xs mut">KYC records, certificates, issued HR letters, bank proofs, and expiry tracking.</div></div>
         <div class="row g6">
           ${canMgr ? `<button class="b g sm" onclick="exportDocsCSV()">${ic('dl')} Export CSV</button>` : ''}
           <button class="b sm" onclick="openDocUploadModal()">${ic('plus')} Add Document</button>
@@ -178,7 +206,7 @@ function docsV() {
           const emp = getEmp(co, d.empId);
           const daysLeft = d.expiryDate ? daysBetweenLocal(todayLocal(), d.expiryDate) : null;
           const expHtml = !d.expiryDate ? '—' : daysLeft < 0 ? `<span class="bad-t">Expired (${esc(dateLabel(d.expiryDate))})</span>` : daysLeft <= 30 ? `<span class="warn-t">${esc(dateLabel(d.expiryDate))} (${daysLeft}d)</span>` : esc(dateLabel(d.expiryDate));
-          const stCls = d.status === 'Verified' ? 'ok' : d.status === 'Re-upload Required' ? 'bad' : 'warn';
+          const stCls = d.status === 'Verified' ? 'ok' : (d.status === 'Re-upload Required' || d.status === 'Revoked') ? 'bad' : 'warn';
           return `<tr>
             <td><b>${esc(d.title)}</b><div class="xs mut">${esc(dateLabel(d.uploadedAt))}${d.fileName ? ' · ' + esc(d.fileName) : ''}</div></td>
             ${canMgr ? `<td>${esc(emp?.name || '—')}<div class="xs mut mono">${esc(emp?.code || '')}</div></td>` : ''}
@@ -187,51 +215,66 @@ function docsV() {
             <td class="xs">${expHtml}</td>
             <td><span class="pill ${stCls}">${esc(d.status)}</span>${d.remarks ? `<div class="xs mut">${esc(d.remarks)}</div>` : ''}</td>
             <td class="nowrap">
-              <button class="b g sm" onclick="viewDocModal('${esc(d.id)}')">View</button>
-              ${canMgr && d.status !== 'Verified' ? `<button class="b sm" onclick="verifyDoc('${esc(d.id)}', 'Verified')">Verify</button>` : ''}
-              ${canMgr && d.status !== 'Re-upload Required' ? `<button class="b g sm" onclick="flagDocReupload('${esc(d.id)}')">Return</button>` : ''}
-              ${(canMgr || (me && d.empId === me.id && d.status !== 'Verified')) ? `<button class="b g sm" onclick="deleteDoc('${esc(d.id)}')">${ic('trash', 'i sm')}</button>` : ''}
+              ${d.issuedLetterId ? `<button class="b g sm" onclick="openIssuedLetterModal('${esc(d.issuedLetterId)}')">View Letter</button>` : `<button class="b g sm" onclick="viewDocModal('${esc(d.id)}')">View</button>`}
+              ${canMgr && !d.issuedLetterId && d.status !== 'Verified' ? `<button class="b sm" onclick="verifyDoc('${esc(d.id)}', 'Verified')">Verify</button>` : ''}
+              ${canMgr && !d.issuedLetterId && d.status !== 'Re-upload Required' ? `<button class="b g sm" onclick="flagDocReupload('${esc(d.id)}')">Return</button>` : ''}
+              ${(!d.issuedLetterId && (canMgr || (me && d.empId === me.id && d.status !== 'Verified'))) ? `<button class="b g sm" onclick="deleteDoc('${esc(d.id)}')">${ic('trash', 'i sm')}</button>` : ''}
             </td>
           </tr>`;
         }).join('')}
       </tbody></table></div>`}
     </div>`;
-  } else if (docsSubTab === 'letters' && canMgr) {
-    const emps = co.emps.slice().sort((a, b) => a.name.localeCompare(b.name));
-    if (!letterEmpIdState && emps.length) letterEmpIdState = emps[0].id;
-    const emp = getEmp(co, letterEmpIdState);
-    const previewHtml = emp ? buildHrLetterHtml(co, emp, letterTypeState, { showLogo: letterShowLogo, showSig: letterShowSig }) : '<div class="empty">Add at least one employee to generate HR letters.</div>';
+  } else if (docsSubTab === 'letters') {
+    const q = letterQuery.toLowerCase();
+    const rows = visibleLetters.filter(l => {
+      if (!q) return true;
+      const emp = getEmp(co, l.empId);
+      return `${l.refNo} ${l.title} ${l.typeLabel} ${emp?.name || ''} ${emp?.code || ''} ${l.issuedBy || ''} ${l.status}`.toLowerCase().includes(q);
+    });
+    const issuedActive = visibleLetters.filter(l => l.status === 'Issued').length;
+    const revokedCnt = visibleLetters.filter(l => l.status === 'Revoked').length;
     body = `
+    <div class="stat-grid">
+      <div class="stat"><div class="sl">${canMgr ? 'Total Issued' : 'My Issued Letters'}</div><div class="sv">${visibleLetters.length}</div></div>
+      <div class="stat"><div class="sl">Active / Valid</div><div class="sv ok-t">${issuedActive}</div></div>
+      <div class="stat"><div class="sl">Revoked</div><div class="sv ${revokedCnt ? 'bad-t' : ''}">${revokedCnt}</div></div>
+    </div>
     <div class="card">
       <div class="row-b mb12 wrap g8">
-        <div><h3 style="margin:0">Formal HR Letter Generator</h3><div class="xs mut">Printable A4 letterhead using ${esc(co.legal || co.name)}'s registered profile and branding.</div></div>
-        <button class="b" ${!emp ? 'disabled' : ''} onclick="printElementById('printableLetter', '${esc(letterTypeState)}-${esc(emp?.code || 'letter')}')">${ic('printer')} Print / Save PDF</button>
+        <div>
+          <h3 style="margin:0">${canMgr ? 'Issued HR Letters Register' : 'My Issued Letters'}</h3>
+          <div class="xs mut">${canMgr ? 'Letters are generated only when formally issued — each issued letter gets a permanent Ref No., frozen A4 copy, Vault sync, timeline log, and cloud backup sync.' : 'Official HR letters formally issued to you by your organization. Draft templates are not visible here.'}</div>
+        </div>
+        <div class="row g6">
+          ${canMgr ? `<button class="b g sm" onclick="exportIssuedLettersCSV()">${ic('dl')} Export CSV</button>` : ''}
+          ${canMgr ? `<button class="b pri sm" onclick="openIssueLetterModal()">${ic('plus')} Issue New Letter</button>` : ''}
+        </div>
       </div>
-      <div class="g4 mb12">
-        <label class="f">Letter Type
-          <select onchange="letterTypeState=this.value;render()">
-            <option value="offer" ${letterTypeState === 'offer' ? 'selected' : ''}>Appointment / Offer Letter</option>
-            <option value="confirmation" ${letterTypeState === 'confirmation' ? 'selected' : ''}>Confirmation Letter</option>
-            <option value="promotion" ${letterTypeState === 'promotion' ? 'selected' : ''}>Promotion Letter</option>
-            <option value="increment" ${letterTypeState === 'increment' ? 'selected' : ''}>Increment Letter</option>
-            <option value="transfer" ${letterTypeState === 'transfer' ? 'selected' : ''}>Transfer Letter</option>
-            <option value="employment" ${letterTypeState === 'employment' ? 'selected' : ''}>Employment Verification</option>
-            <option value="bonafide" ${letterTypeState === 'bonafide' ? 'selected' : ''}>Bonafide / NOC Letter</option>
-            <option value="salary" ${letterTypeState === 'salary' ? 'selected' : ''}>Salary Certificate</option>
-            <option value="relieving" ${letterTypeState === 'relieving' ? 'selected' : ''}>Experience &amp; Relieving Letter</option>
-            <option value="termination" ${letterTypeState === 'termination' ? 'selected' : ''}>Termination Letter</option>
-          </select>
-        </label>
-        <label class="f">Employee
-          <select onchange="letterEmpIdState=this.value;render()">
-            ${emps.map(e => `<option value="${esc(e.id)}" ${e.id === letterEmpIdState ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}
-          </select>
-        </label>
-        <label class="chk-box"><input type="checkbox" ${letterShowLogo ? 'checked' : ''} onchange="letterShowLogo=this.checked;render()"> <span>Include Company Logo</span></label>
-        <label class="chk-box"><input type="checkbox" ${letterShowSig ? 'checked' : ''} onchange="letterShowSig=this.checked;render()"> <span>Include Signature Space</span></label>
+      <div class="row mb12">
+        <input id="ltr_q_inp" style="min-width:240px" placeholder="Search ref no., employee, letter type..." value="${esc(letterQuery)}" oninput="letterQuery=this.value;renderKeepFocus('ltr_q_inp')">
       </div>
-      <div class="letter-stage">${previewHtml}</div>
+      ${!rows.length ? `<div class="empty">${ic('printer', 'i lg')}<div><b>${visibleLetters.length ? 'No matching issued letters' : 'No HR letters issued yet'}</b><p>${canMgr ? 'Click "Issue New Letter" to select an employee, fill details, confirm, and auto-sync the issued letter.' : 'Letters formally issued to you by HR will appear here automatically.'}</p></div></div>` :
+      `<div class="tw"><table>
+        <thead><tr><th>Ref No.</th>${canMgr ? '<th>Employee</th>' : ''}<th>Letter Type</th><th>Effective Date</th><th>Issued On / By</th><th>Status</th><th class="n">Action</th></tr></thead>
+        <tbody>${rows.map(l => {
+          const emp = getEmp(co, l.empId);
+          return `<tr>
+            <td><span class="code-tag">${esc(l.refNo)}</span></td>
+            ${canMgr ? `<td><b>${esc(emp?.name || l.empName || '—')}</b><div class="xs mut mono">${esc(emp?.code || l.empCode || '')}</div></td>` : ''}
+            <td><b>${esc(l.typeLabel || letterTypeLabel(l.type))}</b>${l.subject ? `<div class="xs mut">${esc(l.subject)}</div>` : ''}</td>
+            <td>${esc(dateLabel(l.effectiveDate))}</td>
+            <td class="xs">${esc(l.issuedAt)}<div class="mut">${esc(l.issuedBy || '—')}</div></td>
+            <td><span class="pill ${l.status === 'Issued' ? 'ok' : 'bad'}">${esc(l.status)}</span>${l.revokeReason ? `<div class="xs bad-t">${esc(l.revokeReason)}</div>` : ''}</td>
+            <td class="n nowrap">
+              <button class="b g sm" onclick="openIssuedLetterModal('${esc(l.id)}')">${ic('printer', 'i sm')} View / Print</button>
+              ${canMgr && l.status === 'Issued' ? `<button class="b bad-g sm" onclick="revokeIssuedLetterModal('${esc(l.id)}')">Revoke</button>` : ''}
+            </td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`}
     </div>`;
+  } else if (docsSubTab === 'idcards') {
+    body = idCardsTabHtml(co, me, canMgr);
   }
 
   return `<div class="tabs mb14">${tabs.map(([k, l, icon]) => `<button class="tab ${docsSubTab === k ? 'on' : ''}" onclick="docsSubTab='${k}';render()">${ic(icon, 'i sm')} ${l}</button>`).join('')}</div>${body}`;
@@ -247,19 +290,22 @@ function buildHrLetterHtml(co, emp, type, opts = {}) {
     Number(emp.salary.conv || 0) + Number(emp.salary.spec || 0) + Number(emp.salary.medical || 0) + Number(emp.salary.hostel || 0) + Number(emp.salary.otherAllow || 0)
   ) : 0);
   const dept = empDeptName(co, emp);
-  const refPrefix = `${co.prefix || 'HR'}/HR/${new Date().getFullYear()}/${emp.code}`;
-  const loc = emp.workLocation || co.city || 'Head Office';
-  const lwd = emp.exitDate || todayLocal();
+  const issueDate = opts.issueDate || todayLocal();
+  const effDate = opts.effectiveDate || (type === 'offer' ? emp.doj : type === 'confirmation' ? (emp.confirmDate || todayLocal()) : (type === 'relieving' || type === 'termination') ? (emp.exitDate || todayLocal()) : todayLocal());
+  const refNo = opts.refNo || `${co.prefix || 'HR'}/${new Date().getFullYear()}/${letterTypeCode(type)}/${emp.code}`;
+  const loc = opts.location || emp.workLocation || co.city || 'Head Office';
+  const des = opts.designation || emp.des;
+  const noteBlock = opts.customNote ? `<p>${esc(opts.customNote)}</p>` : '';
 
   if (type === 'offer') {
-    return letterHeadHtml(co, 'APPOINTMENT & OFFER LETTER', `${refPrefix}/APPT`, todayLocal(), `
+    return letterHeadHtml(co, 'APPOINTMENT & OFFER LETTER', refNo, issueDate, `
       <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>${esc(emp.addr || loc)}</p>
       <p>Dear <b>${esc(emp.name)}</b>,</p>
-      <p>We are pleased to confirm your appointment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department, effective <b>${esc(dateLabel(emp.doj))}</b>.</p>
+      <p>We are pleased to confirm your appointment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(des)}</b> in the <b>${esc(dept)}</b> department, effective <b>${esc(dateLabel(effDate))}</b>.</p>
       <table class="letter-tbl">
         <tr><th>Particulars</th><th>Details</th></tr>
         <tr><td>Employee ID</td><td class="mono">${esc(emp.code)}</td></tr>
-        <tr><td>Designation</td><td>${esc(emp.des)}</td></tr>
+        <tr><td>Designation</td><td>${esc(des)}</td></tr>
         <tr><td>Department</td><td>${esc(dept)}</td></tr>
         <tr><td>Employment Type</td><td>${esc(emp.employmentType || 'Full-Time')}</td></tr>
         <tr><td>Work Location</td><td>${esc(loc)}</td></tr>
@@ -267,32 +313,35 @@ function buildHrLetterHtml(co, emp, type, opts = {}) {
         <tr><td>Notice Period</td><td>${esc(emp.noticePeriodDays ?? 30)} Days</td></tr>
         <tr><td>Monthly Gross Compensation</td><td><b>${inr(fullGross)}</b> (${esc(numWords(fullGross))})</td></tr>
       </table>
+      ${noteBlock}
       <p>Your employment will be governed by the company's service rules, confidentiality obligations, and policies published in the HRMS portal. Please retain a copy of this letter for your records.</p>
       <p>We welcome you to ${esc(co.name)} and wish you a rewarding career with us.</p>
     `, opts);
   }
   if (type === 'employment') {
-    return letterHeadHtml(co, 'TO WHOMSOEVER IT MAY CONCERN — EMPLOYMENT VERIFICATION', `${refPrefix}/EMP`, todayLocal(), `
-      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is currently employed with <b>${esc(co.legal || co.name)}</b> in the capacity of <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department.</p>
+    return letterHeadHtml(co, 'TO WHOMSOEVER IT MAY CONCERN — EMPLOYMENT VERIFICATION', refNo, issueDate, `
+      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is currently employed with <b>${esc(co.legal || co.name)}</b> in the capacity of <b>${esc(des)}</b> in the <b>${esc(dept)}</b> department.</p>
       <table class="letter-tbl">
         <tr><td>Date of Joining</td><td>${esc(dateLabel(emp.doj))}</td></tr>
         <tr><td>Employment Status</td><td>${esc(emp.status)} (${esc(emp.employmentType || 'Full-Time')})</td></tr>
         <tr><td>Work Location</td><td>${esc(loc)}</td></tr>
         <tr><td>Official Email</td><td>${esc(emp.email || '—')}</td></tr>
       </table>
+      ${noteBlock}
       <p>This certificate is issued at the request of the employee for general verification purposes only.</p>
     `, opts);
   }
   if (type === 'bonafide') {
-    return letterHeadHtml(co, 'BONAFIDE / NO OBJECTION CERTIFICATE', `${refPrefix}/NOC`, todayLocal(), `
-      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is a bonafide employee of <b>${esc(co.legal || co.name)}</b> working as <b>${esc(emp.des)}</b> (${esc(dept)}) since <b>${esc(dateLabel(emp.doj))}</b>.</p>
+    return letterHeadHtml(co, 'BONAFIDE / NO OBJECTION CERTIFICATE', refNo, issueDate, `
+      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is a bonafide employee of <b>${esc(co.legal || co.name)}</b> working as <b>${esc(des)}</b> (${esc(dept)}) since <b>${esc(dateLabel(emp.doj))}</b>.</p>
+      ${noteBlock}
       <p>The company has no objection to the employee submitting this certificate for personal administrative, banking, address proof, or travel documentation purposes. This letter does not constitute a financial guarantee by the company.</p>
     `, opts);
   }
   if (type === 'salary') {
-    return letterHeadHtml(co, 'SALARY CERTIFICATE', `${refPrefix}/SAL`, todayLocal(), `
-      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is employed with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> since <b>${esc(dateLabel(emp.doj))}</b>.</p>
-      <p>His/her current monthly compensation structure (pro-rated snapshot reference: ${esc(monthLabel(ym))}) is summarised below:</p>
+    return letterHeadHtml(co, 'SALARY CERTIFICATE', refNo, issueDate, `
+      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is employed with <b>${esc(co.legal || co.name)}</b> as <b>${esc(des)}</b> since <b>${esc(dateLabel(emp.doj))}</b>.</p>
+      <p>His/her current monthly compensation structure (reference month: ${esc(monthLabel(ym))}) is summarised below:</p>
       <table class="letter-tbl">
         <tr><th>Component</th><th style="text-align:right">Amount (INR)</th></tr>
         <tr><td>Monthly Fixed Gross Salary</td><td style="text-align:right" class="mono">${inr(fullGross)}</td></tr>
@@ -300,73 +349,431 @@ function buildHrLetterHtml(co, emp, type, opts = {}) {
         <tr><td>Annualized Gross Compensation</td><td style="text-align:right" class="mono">${inr(fullGross * 12)}</td></tr>
       </table>
       <p><b>In Words (Monthly Gross):</b> ${esc(numWords(fullGross))}</p>
+      ${noteBlock}
       <p>This certificate is issued strictly upon the request of the employee for verification purposes.</p>
     `, opts);
   }
   if (type === 'confirmation') {
-    return letterHeadHtml(co, 'PROBATION CONFIRMATION LETTER', `${refPrefix}/CNF`, todayLocal(), `
+    return letterHeadHtml(co, 'PROBATION CONFIRMATION LETTER', refNo, issueDate, `
       <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>Department: ${esc(dept)}</p>
       <p>Dear <b>${esc(emp.name)}</b>,</p>
-      <p>Consequent to the satisfactory review of your performance during your probation period, we are pleased to confirm your employment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> effective <b>${esc(dateLabel(emp.confirmDate || todayLocal()))}</b>.</p>
+      <p>Consequent to the satisfactory review of your performance during your probation period, we are pleased to confirm your employment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(des)}</b> effective <b>${esc(dateLabel(effDate))}</b>.</p>
+      ${noteBlock}
       <p>All other terms and conditions of your appointment remain unchanged. We congratulate you on your confirmation and look forward to your continued contribution.</p>
     `, opts);
   }
   if (type === 'promotion') {
-    return letterHeadHtml(co, 'LETTER OF PROMOTION', `${refPrefix}/PRM`, todayLocal(), `
+    return letterHeadHtml(co, 'LETTER OF PROMOTION', refNo, issueDate, `
       <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>Department: ${esc(dept)}</p>
       <p>Dear <b>${esc(emp.name)}</b>,</p>
-      <p>In recognition of your consistent performance and dedication, management is pleased to promote you to the position of <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department, effective <b>${esc(dateLabel(todayLocal()))}</b>.</p>
+      <p>In recognition of your consistent performance and dedication, management is pleased to promote you to the position of <b>${esc(des)}</b> in the <b>${esc(dept)}</b> department, effective <b>${esc(dateLabel(effDate))}</b>.</p>
       <table class="letter-tbl">
-        <tr><td>Revised Designation</td><td><b>${esc(emp.des)}</b></td></tr>
+        <tr><td>Revised Designation</td><td><b>${esc(des)}</b></td></tr>
         <tr><td>Department</td><td>${esc(dept)}</td></tr>
         <tr><td>Revised Monthly Gross</td><td class="mono"><b>${inr(fullGross)}</b></td></tr>
       </table>
+      ${noteBlock}
       <p>We congratulate you on this well-earned advancement and wish you continued success in your expanded role.</p>
     `, opts);
   }
   if (type === 'increment') {
-    return letterHeadHtml(co, 'COMPENSATION REVISION / INCREMENT LETTER', `${refPrefix}/INC`, todayLocal(), `
-      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>${esc(emp.des)} · ${esc(dept)}</p>
+    return letterHeadHtml(co, 'COMPENSATION REVISION / INCREMENT LETTER', refNo, issueDate, `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>${esc(des)} · ${esc(dept)}</p>
       <p>Dear <b>${esc(emp.name)}</b>,</p>
-      <p>Following the periodic performance review, we are pleased to inform you that your monthly compensation has been revised as summarised below, effective <b>${esc(dateLabel(todayLocal()))}</b>:</p>
+      <p>Following the periodic performance review, we are pleased to inform you that your monthly compensation has been revised as summarised below, effective <b>${esc(dateLabel(effDate))}</b>:</p>
       <table class="letter-tbl">
         <tr><th>Component</th><th style="text-align:right">Revised Monthly (INR)</th></tr>
         <tr><td>Basic Pay</td><td style="text-align:right" class="mono">${inr(emp.salary?.basic || 0)}</td></tr>
         <tr><td>Monthly Fixed Gross</td><td style="text-align:right" class="mono"><b>${inr(fullGross)}</b></td></tr>
         <tr><td>Annualized Gross</td><td style="text-align:right" class="mono"><b>${inr(fullGross * 12)}</b></td></tr>
       </table>
+      ${noteBlock}
       <p>This revision is strictly confidential and governed by existing company service rules.</p>
     `, opts);
   }
   if (type === 'transfer') {
-    return letterHeadHtml(co, 'LETTER OF TRANSFER / RELOCATION', `${refPrefix}/TRF`, todayLocal(), `
+    return letterHeadHtml(co, 'LETTER OF TRANSFER / RELOCATION', refNo, issueDate, `
       <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}</p>
       <p>Dear <b>${esc(emp.name)}</b>,</p>
-      <p>You are hereby informed that, owing to organizational requirements, you are transferred to <b>${esc(loc)}</b> under the <b>${esc(dept)}</b> department in the role of <b>${esc(emp.des)}</b>, effective <b>${esc(dateLabel(todayLocal()))}</b>.</p>
+      <p>You are hereby informed that, owing to organizational requirements, you are transferred to <b>${esc(loc)}</b> under the <b>${esc(dept)}</b> department in the role of <b>${esc(des)}</b>, effective <b>${esc(dateLabel(effDate))}</b>.</p>
+      ${noteBlock}
       <p>Please complete handover of pending assignments at your previous location and report to your designated Reporting Manager at the new posting. All other service terms remain unchanged.</p>
     `, opts);
   }
   if (type === 'termination') {
-    return letterHeadHtml(co, 'NOTICE OF TERMINATION OF EMPLOYMENT', `${refPrefix}/TRM`, todayLocal(), `
+    return letterHeadHtml(co, 'NOTICE OF TERMINATION OF EMPLOYMENT', refNo, issueDate, `
       <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>Department: ${esc(dept)}</p>
       <p>Dear <b>${esc(emp.name)}</b>,</p>
-      <p>This serves as formal notice that your employment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> stands terminated effective close of business hours on <b>${esc(dateLabel(lwd))}</b>.</p>
+      <p>This serves as formal notice that your employment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(des)}</b> stands terminated effective close of business hours on <b>${esc(dateLabel(effDate))}</b>.</p>
+      ${noteBlock}
       <p>You are requested to return all company property, assets, and access credentials to HR/Administration prior to completion of your Full &amp; Final settlement.</p>
     `, opts);
   }
-  return letterHeadHtml(co, 'EXPERIENCE & RELIEVING LETTER', `${refPrefix}/REL`, todayLocal(), `
+  return letterHeadHtml(co, 'EXPERIENCE & RELIEVING LETTER', refNo, issueDate, `
     <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}</p>
-    <p>This is to certify that <b>${esc(emp.name)}</b> was employed with <b>${esc(co.legal || co.name)}</b> from <b>${esc(dateLabel(emp.doj))}</b> to <b>${esc(dateLabel(lwd))}</b>. At the time of separation, he/she held the designation of <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department.</p>
-    <p>He/she has been formally relieved from duties at the close of business hours on <b>${esc(dateLabel(lwd))}</b>, and all handover formalities have been recorded in the organization's HRMS.</p>
+    <p>This is to certify that <b>${esc(emp.name)}</b> was employed with <b>${esc(co.legal || co.name)}</b> from <b>${esc(dateLabel(emp.doj))}</b> to <b>${esc(dateLabel(effDate))}</b>. At the time of separation, he/she held the designation of <b>${esc(des)}</b> in the <b>${esc(dept)}</b> department.</p>
+    ${noteBlock}
+    <p>He/she has been formally relieved from duties at the close of business hours on <b>${esc(dateLabel(effDate))}</b>, and all handover formalities have been recorded in the organization's HRMS.</p>
     <p>We appreciate his/her contributions during the tenure and wish him/her success in all future endeavors.</p>
   `, opts);
 }
 
-function quickHrLetter(empId, type = 'offer') {
-  letterEmpIdState = empId;
-  letterTypeState = type;
+function quickHrLetter(empId, type = 'employment') {
   docsSubTab = 'letters';
-  go('docs');
+  openIssueLetterModal(empId, type);
+}
+
+function openIssueLetterModal(preEmpId = '', preType = 'offer') {
+  const co = curCo(); if (!co) return;
+  if (!canManageDocs(co)) { toast('HR / Document management permission required', 'err'); return; }
+  const emps = co.emps.slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (!emps.length) { toast('Add at least one employee before issuing a letter', 'err'); return; }
+  const selEmp = preEmpId || emps[0].id;
+  const m = modal(`<div class="mhd"><div><h3>Issue Official HR Letter</h3><div class="mu sm-t">Generating will issue a permanent Ref No., save a frozen A4 record, sync to the employee's Document Vault &amp; Timeline, and trigger cloud sync.</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="fg">
+      <label class="lb">Employee *<select id="il_emp">${emps.map(e => `<option value="${esc(e.id)}" ${e.id === selEmp ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)} (${esc(e.des)})</option>`).join('')}</select></label>
+      <label class="lb">Letter Type *<select id="il_type">${LETTER_TYPES.map(([k, lbl]) => `<option value="${k}" ${k === preType ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}</select></label>
+      <label class="lb">Effective Date *<input id="il_eff" type="date" value="${todayLocal()}"></label>
+      <label class="lb">Subject / Reference Note<input id="il_sub" placeholder="e.g. Annual FY 2026-27 Revision"></label>
+      <label class="lb span2">Additional Clause / Remarks (optional — printed inside letter)<textarea id="il_note" rows="3" placeholder="Optional custom paragraph or terms..."></textarea></label>
+    </div>
+    <div class="row mt12" style="gap:16px">
+      <label class="chk-box"><input type="checkbox" id="il_logo" ${co.logo ? 'checked' : ''}><span>Include Company Logo</span></label>
+      <label class="chk-box"><input type="checkbox" id="il_sig"><span>Include Signature Space</span></label>
+      <label class="chk-box"><input type="checkbox" id="il_wm" ${(co.watermarkImg || co.logo) && co.settings?.docWatermark !== false ? 'checked' : ''}><span>Include Watermark</span></label>
+    </div>
+    <div class="callout info mt12">${ic('shield')}<div>Once issued, this letter is locked as a permanent record synced to the employee's portal. Corrections require revoking (with reason) and re-issuing.</div></div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="il_go">${ic('printer')} Issue &amp; Sync Letter</button></div>`, 'lg');
+
+  m.querySelector('#il_go').onclick = () => {
+    const empId = m.querySelector('#il_emp').value;
+    const type = m.querySelector('#il_type').value;
+    const effectiveDate = m.querySelector('#il_eff').value || todayLocal();
+    const subject = m.querySelector('#il_sub').value.trim();
+    const customNote = m.querySelector('#il_note').value.trim();
+    const opts = {
+      showLogo: !!m.querySelector('#il_logo').checked,
+      showSig: !!m.querySelector('#il_sig').checked,
+      showWm: !!m.querySelector('#il_wm').checked,
+      effectiveDate,
+      customNote
+    };
+    const res = issueHrLetter(co.id, empId, type, { ...opts, subject });
+    if (!res.ok) { toast(res.error, 'err'); return; }
+    m.remove();
+    toast(`Issued ${res.letter.refNo} & synced to employee`, 'ok');
+    render();
+    openIssuedLetterModal(res.letter.id);
+  };
+}
+
+function issueHrLetter(coId, empId, type, opts = {}) {
+  const co = getCo(coId); const emp = getEmp(co, empId);
+  if (!co || !emp) return { ok: false, error: 'Employee not found' };
+  const refNo = generateLetterRef(co, type);
+  const typeLabel = letterTypeLabel(type);
+  const issueDate = todayLocal();
+  const effectiveDate = opts.effectiveDate || issueDate;
+  const html = buildHrLetterHtml(co, emp, type, {
+    showLogo: opts.showLogo !== false,
+    showSig: !!opts.showSig,
+    showWm: opts.showWm !== false,
+    issueDate,
+    effectiveDate,
+    refNo,
+    customNote: opts.customNote || ''
+  });
+  const letter = {
+    id: uid('ltr'),
+    refNo,
+    empId: emp.id,
+    empCode: emp.code,
+    empName: emp.name,
+    type,
+    typeLabel,
+    title: typeLabel,
+    subject: opts.subject || '',
+    effectiveDate,
+    issueDate,
+    issuedAt: nowStamp(),
+    issuedBy: currentActorName(),
+    status: 'Issued',
+    revokedAt: '',
+    revokedBy: '',
+    revokeReason: '',
+    htmlSnapshot: html
+  };
+  if (!Array.isArray(co.issuedLetters)) co.issuedLetters = [];
+  co.issuedLetters.push(letter);
+  // Auto-sync into Employee Document Vault
+  if (!Array.isArray(co.documents)) co.documents = [];
+  co.documents.push({
+    id: uid('doc'),
+    empId: emp.id,
+    title: `${typeLabel} (${refNo})`,
+    category: type === 'relieving' ? 'Experience / Relieving' : 'Offer / Appointment',
+    docNo: refNo,
+    expiryDate: '',
+    uploadedAt: issueDate,
+    fileName: `${emp.code}-${type}.pdf`,
+    status: 'Verified',
+    remarks: `Auto-synced issued letter by ${currentActorName()}`,
+    issuedLetterId: letter.id
+  });
+  // Auto-sync into Employee Timeline
+  if (!Array.isArray(emp.hist)) emp.hist = [];
+  emp.hist.push({ d: issueDate, t: 'Letter Issued', n: `${typeLabel} (${refNo})${opts.subject ? ' — ' + opts.subject : ''}` });
+  addCoAudit(co, 'Letter Issued', `${emp.code} ${typeLabel} (${refNo})`);
+  saveDB();
+  return { ok: true, letter };
+}
+
+function openIssuedLetterModal(letterId) {
+  const co = curCo(); if (!co) return;
+  const l = (co.issuedLetters || []).find(x => x.id === letterId);
+  if (!l) { toast('Issued letter not found', 'err'); return; }
+  const me = curEmp();
+  if (!canManageDocs(co) && me?.id !== l.empId) { toast('Access denied', 'err'); return; }
+  const revBanner = l.status === 'Revoked' ? `<div class="callout bad mb12"><b>REVOKED</b> — Cancelled on ${esc(l.revokedAt)} by ${esc(l.revokedBy)}: ${esc(l.revokeReason)}</div>` : '';
+  const stampedHtml = l.status === 'Revoked'
+    ? l.htmlSnapshot.replace('class="letter-inner"', 'class="letter-inner letter-revoked"')
+    : l.htmlSnapshot;
+  modal(`<div class="mhd"><div><h3>${esc(l.typeLabel)} <span class="pill ${l.status === 'Issued' ? 'ok' : 'bad'}">${esc(l.status)}</span></h3><div class="mu sm-t mono">${esc(l.refNo)} · Issued ${esc(l.issuedAt)} by ${esc(l.issuedBy || '—')}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${revBanner}
+    <div class="letter-stage">${stampedHtml}</div>
+    <div class="mft">
+      ${canManageDocs(co) && l.status === 'Issued' ? `<button class="b bad-g sm" onclick="closeM();revokeIssuedLetterModal('${esc(l.id)}')">Revoke Letter</button>` : ''}
+      <button class="b pri sm" onclick="printElementById('printableLetter', '${esc(l.refNo.replace(/\//g, '-'))}')">${ic('printer')} Print / Save PDF</button>
+      <button class="b g sm" onclick="closeM()">Close</button>
+    </div>`, 'xl');
+}
+
+function revokeIssuedLetterModal(letterId) {
+  const co = curCo(); if (!co || !canManageDocs(co)) return;
+  const l = (co.issuedLetters || []).find(x => x.id === letterId);
+  if (!l || l.status !== 'Issued') return;
+  const m = modal(`<div class="mhd"><h3>Revoke Issued Letter</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <p class="sm">Revoking <b class="mono">${esc(l.refNo)}</b> (${esc(l.typeLabel)} — ${esc(l.empName)}) keeps the audit trail intact and marks the synced Vault record as <b>Revoked</b>.</p>
+    <label class="lb">Reason for Revocation *<textarea id="rv_rsn" rows="3" placeholder="e.g. Incorrect effective date; re-issued with updated reference"></textarea></label>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b bad" id="rv_ok">Confirm Revoke</button></div>`);
+  m.querySelector('#rv_ok').onclick = () => {
+    const reason = m.querySelector('#rv_rsn').value.trim();
+    if (!reason) { toast('Revocation reason is required', 'err'); return; }
+    revokeIssuedLetter(co.id, letterId, reason);
+    m.remove();
+    toast(`Letter ${l.refNo} revoked`, 'ok');
+    render();
+  };
+}
+
+function revokeIssuedLetter(coId, letterId, reason) {
+  const co = getCo(coId); if (!co) return false;
+  const l = (co.issuedLetters || []).find(x => x.id === letterId);
+  if (!l || l.status !== 'Issued') return false;
+  l.status = 'Revoked';
+  l.revokedAt = nowStamp();
+  l.revokedBy = currentActorName();
+  l.revokeReason = reason;
+  const doc = (co.documents || []).find(d => d.issuedLetterId === letterId);
+  if (doc) { doc.status = 'Revoked'; doc.remarks = `Revoked: ${reason}`; }
+  const emp = getEmp(co, l.empId);
+  if (emp) {
+    if (!Array.isArray(emp.hist)) emp.hist = [];
+    emp.hist.push({ d: todayLocal(), t: 'Letter Revoked', n: `${l.typeLabel} (${l.refNo}) — ${reason}` });
+  }
+  addCoAudit(co, 'Letter Revoked', `${l.empCode} ${l.refNo}: ${reason}`);
+  saveDB();
+  return true;
+}
+
+function exportIssuedLettersCSV() {
+  const co = curCo(); if (!co) return;
+  csvDownload(`${co.prefix}-issued-letters.csv`, ['RefNo', 'EmployeeID', 'EmployeeName', 'Type', 'Subject', 'EffectiveDate', 'IssuedAt', 'IssuedBy', 'Status', 'RevokeReason'],
+    (co.issuedLetters || []).map(l => [l.refNo, l.empCode, l.empName, l.typeLabel, l.subject || '', l.effectiveDate, l.issuedAt, l.issuedBy, l.status, l.revokeReason || '']));
+}
+
+/* =========================================================================
+   EMPLOYEE CR-80 ID CARD GENERATOR (Front & Back + Bulk Print + Photo)
+   ========================================================================= */
+function buildIdCardPairHtml(co, emp, opts = {}) {
+  const orient = opts.orient === 'v' ? 'v' : 'h';
+  const validYears = Math.max(1, Number(opts.validYears) || 2);
+  const issueIso = todayLocal();
+  const validDate = parseLocalDate(issueIso);
+  validDate.setFullYear(validDate.getFullYear() + validYears);
+  const validStr = formatLocalDate(validDate);
+  const dept = empDeptName(co, emp);
+  const addrLine = [co.addr, co.city, co.state, co.pin].filter(Boolean).join(', ');
+  const contactLine = [co.phone || co.mobile, co.email].filter(Boolean).join(' · ');
+  const wmSrc = co.watermarkImg || co.logo || '';
+  const showWm = opts.showWm !== false && !!wmSrc;
+  const showSig = opts.showSig !== false;
+  const photoHtml = emp.photo
+    ? `<img src="${emp.photo}" alt="${esc(emp.name)}" class="id-photo">`
+    : `<div class="id-photo id-photo-ph">${esc(initials(emp.name))}</div>`;
+
+  return `<div class="id-pair ${orient}">
+    <div class="id-card id-front ${orient}">
+      ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="id-wm">` : ''}
+      <div class="id-top">
+        ${co.logo ? `<img src="${co.logo}" alt="${esc(co.name)}" class="id-co-logo">` : ''}
+        <div class="id-co-txt">
+          <div class="id-co-name">${esc(co.name)}</div>
+          <div class="id-co-sub">EMPLOYEE IDENTITY CARD</div>
+        </div>
+      </div>
+      <div class="id-f-body">
+        <div class="id-photo-wrap">${photoHtml}</div>
+        <div class="id-f-info">
+          <div class="id-emp-name">${esc(emp.name)}</div>
+          <div class="id-emp-des">${esc(emp.des)}</div>
+          <div class="id-emp-id mono">${esc(emp.code)}</div>
+          <div class="id-meta-grid">
+            <div><span>DEPT</span><b>${esc(dept)}</b></div>
+            <div><span>DOJ</span><b>${esc(dateLabel(emp.doj))}</b></div>
+            <div><span>BLOOD</span><b>${esc(emp.bloodGroup || '—')}</b></div>
+            <div><span>VALID</span><b>${esc(dateLabel(validStr))}</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="id-barcode-bar">${empBarcodeSvg(emp.code, 22)}<span class="mono">${esc(emp.code)}</span></div>
+    </div>
+
+    <div class="id-card id-back ${orient}">
+      ${showWm ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="id-wm">` : ''}
+      <div class="id-top back">
+        <div class="id-co-txt">
+          <div class="id-co-name">${esc(co.legal || co.name)}</div>
+          <div class="id-co-sub">OFFICIAL EMPLOYEE CREDENTIAL</div>
+        </div>
+      </div>
+      <div class="id-b-body">
+        <div class="id-b-row"><span>DATE OF BIRTH</span><b>${emp.dob ? esc(dateLabel(emp.dob)) : '—'}</b></div>
+        <div class="id-b-row"><span>EMERGENCY</span><b>${esc(emp.emg || emp.phone || '—')}</b></div>
+        <div class="id-b-row"><span>LOCATION</span><b>${esc(emp.workLocation || co.city || 'Head Office')}</b></div>
+        <div class="id-b-row"><span>ISSUED ON</span><b>${esc(dateLabel(issueIso))}</b></div>
+        <div class="id-b-terms">
+          This card is the property of <b>${esc(co.legal || co.name)}</b> and is non-transferable. It must be carried on duty. If found, please return to HR / Administration.
+        </div>
+        ${addrLine ? `<div class="id-b-addr"><b>Reg. Office:</b> ${esc(addrLine)}</div>` : ''}
+        ${contactLine ? `<div class="id-b-addr">${esc(contactLine)}</div>` : ''}
+      </div>
+      <div class="id-b-foot">
+        <div class="id-sig-wrap">
+          ${showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Signatory" class="id-sig-img">` : '<div class="id-sig-gap"></div>'}
+          <div class="id-sig-line">Authorised Signatory</div>
+        </div>
+        <span class="id-foot-tag mono">${esc(co.prefix)} · HR DEPT</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function idCardsTabHtml(co, me, canMgr) {
+  const activeEmps = co.emps.filter(e => e.status !== 'Exited').sort((a, b) => a.name.localeCompare(b.name));
+  if (!canMgr) {
+    if (!me) return '<div class="empty">No employee profile linked to this account.</div>';
+    return `<div class="card">
+      <div class="row-b mb12 wrap g8">
+        <div><h3 style="margin:0">My Employee ID Card</h3><div class="xs mut">Printable CR-80 identity card (front &amp; back) issued by ${esc(co.name)}.</div></div>
+        <div class="row g6">
+          <select onchange="idCardOrient=this.value;render()"><option value="h" ${idCardOrient === 'h' ? 'selected' : ''}>Horizontal (CR-80)</option><option value="v" ${idCardOrient === 'v' ? 'selected' : ''}>Vertical (Badge)</option></select>
+          <label class="b g sm">${ic('up')} Upload Photo<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${me.id}',this)"></label>
+          <button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(me.code)}')">${ic('printer')} Print ID Card</button>
+        </div>
+      </div>
+      <div class="id-stage" id="idCardPrintArea">${buildIdCardPairHtml(co, me, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>
+    </div>`;
+  }
+  if (!activeEmps.length) return `<div class="card"><div class="empty">${ic('shield', 'i lg')}<div><b>No active employees yet</b><p>Add employees in the Employee Directory to generate CR-80 ID cards.</p></div></div></div>`;
+  if (!idCardEmpIdState || !activeEmps.some(e => e.id === idCardEmpIdState)) idCardEmpIdState = activeEmps[0].id;
+  const selEmp = getEmp(co, idCardEmpIdState);
+  return `<div class="card">
+    <div class="row-b mb12 wrap g8">
+      <div><h3 style="margin:0">Employee ID Card Generator</h3><div class="xs mut">Standard CR-80 printable front &amp; back identity cards with photo, vector barcode, and company watermark.</div></div>
+      <div class="row g6">
+        <button class="b g sm" onclick="printAllIdCards('${co.id}')">${ic('printer')} Bulk Print All (${activeEmps.length})</button>
+        <button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(selEmp.code)}')">${ic('printer')} Print Card</button>
+      </div>
+    </div>
+    <div class="g4 mb12">
+      <label class="f">Employee
+        <select onchange="idCardEmpIdState=this.value;render()">${activeEmps.map(e => `<option value="${esc(e.id)}" ${e.id === idCardEmpIdState ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select>
+      </label>
+      <label class="f">Card Layout
+        <select onchange="idCardOrient=this.value;render()"><option value="h" ${idCardOrient === 'h' ? 'selected' : ''}>Horizontal (85.6 × 54 mm)</option><option value="v" ${idCardOrient === 'v' ? 'selected' : ''}>Vertical (54 × 85.6 mm)</option></select>
+      </label>
+      <label class="f">Validity (Years)
+        <select onchange="idCardValidYears=Number(this.value)||2;render()">${[1, 2, 3, 5].map(y => `<option value="${y}" ${idCardValidYears === y ? 'selected' : ''}>${y} Year${y > 1 ? 's' : ''}</option>`).join('')}</select>
+      </label>
+      <div class="row" style="align-items:flex-end;gap:8px">
+        <label class="b g sm">${ic('up')} ${selEmp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${selEmp.id}',this)"></label>
+        ${selEmp.photo ? `<button class="b bad-g sm" onclick="removeEmpPhoto('${co.id}','${selEmp.id}')">${ic('trash', 'i sm')}</button>` : ''}
+      </div>
+    </div>
+    <div class="row mb12" style="gap:16px">
+      <label class="chk-box"><input type="checkbox" ${idCardShowWm ? 'checked' : ''} onchange="idCardShowWm=this.checked;render()"><span>Include Watermark</span></label>
+      <label class="chk-box"><input type="checkbox" ${idCardShowSig ? 'checked' : ''} onchange="idCardShowSig=this.checked;render()"><span>Include Authorised Signatory</span></label>
+    </div>
+    <div class="id-stage" id="idCardPrintArea">${buildIdCardPairHtml(co, selEmp, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>
+  </div>`;
+}
+
+function openIdCardModal(coId, empId) {
+  const co = getCo(coId); const emp = getEmp(co, empId); if (!co || !emp) return;
+  const canEdit = canManageDocs(co) || canPerm('editEmp', co) || curEmp()?.id === emp.id;
+  modal(`<div class="mhd"><div><h3>Employee ID Card — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · ${esc(emp.des)} · CR-80 Front &amp; Back</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="id-stage" id="idModalPrintArea">${buildIdCardPairHtml(co, emp, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>
+    <div class="mft">
+      ${canEdit ? `<label class="b g sm">${ic('up')} ${emp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${emp.id}',this,true)"></label>` : ''}
+      <button class="b pri sm" onclick="printIdCardById('idModalPrintArea','ID-${esc(emp.code)}')">${ic('printer')} Print / Save PDF</button>
+      <button class="b g sm" onclick="closeM()">Close</button>
+    </div>`, 'lg');
+}
+
+function uploadEmpPhoto(coId, empId, inp, reopenModal = false) {
+  const co = getCo(coId); const emp = getEmp(co, empId); const f = inp.files?.[0];
+  if (!co || !emp || !f) return;
+  resizePhotoForIdCard(f, 240, 300, dataUrl => {
+    emp.photo = dataUrl;
+    addCoAudit(co, 'Employee Photo Updated', `${emp.code} ${emp.name}`);
+    saveDB();
+    toast('Employee ID photo updated', 'ok');
+    if (reopenModal) { closeM(); openIdCardModal(coId, empId); }
+    else render();
+  });
+}
+
+function removeEmpPhoto(coId, empId) {
+  const co = getCo(coId); const emp = getEmp(co, empId); if (!co || !emp) return;
+  emp.photo = '';
+  addCoAudit(co, 'Employee Photo Removed', `${emp.code} ${emp.name}`);
+  saveDB(); toast('Photo removed', 'ok'); render();
+}
+
+function printIdCardById(elId, title = 'Employee ID Card') {
+  const el = document.getElementById(elId); if (!el) return;
+  const win = window.open('', '_blank', 'width=920,height=640');
+  if (!win) { window.print(); return; }
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>body{background:#fff!important;margin:0;padding:18px;display:flex;justify-content:center}.id-card{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4;margin:10mm}body{padding:0}}</style>
+  </head><body>${el.innerHTML}<script>setTimeout(()=>window.print(),350);<\/script></body></html>`);
+  win.document.close();
+}
+
+function printAllIdCards(coId) {
+  const co = getCo(coId); if (!co) return;
+  const emps = co.emps.filter(e => e.status !== 'Exited').sort((a, b) => a.name.localeCompare(b.name));
+  if (!emps.length) return;
+  const win = window.open('', '_blank', 'width=1024,height=780');
+  if (!win) { toast('Allow popups to print bulk ID cards', 'err'); return; }
+  const html = emps.map(e => `<div class="id-cut-block">${buildIdCardPairHtml(co, e, { orient: idCardOrient, validYears: idCardValidYears, showWm: idCardShowWm, showSig: idCardShowSig })}</div>`).join('');
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(co.name)} - Employee ID Cards</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>body{background:#fff!important;margin:0;padding:12px}.id-cut-block{border-bottom:1px dashed #94A3B8;padding:12px 0;page-break-inside:avoid;display:flex;justify-content:center}.id-card{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{@page{size:A4;margin:8mm}body{padding:0}}</style>
+  </head><body>${html}<script>setTimeout(()=>window.print(),450);<\/script></body></html>`);
+  win.document.close();
 }
 
 function openPolicyModal(id = '') {

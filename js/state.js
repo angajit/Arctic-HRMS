@@ -151,6 +151,7 @@ function createEmptyCompany(overrides = {}) {
     createdAt: todayLocal(),
     empSeq: 0,
     assetSeq: 0,
+    letterSeq: 0,
     modules: { ...DEFAULT_MODULES_ON, ...(overrides.modules || {}) },
     settings: {
       defaultPw: overrides.defaultPw || (DB?.platform?.defaultPassword || DEFAULT_TEMP_PW),
@@ -190,6 +191,7 @@ function createEmptyCompany(overrides = {}) {
     loanConfig: defaultLoanConfig(),
     policies: [],
     documents: [],
+    issuedLetters: [],
     assets: [],
     assetRequests: [],
     reviewCycles: [],
@@ -396,8 +398,10 @@ function ensureDB() {
       c.loanConfig.preRejectReasons = defaultLoanConfig().preRejectReasons;
     }
     c.assetSeq = Number(c.assetSeq) || 0;
+    c.letterSeq = Number(c.letterSeq) || 0;
     c.policies = Array.isArray(c.policies) ? c.policies : [];
     c.documents = Array.isArray(c.documents) ? c.documents : [];
+    c.issuedLetters = Array.isArray(c.issuedLetters) ? c.issuedLetters : [];
     c.assets = Array.isArray(c.assets) ? c.assets : [];
     c.assetRequests = Array.isArray(c.assetRequests) ? c.assetRequests : [];
     c.reviewCycles = Array.isArray(c.reviewCycles) ? c.reviewCycles : [];

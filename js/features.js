@@ -295,7 +295,8 @@ function openEmpProfileModal(coId, empId) {
     ${canEdit ? `<button class="b pri sm" onclick="closeM();openEmpFormModal('${co.id}','${e.id}')">${ic('edit')} Edit Profile</button>` : ''}
     ${canEditSal ? `<button class="b g sm" onclick="closeM();openEmpSalaryModal('${co.id}','${e.id}')">${ic('pay')} Salary Structure</button>` : ''}
     ${canSal ? `<button class="b g sm" onclick="openPayslip('${co.id}','${e.id}','${monthLocal()}')">${ic('doc')} Payslip</button>` : ''}
-    ${canDocs ? `<button class="b g sm" onclick="closeM();quickHrLetter('${e.id}','employment')">${ic('printer')} HR Letter</button>` : ''}
+    <button class="b g sm" onclick="closeM();openIdCardModal('${co.id}','${e.id}')">${ic('shield')} ID Card</button>
+    ${canDocs ? `<button class="b g sm" onclick="closeM();quickHrLetter('${e.id}','employment')">${ic('printer')} Issue Letter</button>` : ''}
     ${canUsers ? `<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">${ic('shield')} Access &amp; Perms</button><button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">${ic('key')} Reset Password</button><button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'emp','${e.id}')">${e.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}
     <button class="b g sm" onclick="closeM()">Close</button>
   </div>`, 'xl');

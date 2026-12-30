@@ -388,6 +388,66 @@ function prepareWatermarkPng(file, maxW, maxH, cb) {
   reader.readAsDataURL(file);
 }
 
+function resizePhotoForIdCard(file, outW = 240, outH = 300, cb) {
+  if (!file || !file.type.startsWith('image/')) { toast('Please select an image file (JPG, PNG, WebP)', 'err'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast('Could not read photo file', 'err');
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, outW, outH);
+        const srcRatio = img.width / img.height;
+        const dstRatio = outW / outH;
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (srcRatio > dstRatio) {
+          sw = img.height * dstRatio;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / dstRatio;
+          sy = Math.max(0, (img.height - sh) * 0.25);
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+        cb(canvas.toDataURL('image/jpeg', 0.86));
+      } catch (e) {
+        toast('Failed to process photo', 'err');
+      }
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+}
+
+function empBarcodeSvg(code, height = 28) {
+  const s = String(code || 'ID').toUpperCase();
+  const bars = [];
+  let x = 2;
+  const addBar = (w, draw) => {
+    if (draw) bars.push(`<rect x="${x}" y="0" width="${w}" height="${height}" fill="#0F172A"/>`);
+    x += w;
+  };
+  // Start guard
+  addBar(2, true); addBar(1, false); addBar(1, true); addBar(2, false);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    for (let b = 0; b < 5; b++) {
+      const bit = (c >> b) & 1;
+      addBar(bit ? 2 : 1, true);
+      addBar((i + b) % 2 === 0 ? 1 : 2, false);
+    }
+  }
+  // End guard
+  addBar(1, true); addBar(1, false); addBar(2, true);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x + 2} ${height}" class="id-barcode" preserveAspectRatio="none" aria-label="Barcode ${esc(s)}">${bars.join('')}</svg>`;
+}
+
 /* Minimal Enterprise Loading Bar & Buffer Helpers */
 let _topLoadTimer = null;
 function flashTopLoader(ms = 260) {
