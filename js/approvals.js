@@ -75,7 +75,7 @@ function apprV() {
           <td class="n"><button class="b ${apprSubTab === 'inbox' ? 'pri' : 'g'} sm" onclick="openApprovalDetail('${x.kind}','${x.id}')">${apprSubTab === 'inbox' ? 'Review & Act' : 'View Details'}</button></td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>${apprSubTab === 'inbox' ? 'You are all caught up!' : 'No records yet'}</b><p>${apprSubTab === 'inbox' ? 'No pending requests are currently waiting for your approval.' : 'Submitted requests and decisions will appear here.'}</p></div>`}
+    </table></div>` : `<div class="empty"><b>${apprSubTab === 'inbox' ? 'No pending approvals.' : 'No records yet'}</b><p>${apprSubTab === 'inbox' ? 'No pending requests are currently waiting for your approval.' : 'Submitted requests and decisions will appear here.'}</p></div>`}
   </div>`}`;
 }
 
@@ -308,7 +308,7 @@ function processApprovalAction(co, kind, req, approve, remarks, mRef) {
   }
 
   addCoAudit(co, `${kind} Final Approved`, `${req.id} for ${e?.code || ''}`);
-  saveDB(); mRef.remove(); toast('Approved & synced across modules!', 'ok'); render();
+  saveDB(); mRef.remove(); toast('Approved and applied.', 'ok'); render();
 }
 
 function withdrawRequest(co, kind, req, mRef) {

@@ -39,6 +39,7 @@ function lvV() {
   const tabs = [
     ['bal', 'Leave Balances', 'lv'],
     ['req', `Requests (${co.leaves.filter(l => ids.includes(l.empId) && l.status === 'Pending').length})`, 'appr'],
+    ['compoff', `Comp-Off (${(co.compOffs || []).filter(c => ids.includes(c.empId) && c.status === 'Pending').length})`, 'repeat'],
     ...(canPolicy ? [['pol', 'Policies & Holidays', 'settings']] : [])
   ];
 
@@ -85,12 +86,14 @@ function lvV() {
         }).join('') || '<tr><td colspan="7" class="mu">No leave applications yet.</td></tr>'}</tbody>
       </table></div>
     </div>`;
+  } else if (lvSubTab === 'compoff') {
+    body = compOffsHtml(co);
   } else if (lvSubTab === 'pol') {
     body = leavePoliciesAndHolidaysHtml(co);
   }
 
   return `<div class="top">
-    <div><h2>Leave & Balances</h2><div class="sub">Policy-driven quotas, weekly-off & holiday-aware day counts, multi-level approvals</div></div>
+    <div><h2>Leave Management</h2><div class="sub">Policy-driven quotas, comp-off credits, weekly-off &amp; holiday-aware day counts, multi-level approvals</div></div>
     <button class="b pri" onclick="openApplyLeaveModal()">${ic('plus')} Apply for Leave</button>
   </div>
   <div class="subtabs">${tabs.map(([k, l, icon]) => `<button class="${lvSubTab === k ? 'on' : ''}" onclick="lvSubTab='${k}';render()">${ic(icon)} ${l}</button>`).join('')}</div>

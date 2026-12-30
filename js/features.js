@@ -6,11 +6,98 @@ let empSearch = '', empDeptFilter = 'All', empStatusFilter = 'Active';
 /* === EMPLOYEES === */
 function empV() {
   const co = curCo(); if (!co) return '';
+  const canEdit = canPerm('editEmp', co);
   return `<div class="top">
-    <div><h2>Employees</h2><div class="sub">Auto-generated Employee IDs (${esc(co.settings.idPattern)}), profiles, shifts, salary & access controls</div></div>
-    ${canPerm('editEmp', co) ? `<button class="b pri" onclick="openEmpFormModal('${co.id}')">${ic('plus')} Add Employee</button>` : ''}
+    <div><h2>Employee Directory</h2><div class="sub">Auto-generated Employee IDs (${esc(co.settings.idPattern)}), KYC profiles, shifts, salary &amp; access controls</div></div>
+    ${canEdit ? `<div class="row"><button class="b g" onclick="openImportEmpsModal('${co.id}')">${ic('up')} Bulk Import CSV</button><button class="b pri" onclick="openEmpFormModal('${co.id}')">${ic('plus')} Add Employee</button></div>` : ''}
   </div>
-  ${employeesTableHtml(co, canPerm('editEmp', co))}`;
+  ${employeesTableHtml(co, canEdit)}`;
+}
+
+function downloadEmpCsvTemplate() {
+  csvDownload('employee-import-template.csv',
+    ['Name', 'Email', 'Department', 'Designation', 'Role', 'DOJ', 'Basic', 'Phone', 'EmploymentType', 'WorkLocation', 'NoticeDays', 'BankName', 'BankAccount', 'IFSC', 'PAN', 'UAN'],
+    [['Aarav Mehta', '', 'Operations', 'Executive', 'Employee', todayLocal(), 22000, '9876543210', 'Full-Time', 'Head Office', 30, 'HDFC Bank', '', '', '', '']]);
+}
+
+function openImportEmpsModal(coId) {
+  const co = getCo(coId); if (!co) return;
+  const m = modal(`<div class="mhd"><div><h3>Bulk Import Employees (CSV)</h3><div class="mu sm-t">Create multiple employees at once with auto-generated IDs and default temp password <span class="code-tag">${esc(co.settings.defaultPw)}</span>.</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="callout info mb12">${ic('info')}<div>Upload a UTF-8 CSV matching the template headers. Blank departments automatically assign to your first active department.</div></div>
+    <div class="row mb12"><button class="b g sm" onclick="downloadEmpCsvTemplate()">${ic('dl')} Download Template CSV</button></div>
+    <label class="lb">Select CSV File *<input id="imp_file" type="file" accept=".csv,text/csv"></label>
+    <div id="imp_prev" class="mu sm-t mt12"></div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="imp_ok" disabled>Import Employees</button></div>`);
+  let parsedRows = [];
+  const parseCsvLine = line => {
+    const out = []; let cur = ''; let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (ch === ',' && !q) { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  m.querySelector('#imp_file').onchange = ev => {
+    const f = ev.target.files?.[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      const lines = String(r.result || '').replace(/\r/g, '').split('\n').filter(l => l.trim());
+      if (lines.length < 2) { m.querySelector('#imp_prev').textContent = 'No data rows found in CSV.'; return; }
+      const hdrs = parseCsvLine(lines[0]).map(h => h.toLowerCase());
+      parsedRows = lines.slice(1).map(l => {
+        const cols = parseCsvLine(l);
+        const obj = {}; hdrs.forEach((h, i) => { obj[h] = cols[i] || ''; });
+        return obj;
+      }).filter(o => o.name);
+      m.querySelector('#imp_prev').innerHTML = `Ready to import <b>${parsedRows.length}</b> employee record(s).`;
+      m.querySelector('#imp_ok').disabled = !parsedRows.length;
+    };
+    r.readAsText(f);
+  };
+  m.querySelector('#imp_ok').onclick = () => {
+    const defDept = co.depts.find(d => !d.archived);
+    if (!defDept) { toast('Create a department in Organization Chart first', 'err'); return; }
+    const defShift = co.shifts[0];
+    let created = 0;
+    parsedRows.forEach(row => {
+      const basic = Math.max(0, Number(row.basic) || 0);
+      const dept = co.depts.find(d => !d.archived && (d.name.toLowerCase() === (row.department || '').toLowerCase() || d.code.toLowerCase() === (row.department || '').toLowerCase())) || defDept;
+      const role = ROLES.includes(row.role) ? row.role : 'Employee';
+      const code = generateEmpCode(co);
+      const email = (row.email || `${slugify(row.name).slice(0, 14)}.${code.slice(-4)}@${co.domain}`).toLowerCase();
+      if (isGlobalIdTaken(code) || isGlobalIdTaken(email)) return;
+      const emp = {
+        id: uid('e'), code, name: row.name, email,
+        phone: row.phone || '', pemail: '', gender: '', dob: '', addr: '', emg: '',
+        doj: row.doj || todayLocal(), status: 'Active', exitDate: '',
+        employmentType: row.employmenttype || 'Full-Time', workLocation: row.worklocation || co.city || '',
+        confirmDate: '', bloodGroup: '', noticePeriodDays: Number(row.noticedays) || 30,
+        deptId: dept.id, subDeptId: '', des: row.designation || 'Staff', role,
+        mgrId: null, shiftId: defShift?.id || '', wo: [...(defShift?.wo || [0])],
+        pwHash: hashPw(co.settings.defaultPw), mustChangePw: !!co.settings.forcePwChange,
+        banned: false, banReason: '', frozen: false, freezeReason: '',
+        bankName: row.bankname || '', bank: row.bankaccount || '', ifsc: (row.ifsc || '').toUpperCase(),
+        pan: (row.pan || '').toUpperCase(), uan: row.uan || '', esicNo: '',
+        moduleOverrides: {}, permOverrides: {},
+        salary: {
+          basic, daMode: 'pct', daPct: 10, daFlat: 0, hraMode: 'pct', hraPct: 40, hraFlat: 0,
+          conv: 1600, spec: Math.round(basic * 0.1), medical: 0, hostel: 0, otherAllow: 0,
+          pfEnabled: true, pfCapApply: true, esicEnabled: basic * 1.6 <= co.settings.esicThreshold,
+          ptEnabled: true, ptAmount: co.settings.ptDefault || 200, tdsFlat: 0
+        },
+        bonus: {}, customEarn: {}, customDed: {},
+        hist: [{ d: todayLocal(), t: 'Imported', n: `Bulk imported with ID ${code}` }]
+      };
+      co.emps.push(emp);
+      ensureEmpBalances(co, emp.id);
+      created++;
+    });
+    addCoAudit(co, 'Employees Bulk Imported', `${created} employee(s) imported via CSV`);
+    saveDB(); m.remove(); toast(`Imported ${created} employee(s)`, 'ok'); render();
+  };
 }
 
 function employeesTableHtml(co, canEdit = false) {
@@ -21,7 +108,7 @@ function employeesTableHtml(co, canEdit = false) {
     if (!ids.includes(e.id) && !isSA()) return false;
     if (empDeptFilter !== 'All' && e.deptId !== empDeptFilter) return false;
     if (empStatusFilter !== 'All' && e.status !== empStatusFilter) return false;
-    if (q && !(e.name + e.code + e.email + e.des + empDeptName(co, e)).toLowerCase().includes(q)) return false;
+    if (q && !(e.name + e.code + e.email + e.des + empDeptName(co, e) + (e.workLocation || '')).toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -41,7 +128,7 @@ function employeesTableHtml(co, canEdit = false) {
         <td>${esc(e.des)}<br><span class="tag">${esc(e.role)}</span></td>
         <td><span class="code-tag" style="background:${getShift(co, e.shiftId)?.color || '#2563EB'}20;color:${getShift(co, e.shiftId)?.color || '#2563EB'}">${esc(getShift(co, e.shiftId)?.code || '—')}</span></td>
         <td class="n">${canSal || curEmp()?.id === e.id ? inr(e.salary?.basic) : '—'}</td>
-        <td><span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Banned' : e.frozen ? 'Held' : esc(e.status)}</span></td>
+        <td><span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></td>
         <td class="n"><button class="b g sm" onclick="openEmpProfileModal('${co.id}','${e.id}')">Open</button></td>
       </tr>`).join('')}</tbody>
     </table></div>` : `<div class="empty"><b>No employees found</b><p>${co.emps.length ? 'Try adjusting your filters.' : `Click "Add Employee" to generate login IDs under ${esc(co.name)}.`}</p></div>`}
@@ -59,16 +146,25 @@ function openEmpFormModal(coId, empId = null) {
     <div class="fg">
       <label class="lb">Full Name *<input id="ef_name" value="${esc(e?.name || '')}"></label>
       <label class="lb">Work Email (auto if blank)<input id="ef_email" type="email" value="${esc(e?.email || '')}" placeholder="name@${esc(co.domain)}"></label>
+      <label class="lb">Personal Email<input id="ef_pem" type="email" value="${esc(e?.pemail || '')}"></label>
+      <label class="lb">Phone<input id="ef_ph" value="${esc(e?.phone || '')}"></label>
       <label class="lb">Department *<select id="ef_dept">${activeDepts.map(d => `<option value="${d.id}" ${e?.deptId === d.id ? 'selected' : ''}>${esc(d.name)} (${esc(d.code)})</option>`).join('') || '<option value="">No departments yet</option>'}</select></label>
       <label class="lb">Sub-Department<select id="ef_sub"></select></label>
       <label class="lb">Designation *<input id="ef_des" value="${esc(e?.des || '')}" placeholder="e.g. Software Engineer"></label>
       <label class="lb">Access Role<select id="ef_role" ${canSetRole ? '' : 'disabled'}>${ROLES.map(r => `<option ${e?.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
       <label class="lb">Reporting Manager<select id="ef_mgr"><option value="">— None / Top Level —</option>${co.emps.filter(x => x.id !== empId && x.status !== 'Exited').map(x => `<option value="${x.id}" ${e?.mgrId === x.id ? 'selected' : ''}>${esc(x.name)} (${esc(x.code)} · ${esc(x.role)})</option>`).join('')}</select></label>
       <label class="lb">Default Shift Code<select id="ef_shift">${co.shifts.map(s => `<option value="${s.id}" ${(e?.shiftId || co.shifts[0]?.id) === s.id ? 'selected' : ''}>${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select></label>
+      <label class="lb">Employment Type<select id="ef_type">${['Full-Time', 'Contract', 'Intern', 'Part-Time', 'Consultant'].map(t => `<option ${(e?.employmentType || 'Full-Time') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="lb">Work Location<input id="ef_loc" value="${esc(e?.workLocation || '')}" placeholder="${esc(co.city || 'Head Office')}"></label>
       <label class="lb">Date of Joining *<input id="ef_doj" type="date" value="${esc(e?.doj || todayLocal())}"></label>
+      <label class="lb">Confirmation Date<input id="ef_cfd" type="date" value="${esc(e?.confirmDate || '')}"></label>
       <label class="lb">Employment Status<select id="ef_st">${['Active', 'Probation', 'Notice', 'Suspended', 'Exited'].map(st => `<option ${(e?.status || 'Active') === st ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+      <label class="lb">Notice Period (days)<input id="ef_npd" type="number" min="0" max="180" value="${e?.noticePeriodDays ?? 30}"></label>
       <label class="lb">Monthly Basic Pay (₹) *<input id="ef_basic" type="number" min="0" value="${e?.salary?.basic ?? ''}"></label>
-      <label class="lb">Phone<input id="ef_ph" value="${esc(e?.phone || '')}"></label>
+      <label class="lb">Date of Birth<input id="ef_dob" type="date" value="${esc(e?.dob || '')}"></label>
+      <label class="lb">Gender<select id="ef_gen"><option value="">—</option>${['Male', 'Female', 'Other', 'Prefer not to say'].map(g => `<option ${e?.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label class="lb">Blood Group<select id="ef_bg"><option value="">—</option>${['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(b => `<option ${e?.bloodGroup === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+      <label class="lb">Emergency Contact<input id="ef_emg" value="${esc(e?.emg || '')}" placeholder="Name & phone"></label>
       <label class="lb">Bank Name<input id="ef_bn" value="${esc(e?.bankName || '')}"></label>
       <label class="lb">Bank Account No.<input id="ef_bk" value="${esc(e?.bank || '')}"></label>
       <label class="lb">IFSC Code<input id="ef_ifsc" value="${esc(e?.ifsc || '')}" style="text-transform:uppercase"></label>
@@ -78,7 +174,7 @@ function openEmpFormModal(coId, empId = null) {
       <label class="lb span2">Address<input id="ef_addr" value="${esc(e?.addr || '')}"></label>
     </div>
     ${!e ? `<div class="callout info mt12">${ic('key')}<div>Employee can sign in with <b>${esc(previewCode)}</b> or their email using temporary password <span class="code-tag">${esc(co.settings.defaultPw)}</span>${co.settings.forcePwChange ? ' (forced password change on first login)' : ''}.</div></div>` : ''}
-    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="ef_ok">${e ? 'Save Changes' : 'Create Employee'}</button></div>`, 'lg');
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="ef_ok">${e ? 'Save Changes' : 'Create Employee'}</button></div>`, 'xl');
 
   const syncSubs = () => {
     const dId = m.querySelector('#ef_dept').value;
@@ -92,23 +188,27 @@ function openEmpFormModal(coId, empId = null) {
   m.querySelector('#ef_ok').onclick = () => {
     const g = id => (m.querySelector('#' + id)?.value || '').trim();
     const name = g('ef_name'), deptId = g('ef_dept'), des = g('ef_des') || 'Staff', basic = Number(g('ef_basic'));
-      if (!name || !(basic >= 0) || g('ef_basic') === '') { toast('Name and monthly basic pay are required', 'err'); return; }
-    if (!activeDepts.length) { toast('Create a department in Org & Hierarchy first', 'err'); return; }
+    if (!name || !(basic >= 0) || g('ef_basic') === '') { toast('Name and monthly basic pay are required', 'err'); return; }
+    if (!activeDepts.length) { toast('Create a department in Organization Chart first', 'err'); return; }
     if (!e && DB.platform.settings?.enforceSeatLimits) {
       const actCnt = co.emps.filter(x => x.status !== 'Exited').length;
       const maxSeats = co.subscription?.maxEmployees || 100;
       if (actCnt >= maxSeats) { toast(`Seat limit reached (${actCnt}/${maxSeats}). Upgrade plan in Super Admin.`, 'err'); return; }
     }
+    const common = {
+      name, deptId, subDeptId: g('ef_sub'), des,
+      mgrId: g('ef_mgr') || null, shiftId: g('ef_shift'),
+      doj: g('ef_doj') || todayLocal(), status: g('ef_st'),
+      employmentType: g('ef_type') || 'Full-Time', workLocation: g('ef_loc'),
+      confirmDate: g('ef_cfd'), noticePeriodDays: Math.max(0, Number(g('ef_npd')) || 0),
+      phone: g('ef_ph'), pemail: g('ef_pem'), gender: g('ef_gen'), dob: g('ef_dob'),
+      bloodGroup: g('ef_bg'), emg: g('ef_emg'),
+      bankName: g('ef_bn'), bank: g('ef_bk'),
+      ifsc: g('ef_ifsc').toUpperCase(), pan: g('ef_pan').toUpperCase(),
+      uan: g('ef_uan'), esicNo: g('ef_esic'), addr: g('ef_addr')
+    };
     if (e) {
-      Object.assign(e, {
-        name, email: (g('ef_email') || e.email).toLowerCase(),
-        deptId, subDeptId: g('ef_sub'), des,
-        mgrId: g('ef_mgr') || null, shiftId: g('ef_shift'),
-        doj: g('ef_doj') || todayLocal(), status: g('ef_st'),
-        phone: g('ef_ph'), bankName: g('ef_bn'), bank: g('ef_bk'),
-        ifsc: g('ef_ifsc').toUpperCase(), pan: g('ef_pan').toUpperCase(),
-        uan: g('ef_uan'), esicNo: g('ef_esic'), addr: g('ef_addr')
-      });
+      Object.assign(e, common, { email: (g('ef_email') || e.email).toLowerCase() });
       if (canSetRole) e.role = g('ef_role');
       e.salary.basic = basic;
       if (e.status === 'Exited' && !e.exitDate) e.exitDate = todayLocal();
@@ -120,15 +220,11 @@ function openEmpFormModal(coId, empId = null) {
       if (isGlobalIdTaken(code) || isGlobalIdTaken(email)) { toast('Generated ID or email already exists', 'err'); return; }
       const sh = getShift(co, g('ef_shift'));
       const newEmp = {
-        id: uid('e'), code, name, email,
-        phone: g('ef_ph'), pemail: '', gender: '', dob: '', addr: g('ef_addr'), emg: '',
-        doj: g('ef_doj') || todayLocal(), status: g('ef_st') || 'Active', exitDate: '',
-        deptId, subDeptId: g('ef_sub'), des, role: canSetRole ? g('ef_role') : 'Employee',
-        mgrId: g('ef_mgr') || null, shiftId: g('ef_shift'), wo: [...(sh?.wo || [0])],
+        id: uid('e'), code, ...common, email, exitDate: '',
+        role: canSetRole ? g('ef_role') : 'Employee',
+        wo: [...(sh?.wo || [0])],
         pwHash: hashPw(co.settings.defaultPw), mustChangePw: !!co.settings.forcePwChange,
         banned: false, banReason: '', frozen: false, freezeReason: '',
-        bankName: g('ef_bn'), bank: g('ef_bk'), ifsc: g('ef_ifsc').toUpperCase(),
-        pan: g('ef_pan').toUpperCase(), uan: g('ef_uan'), esicNo: g('ef_esic'),
         moduleOverrides: {}, permOverrides: {},
         salary: {
           basic, daMode: 'pct', daPct: 10, daFlat: 0, hraMode: 'pct', hraPct: 40, hraFlat: 0,
@@ -155,25 +251,37 @@ function openEmpProfileModal(coId, empId) {
   const canSal = canPerm('viewSal', co) || isSA() || curEmp()?.id === e.id;
   const canEditSal = canPerm('editPayroll', co) || isSA();
   const canUsers = canPerm('manageUsers', co) || isSA();
+  const canDocs = canManageDocs(co);
   const mgr = getEmp(co, e.mgrId);
   const sh = getShift(co, e.shiftId);
   const c = calcEmployeePayroll(co, e, monthLocal());
   const paidPols = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false);
+  const empAssets = (co.assets || []).filter(a => a.assignedTo === e.id && a.status === 'Assigned');
+  const empDocs = (co.documents || []).filter(d => d.empId === e.id);
+  const empGoals = (co.goals || []).filter(g => g.empId === e.id);
+  const loanExp = typeof getEmpLoanExposure === 'function' ? getEmpLoanExposure(co, e.id) : { activeCount: 0, outstanding: 0 };
 
   const m = modal(`<div class="mhd">
-    <div class="row" style="gap:10px">${av(e.name)}<div><h3>${esc(e.name)} <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Banned' : e.frozen ? 'Held' : esc(e.status)}</span></h3><div class="mu sm-t"><span class="code-tag">${esc(e.code)}</span> · ${esc(e.des)} · ${esc(e.role)}</div></div></div>
+    <div class="row" style="gap:10px">${av(e.name)}<div><h3>${esc(e.name)} <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></h3><div class="mu sm-t"><span class="code-tag">${esc(e.code)}</span> · ${esc(e.des)} · ${esc(e.role)} · ${esc(e.employmentType || 'Full-Time')}</div></div></div>
     <button class="mclose" onclick="closeM()">${ic('close')}</button>
   </div>
   <div class="fg mb16">
     <div class="lb">Work Email<span style="color:var(--tx)">${esc(e.email)}</span></div>
-    <div class="lb">Phone<span style="color:var(--tx)">${esc(e.phone || '—')}</span></div>
+    <div class="lb">Phone / Emergency<span style="color:var(--tx)">${esc(e.phone || '—')}${e.emg ? ' · ' + esc(e.emg) : ''}</span></div>
     <div class="lb">Department / Sub-Dept<span style="color:var(--tx)">${esc(empDeptName(co, e))} / ${esc(empSubDeptName(co, e))}</span></div>
     <div class="lb">Reporting Manager<span style="color:var(--tx)">${mgr ? `${esc(mgr.name)} (${esc(mgr.code)})` : '—'}</span></div>
     <div class="lb">Shift Code<span style="color:var(--tx)">${esc(sh?.code || '—')} (${esc(sh?.start)}–${esc(sh?.end)})</span></div>
-    <div class="lb">Date of Joining<span style="color:var(--tx)">${dateLabel(e.doj)}</span></div>
+    <div class="lb">Joined / Notice Period<span style="color:var(--tx)">${dateLabel(e.doj)} · ${e.noticePeriodDays ?? 30}d</span></div>
+    <div class="lb">Location / DOB<span style="color:var(--tx)">${esc(e.workLocation || '—')} · ${e.dob ? dateLabel(e.dob) : '—'}</span></div>
     <div class="lb">Bank & IFSC<span style="color:var(--tx)">${esc(e.bank || '—')} ${e.ifsc ? '/ ' + esc(e.ifsc) : ''}</span></div>
     <div class="lb">PAN / UAN<span style="color:var(--tx)">${esc(e.pan || '—')} / ${esc(e.uan || '—')}</span></div>
     ${canSal ? `<div class="lb">Monthly Basic<span style="color:var(--tx);font-weight:700">${inr(e.salary?.basic)}</span></div><div class="lb">Est. Net (${monthLocal()})<span style="color:var(--ok);font-weight:700">${inr(c.net)}</span></div>` : ''}
+  </div>
+  <div class="g4 mb12">
+    <div class="stat"><div class="sl">Active Loans</div><div class="sv sm">${loanExp.activeCount}${loanExp.outstanding ? ` · ${inr(loanExp.outstanding)}` : ''}</div></div>
+    <div class="stat"><div class="sl">Assigned Assets</div><div class="sv sm">${empAssets.length}</div></div>
+    <div class="stat"><div class="sl">Vault Documents</div><div class="sv sm">${empDocs.length}</div></div>
+    <div class="stat"><div class="sl">Active Goals</div><div class="sv sm">${empGoals.length}</div></div>
   </div>
   <div class="card sec" style="padding:12px 14px"><b class="sm-t">Leave Balances</b><div class="row mt8">${paidPols.map(p => `<span class="tag">${esc(p.code)}: <b>${getLeaveBalanceObj(co, e.id, p.code).available}</b> avail</span>`).join('')}</div></div>
   <div class="card" style="padding:12px 14px"><b class="sm-t">History Timeline</b><div class="timeline">${(e.hist || []).slice().reverse().slice(0, 6).map(h => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(h.t)}</b> — ${esc(h.n)}<div class="mu xs-t">${esc(h.d)}</div></div></div>`).join('') || '<div class="mu sm-t">No history entries.</div>'}</div></div>
@@ -181,47 +289,76 @@ function openEmpProfileModal(coId, empId) {
     ${canEdit ? `<button class="b pri sm" onclick="closeM();openEmpFormModal('${co.id}','${e.id}')">${ic('edit')} Edit Profile</button>` : ''}
     ${canEditSal ? `<button class="b g sm" onclick="closeM();openEmpSalaryModal('${co.id}','${e.id}')">${ic('pay')} Salary Structure</button>` : ''}
     ${canSal ? `<button class="b g sm" onclick="openPayslip('${co.id}','${e.id}','${monthLocal()}')">${ic('doc')} Payslip</button>` : ''}
-    ${canUsers ? `<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">${ic('shield')} Module Perms</button><button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">${ic('key')} Reset Pw</button><button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'emp','${e.id}')">${e.banned ? 'Unban' : 'Ban'}</button>` : ''}
+    ${canDocs ? `<button class="b g sm" onclick="closeM();quickHrLetter('${e.id}','employment')">${ic('printer')} HR Letter</button>` : ''}
+    ${canUsers ? `<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">${ic('shield')} Access &amp; Perms</button><button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">${ic('key')} Reset Password</button><button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'emp','${e.id}')">${e.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}
     <button class="b g sm" onclick="closeM()">Close</button>
-  </div>`, 'lg');
+  </div>`, 'xl');
 }
 
 /* === USERS, ROLES & GRANULAR MODULE/PERMISSION ASSIGNMENT === */
 function usrV() {
   const co = curCo(); if (!co) return '';
   return `<div class="top">
-    <div><h2>Users & Access Control</h2><div class="sub">Assign company admins, departmental users, and exact module/action permissions per user</div></div>
+    <div><h2>Access Control</h2><div class="sub">Assign company admins, departmental users, and exact module/action permissions per user</div></div>
     <button class="b pri" onclick="openCoUserModal('${co.id}')">${ic('plus')} Add Company / Dept User</button>
   </div>
   ${usersAccessHtml(co, canPerm('manageUsers', co) || isSA())}`;
 }
 
+function defaultModCheckedForRole(role, modKey) {
+  if (role === 'Company Admin') return true;
+  if (modKey === 'dash') return true;
+  if (role === 'Employee') return ['att', 'lv', 'tasks', 'pay', 'exp', 'loans', 'docs', 'perf', 'lms', 'assets', 'exit', 'desk'].includes(modKey);
+  const rp = defaultRolePerms(role);
+  const map = {
+    onboard: rp.manageOnboard,
+    emp: rp.viewEmp || rp.editEmp, org: rp.viewOrg || rp.editOrg, docs: rp.manageDocs,
+    att: rp.viewAtt || rp.editAtt, shifts: rp.manageShifts,
+    lv: rp.approveLv || rp.adjustLv || rp.manageLvPolicy, tasks: rp.manageTasks,
+    appr: rp.approveLv || rp.approveReg || rp.approveExp || rp.manageLoans || rp.recommendLoan || rp.approvePayroll || rp.manageExits,
+    perf: rp.managePerf, lms: rp.manageLms,
+    pay: rp.viewSal || rp.editPayroll || rp.approvePayroll || rp.disbursePayroll,
+    exp: rp.approveExp, loans: rp.manageLoans || rp.recommendLoan,
+    assets: rp.manageAssets, exit: rp.manageExits,
+    desk: rp.resolveTix || rp.postAnn, rep: rp.viewReports,
+    usr: rp.manageUsers, co: rp.editCompany, log: rp.viewAudit
+  };
+  return Boolean(map[modKey]);
+}
+
+function changeEmpRole(coId, empId, role) {
+  const co = getCo(coId); const e = getEmp(co, empId); if (!co || !e) return;
+  e.role = role;
+  addCoAudit(co, 'Role Changed', `${e.code} -> ${role}`);
+  saveDB(); toast('Role updated', 'ok'); render();
+}
+
 function usersAccessHtml(co, canEdit = true) {
   return `<div class="card flush sec">
-    <div class="card-hd" style="padding:16px 18px 0"><h3>Company Admin & Departmental Users (${co.users.length})</h3>${canEdit ? `<button class="b pri sm" onclick="openCoUserModal('${co.id}')">${ic('plus')} Add User</button>` : ''}</div>
+    <div class="card-hd" style="padding:16px 18px 0"><h3>Company Admin &amp; Departmental Users (${co.users.length})</h3>${canEdit ? `<button class="b pri sm" onclick="openCoUserModal('${co.id}')">${ic('plus')} Add User</button>` : ''}</div>
     <div class="tw mt12"><table>
-      <thead><tr><th>Login ID</th><th>Name & Email</th><th>Role / Type</th><th>Scope</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Login ID</th><th>Name &amp; Email</th><th>Role / Type</th><th>Scope</th><th>Status</th><th></th></tr></thead>
       <tbody>${co.users.map(u => `<tr>
         <td><span class="code-tag">${esc(u.username)}</span></td>
         <td><b>${esc(u.name)}</b><br><span class="mu xs-t">${esc(u.email || '—')}</span></td>
         <td><span class="tag">${esc(u.role)}</span></td>
         <td class="sm-t">${u.scope === 'company' ? 'Entire Company' : u.scope === 'dept' ? `Dept: ${esc(getDept(co, u.deptId)?.name || '—')}` : u.scope === 'subdept' ? 'Sub-Dept' : `${(u.empIds || []).length} selected`}</td>
-        <td><span class="pill ${u.banned ? 'Banned' : 'Active'}">${u.banned ? 'Banned' : 'Active'}</span></td>
-        <td class="n">${canEdit ? `<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit / Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Pw</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Unban' : 'Ban'}</button>` : ''}</td>
+        <td><span class="pill ${u.banned ? 'Banned' : 'Active'}">${u.banned ? 'Suspended' : 'Active'}</span></td>
+        <td class="n">${canEdit ? `<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No company admin/departmental users yet.</td></tr>'}</tbody>
     </table></div>
   </div>
   <div class="card flush">
-    <div class="card-hd" style="padding:16px 18px 0"><h3>Employee Login Accounts & Per-Employee Module Overrides</h3></div>
+    <div class="card-hd" style="padding:16px 18px 0"><h3>Employee Login Accounts &amp; Per-Employee Access Overrides</h3></div>
     <div class="tw mt12"><table>
       <thead><tr><th>Employee ID</th><th>Name</th><th>Department</th><th>Role</th><th>Status</th><th></th></tr></thead>
       <tbody>${co.emps.map(e => `<tr>
         <td><span class="code-tag">${esc(e.code)}</span></td>
         <td><b>${esc(e.name)}</b><br><span class="mu xs-t">${esc(e.email)}</span></td>
         <td>${esc(empDeptName(co, e))}</td>
-        <td>${canEdit ? `<select onchange="getEmp(getCo('${co.id}'),'${e.id}').role=this.value;addCoAudit(getCo('${co.id}'),'Role Changed','${e.code} -> '+this.value);saveDB();toast('Role updated','ok');render()">${ROLES.map(r => `<option ${e.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : esc(e.role)}</td>
-        <td><span class="pill ${e.banned ? 'Banned' : e.status}">${e.banned ? 'Banned' : esc(e.status)}</span></td>
-        <td class="n">${canEdit ? `<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Modules / Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Pw</button>` : ''}</td>
+        <td>${canEdit ? `<select onchange="changeEmpRole('${co.id}','${e.id}',this.value)">${ROLES.map(r => `<option ${e.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : esc(e.role)}</td>
+        <td><span class="pill ${e.banned ? 'Banned' : e.status}">${e.banned ? 'Suspended' : esc(e.status)}</span></td>
+        <td class="n">${canEdit ? `<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No employees yet.</td></tr>'}</tbody>
     </table></div>
   </div>`;
@@ -230,30 +367,35 @@ function usersAccessHtml(co, canEdit = true) {
 function openCoUserModal(coId, userId = null) {
   const co = getCo(coId); if (!co) return;
   const u = userId ? co.users.find(x => x.id === userId) : null;
+  const baseRole = u?.role || 'HR Admin';
   const defPerms = u?.perms || {};
   const defMods = u?.moduleAccess || {};
   const empIds = new Set(u?.empIds || []);
+  const minL = minPwLen();
 
   const m = modal(`<div class="mhd"><h3>${u ? `Edit User — ${esc(u.name)}` : 'Add Company / Departmental User'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
       <label class="lb">Full Name *<input id="cu_n" value="${esc(u?.name || '')}"></label>
       <label class="lb">Login Username / ID *<input id="cu_u" value="${esc(u?.username || '')}" ${u ? 'readonly' : ''} placeholder="e.g. hr.manager"></label>
       <label class="lb">Email<input id="cu_em" type="email" value="${esc(u?.email || '')}"></label>
-      <label class="lb">Role<select id="cu_r">${ROLES.filter(r => r !== 'Employee').map(r => `<option ${(u?.role || 'HR Admin') === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label class="lb">Role<select id="cu_r">${ROLES.filter(r => r !== 'Employee').map(r => `<option ${baseRole === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
       <label class="lb">Employee Scope<select id="cu_sc"><option value="company" ${(u?.scope || 'company') === 'company' ? 'selected' : ''}>Entire Company</option><option value="dept" ${u?.scope === 'dept' ? 'selected' : ''}>Specific Department</option><option value="selected" ${u?.scope === 'selected' ? 'selected' : ''}>Selected Employees</option></select></label>
       <label class="lb">Department (if Dept scope)<select id="cu_dp"><option value="">— None —</option>${co.depts.filter(d => !d.archived).map(d => `<option value="${d.id}" ${u?.deptId === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>
-      ${u ? '' : `<label class="lb span2">Temporary Password (min 8 chars)<input id="cu_pw" value="${esc(co.settings.defaultPw)}"></label>`}
+      ${u ? '' : `<label class="lb span2">Temporary Password (min ${minL} chars)<input id="cu_pw" value="${esc(co.settings.defaultPw)}"></label>`}
     </div>
     <div id="cu_epick_wrap" class="mt12" style="display:${u?.scope === 'selected' ? 'block' : 'none'}">
       <b class="sm-t">Assign Specific Employees</b>
       <div class="emp-pick mt8">${co.emps.map(e => `<label class="perm-item"><input type="checkbox" class="cu_ec" value="${e.id}" ${empIds.has(e.id) ? 'checked' : ''}><span>${esc(e.name)} (${esc(e.code)})</span></label>`).join('')}</div>
     </div>
     <div class="mt12"><b class="sm-t">Module Access (check which modules this user can see)</b>
-      <div class="perm-grid mt8">${ALL_MODULES.filter(md => co.modules[md.key] !== false).map(md => `<label class="perm-item"><input type="checkbox" class="cu_mod" value="${md.key}" ${defMods[md.key] !== false ? 'checked' : ''}><span>${esc(md.label)}</span></label>`).join('')}</div>
+      <div class="perm-grid mt8">${ALL_MODULES.filter(md => co.modules[md.key] !== false).map(md => {
+        const chk = defMods[md.key] !== undefined ? defMods[md.key] : defaultModCheckedForRole(baseRole, md.key);
+        return `<label class="perm-item"><input type="checkbox" class="cu_mod" value="${md.key}" ${chk ? 'checked' : ''}><span>${esc(md.label)}</span></label>`;
+      }).join('')}</div>
     </div>
     <div class="mt12"><b class="sm-t">Action Permissions</b>
       <div class="perm-grid mt8">${GRANULAR_PERMS.map(([k, l]) => {
-        const checked = defPerms[k] !== undefined ? defPerms[k] : defaultRolePerms(u?.role || 'HR Admin')[k];
+        const checked = defPerms[k] !== undefined ? defPerms[k] : defaultRolePerms(baseRole)[k];
         return `<label class="perm-item"><input type="checkbox" class="cu_pm" value="${k}" ${checked ? 'checked' : ''}><span>${esc(l)}</span></label>`;
       }).join('')}</div>
     </div>
@@ -267,7 +409,7 @@ function openCoUserModal(coId, userId = null) {
     if (!name || !username) { toast('Name and username required', 'err'); return; }
     if (!u && isGlobalIdTaken(username)) { toast('Login ID already in use', 'err'); return; }
     const pw = u ? '' : m.querySelector('#cu_pw').value;
-    if (!u && pw.length < 8) { toast('Password must be at least 8 characters', 'err'); return; }
+    if (!u && pw.length < minL) { toast(`Password must be at least ${minL} characters`, 'err'); return; }
     const moduleAccess = {}; m.querySelectorAll('.cu_mod').forEach(cb => { moduleAccess[cb.value] = cb.checked; });
     const perms = {}; m.querySelectorAll('.cu_pm').forEach(cb => { perms[cb.value] = cb.checked; });
     const selEmps = [...m.querySelectorAll('.cu_ec:checked')].map(cb => cb.value);
@@ -288,10 +430,10 @@ function openCoUserModal(coId, userId = null) {
 function openUserOverrideModal(coId, kind, id) {
   const co = getCo(coId); const e = getEmp(co, id); if (!co || !e) return;
   const modOv = e.moduleOverrides || {}, permOv = e.permOverrides || {};
-  const m = modal(`<div class="mhd"><div><h3>Module & Permission Assignment — ${esc(e.name)}</h3><div class="mu sm-t">Override exactly which options this user can access regardless of default role (${esc(e.role)}).</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><div><h3>Module &amp; Permission Assignment — ${esc(e.name)}</h3><div class="mu sm-t">Override exactly which options this user can access regardless of default role (${esc(e.role)}).</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <b class="sm-t">Modules Visibility</b>
     <div class="perm-grid mt8 mb16">${ALL_MODULES.filter(md => co.modules[md.key] !== false).map(md => {
-      const def = modOv[md.key] !== undefined ? modOv[md.key] : true;
+      const def = modOv[md.key] !== undefined ? modOv[md.key] : defaultModCheckedForRole(e.role, md.key);
       return `<label class="perm-item"><input type="checkbox" class="ov_m" value="${md.key}" ${def ? 'checked' : ''}><span>${esc(md.label)}</span></label>`;
     }).join('')}</div>
     <b class="sm-t">Action Permissions</b>
@@ -315,8 +457,8 @@ function toggleBan(co, kind, id) {
   const obj = kind === 'user' ? co.users.find(u => u.id === id) : getEmp(co, id);
   if (!obj) return;
   obj.banned = !obj.banned;
-  addCoAudit(co, obj.banned ? 'Account Banned' : 'Account Unbanned', obj.name || obj.username);
-  saveDB(); toast(obj.banned ? 'Account banned' : 'Account restored', 'ok'); closeAll(); render();
+  addCoAudit(co, obj.banned ? 'Access Suspended' : 'Access Restored', obj.name || obj.username);
+  saveDB(); toast(obj.banned ? 'Access suspended' : 'Access restored', 'ok'); closeAll(); render();
 }
 
 /* === EXPENSES === */
@@ -350,10 +492,12 @@ function expV() {
 
 function openNewExpenseModal() {
   const co = curCo(), me = curEmp(); if (!me) return;
+  const kmRate = Number(co.expensePolicy?.kmRate || 8);
   const m = modal(`<div class="mhd"><h3>New Expense Claim</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
-      <label class="lb">Category *<select id="ex_c"><option>Travel</option><option>Food & Meals</option><option>Lodging</option><option>Internet / Mobile</option><option>Client Entertainment</option><option>Office Supplies</option><option>Other</option></select></label>
+      <label class="lb">Category *<select id="ex_c" onchange="document.getElementById('ex_km_wrap').style.display=this.value==='Local Conveyance (KM)'?'block':'none'"><option>Travel</option><option>Local Conveyance (KM)</option><option>Food & Meals</option><option>Lodging</option><option>Internet / Mobile</option><option>Client Entertainment</option><option>Office Supplies</option><option>Other</option></select></label>
       <label class="lb">Amount (₹) *<input id="ex_a" type="number" min="1"></label>
+      <label class="lb" id="ex_km_wrap" style="display:none">Distance (KM · ₹${kmRate}/km)<input id="ex_km" type="number" min="0" step="0.5" placeholder="Auto-calculates amount" oninput="document.getElementById('ex_a').value=Math.round((Number(this.value)||0)*${kmRate})"></label>
       <label class="lb">Expense Date *<input id="ex_d" type="date" value="${todayLocal()}"></label>
       <label class="lb">Bill / Invoice No.<input id="ex_b" placeholder="e.g. INV-2041"></label>
       <label class="lb span2">Description / Note *<textarea id="ex_n" placeholder="Business purpose of expense"></textarea></label>
@@ -376,7 +520,7 @@ function openNewExpenseModal() {
   };
 }
 
-/* === HELPDESK & ANNOUNCEMENTS === */
+/* === HELPDESK, NOTICES & SUGGESTION BOX === */
 function deskV() {
   const co = curCo(); if (!co) return '';
   const me = curEmp();
@@ -386,16 +530,17 @@ function deskV() {
   const tix = co.tickets.filter(t => canRes || ids.includes(t.empId)).slice().reverse();
   const platBcs = (DB.platform.broadcasts || []).filter(b => b.active && (b.target === 'all' || (Array.isArray(b.target) && b.target.includes(co.id))));
   return `<div class="top">
-    <div><h2>Helpdesk & Announcements</h2><div class="sub">Company notices, policy updates, and threaded employee support tickets</div></div>
+    <div><h2>Helpdesk &amp; Notices</h2><div class="sub">Company notices, policy updates, threaded support tickets &amp; suggestion box</div></div>
     <div class="row">
       ${me ? `<button class="b pri" onclick="openNewTicketModal()">${ic('plus')} Raise Ticket</button>` : ''}
       ${canAnn ? `<button class="b g" onclick="openNewAnnModal()">${ic('plus')} Post Announcement</button>` : ''}
     </div>
   </div>
   ${platBcs.length ? `<div class="callout warn mb16">${ic('warn')}<div style="display:grid;gap:4px"><b>Platform Notices</b>${platBcs.map(b => `<div><b>${esc(b.title)}:</b> ${esc(b.body)} <span class="xs-t">(${esc(b.date)})</span></div>`).join('')}</div></div>` : ''}
+  ${canRes && tix.length ? `<div class="stat-grid"><div class="stat"><div class="sl">Total Tickets</div><div class="sv">${tix.length}</div></div><div class="stat"><div class="sl">Open</div><div class="sv ${tix.some(x => x.status === 'Open') ? 'warn-t' : ''}">${tix.filter(x => x.status === 'Open').length}</div></div><div class="stat"><div class="sl">In Progress</div><div class="sv">${tix.filter(x => x.status === 'In Progress').length}</div></div><div class="stat"><div class="sl">Resolved</div><div class="sv ok-t">${tix.filter(x => x.status === 'Resolved').length}</div></div></div>` : ''}
   <div class="card sec">
     <div class="card-hd"><h3>Announcements (${co.announcements.length})</h3></div>
-    ${co.announcements.length ? `<div class="timeline">${co.announcements.map((a, i) => `<div class="tl-item" style="justify-content:space-between"><div><div class="row" style="gap:6px">${a.pinned ? '<span class="pill warn">Pinned</span>' : ''}<b>${esc(a.title)}</b><span class="mu xs-t">${esc(a.date)} · ${esc(a.by)}</span></div><div class="mt8" style="color:var(--tx-2)">${esc(a.body)}</div></div>${canAnn ? `<button class="b bad-g sm" onclick="curCo().announcements.splice(${i},1);saveDB();render()">${ic('trash')}</button>` : ''}</div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
+    ${co.announcements.length ? `<div class="timeline">${co.announcements.map((a, i) => `<div class="tl-item" style="justify-content:space-between"><div><div class="row" style="gap:6px">${a.pinned ? '<span class="pill warn">Pinned</span>' : ''}<b>${esc(a.title)}</b><span class="mu xs-t">${esc(a.date)} · ${esc(a.by)}</span></div><div class="mt8" style="color:var(--tx-2)">${esc(a.body)}</div></div>${canAnn ? `<button class="b bad-g sm" onclick="deleteAnnouncement(${i})">${ic('trash')}</button>` : ''}</div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
   </div>
   <div class="card flush"><div class="card-hd" style="padding:16px 18px 0"><h3>Support Tickets (${tix.length})</h3></div>
     <div class="tw mt12"><table>
@@ -405,7 +550,8 @@ function deskV() {
         return `<tr><td>${esc(e?.name || '—')}</td><td>${esc(t.category)}</td><td><span class="pill ${t.priority === 'High' ? 'bad' : 'info'}">${esc(t.priority)}</span></td><td class="wrap"><b>${esc(t.subject)}</b></td><td>${(t.replies || []).length}</td><td><span class="pill ${t.status.replace(/\s/g, '')}">${esc(t.status)}</span></td><td class="n"><button class="b g sm" onclick="openTicketModal('${co.id}','${t.id}')">Open</button></td></tr>`;
       }).join('') || '<tr><td colspan="7" class="mu">No tickets.</td></tr>'}</tbody>
     </table></div>
-  </div>`;
+  </div>
+  ${typeof suggestionsHtml === 'function' ? suggestionsHtml(co) : ''}`;
 }
 
 function openNewTicketModal() {
@@ -430,19 +576,20 @@ function openNewTicketModal() {
 function openTicketModal(coId, tId) {
   const co = getCo(coId); const t = co?.tickets.find(x => x.id === tId); if (!t) return;
   const canRes = canPerm('resolveTix', co);
+  const canReopen = canRes || (curEmp()?.id === t.empId);
   const m = modal(`<div class="mhd"><div><h3>${esc(t.subject)} <span class="pill ${t.status.replace(/\s/g, '')}">${esc(t.status)}</span></h3><div class="mu sm-t">${esc(t.category)} · ${esc(t.priority)} priority</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="timeline mb12">${(t.replies || []).map(r => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(r.by)}</b> <span class="tag">${esc(r.role)}</span> <span class="mu xs-t">${esc(r.at)}</span><div class="mt8">${esc(r.text)}</div></div></div>`).join('')}</div>
     <label class="lb">Reply<textarea id="tkr_txt" placeholder="Write a response..."></textarea></label>
     <div class="mft">
       ${canRes && t.status !== 'Resolved' ? `<button class="b ok sm" id="tkr_res">Reply & Resolve</button>` : ''}
-      ${canRes && t.status === 'Resolved' ? `<button class="b warn sm" id="tkr_reopen">Reopen</button>` : ''}
+      ${canReopen && t.status === 'Resolved' ? `<button class="b warn sm" id="tkr_reopen">Reopen Ticket</button>` : ''}
       <button class="b g" onclick="closeM()">Close</button>
       <button class="b pri" id="tkr_send">Send Reply</button>
     </div>`);
   const pushReply = txt => { if (!txt) return; t.replies.push({ by: currentActorName(), role: currentRoleLabel(), text: txt, at: nowStamp() }); };
   m.querySelector('#tkr_send').onclick = () => { const txt = m.querySelector('#tkr_txt').value.trim(); if (!txt) return; pushReply(txt); if (t.status === 'Open' && canRes) t.status = 'In Progress'; saveDB(); m.remove(); render(); };
   m.querySelector('#tkr_res')?.addEventListener('click', () => { const txt = m.querySelector('#tkr_txt').value.trim(); if (txt) pushReply(txt); t.status = 'Resolved'; addCoAudit(co, 'Ticket Resolved', t.subject); saveDB(); m.remove(); toast('Ticket resolved', 'ok'); render(); });
-  m.querySelector('#tkr_reopen')?.addEventListener('click', () => { t.status = 'Open'; saveDB(); m.remove(); render(); });
+  m.querySelector('#tkr_reopen')?.addEventListener('click', () => { const txt = m.querySelector('#tkr_txt').value.trim(); if (txt) pushReply(txt); t.status = 'Open'; addCoAudit(co, 'Ticket Reopened', t.subject); saveDB(); m.remove(); toast('Ticket reopened', 'ok'); render(); });
 }
 
 function openNewAnnModal() {
@@ -463,22 +610,72 @@ function openNewAnnModal() {
   };
 }
 
-/* === REPORTS CENTER === */
+function deleteAnnouncement(i) {
+  const co = curCo(); const a = co?.announcements?.[i]; if (!a) return;
+  confirmDlg('Delete Notice', `Remove announcement "${a.title}"?`, () => {
+    co.announcements.splice(i, 1);
+    addCoAudit(co, 'Announcement Deleted', a.title);
+    saveDB(); toast('Notice removed', 'ok'); render();
+  });
+}
+
+/* === REPORTS & EXPORTS === */
 function repV() {
   const co = curCo(); if (!co) return '';
+  const canSal = canPerm('viewSal', co) || isSA();
+  const canLoans = typeof canManageLoans === 'function' ? canManageLoans(co) : isSA();
+  const totalEver = co.emps.length;
+  const exitedCount = co.emps.filter(e => e.status === 'Exited').length;
+  const activeCount = totalEver - exitedCount;
+  const attrRate = totalEver ? Math.round((exitedCount / totalEver) * 1000) / 10 : 0;
+  const monthlyBurn = canSal ? co.emps.filter(e => e.status !== 'Exited').reduce((s, e) => s + (calcEmployeePayroll(co, e, payMonth).gross || 0), 0) : 0;
+
   const reports = [
-    ['Employee Master Directory', 'All employees, IDs, departments, GMs, shifts, bank & statutory fields', () => csvDownload(`${co.prefix}-employees.csv`, ['Code', 'Name', 'Email', 'Department', 'SubDept', 'Designation', 'Role', 'Shift', 'DOJ', 'Status', 'Basic', 'Bank', 'IFSC', 'PAN', 'UAN'], co.emps.map(e => [e.code, e.name, e.email, empDeptName(co, e), empSubDeptName(co, e), e.des, e.role, getShift(co, e.shiftId)?.code, e.doj, e.status, e.salary?.basic, e.bank, e.ifsc, e.pan, e.uan]))],
+    ['Employee Master Directory', 'All employees, IDs, departments, KYC, shifts, bank & statutory fields', () => csvDownload(`${co.prefix}-employees.csv`, ['Code', 'Name', 'Email', 'Department', 'SubDept', 'Designation', 'Role', 'Type', 'Location', 'Shift', 'DOJ', 'NoticeDays', 'Status', 'Basic', 'Bank', 'IFSC', 'PAN', 'UAN'], co.emps.map(e => [e.code, e.name, e.email, empDeptName(co, e), empSubDeptName(co, e), e.des, e.role, e.employmentType || 'Full-Time', e.workLocation || '', getShift(co, e.shiftId)?.code, e.doj, e.noticePeriodDays ?? 30, e.status, canSal ? e.salary?.basic : '', canSal ? e.bank : '', canSal ? e.ifsc : '', e.pan, e.uan]))],
+    ['Pre-Joining & Onboarding Pipeline', 'Candidate offers, joining dates, stage status & converted Employee IDs', exportOnboardingCSV],
+    ['Attrition & Headcount Analysis', 'Department-wise active, exited headcount & attrition percentage', () => {
+      const rows = co.depts.filter(d => !d.archived).map(d => {
+        const all = co.emps.filter(e => e.deptId === d.id);
+        const ex = all.filter(e => e.status === 'Exited').length;
+        return [d.code, d.name, all.length - ex, ex, all.length, all.length ? ((ex / all.length) * 100).toFixed(1) + '%' : '0%'];
+      });
+      csvDownload(`${co.prefix}-attrition-${todayLocal()}.csv`, ['DeptCode', 'Department', 'Active', 'Exited', 'Total', 'AttritionRate'], rows);
+    }],
     [`Attendance Muster (${attMonth})`, 'Monthly present, WFH, OD, half-days, leave, LOP & late counts', exportAttMusterCsv],
     ['Shift Roster & Codes', 'Configured shift codes and each employee assigned default shift', () => csvDownload(`${co.prefix}-shift-roster.csv`, ['Code', 'Name', 'Department', 'ShiftCode', 'ShiftName', 'Timings', 'WeeklyOff'], co.emps.map(e => { const sh = getShift(co, e.shiftId); return [e.code, e.name, empDeptName(co, e), sh.code, sh.name, `${sh.start}-${sh.end}`, (e.wo || sh.wo || [0]).map(d => DAYS_SHORT[d]).join('/')]; }))],
     ['Leave Balances Ledger', 'Opening, accrued, adjusted, used, pending and available balances', () => { const ps = co.leavePolicies.filter(p => p.code !== 'LOP'); const hdr = ['Code', 'Name', 'Dept', ...ps.flatMap(p => [`${p.code}_Avail`, `${p.code}_Used`])]; csvDownload(`${co.prefix}-leave-balances.csv`, hdr, co.emps.map(e => [e.code, e.name, empDeptName(co, e), ...ps.flatMap(p => { const b = getLeaveBalanceObj(co, e.id, p.code); return [b.available, b.used]; })])); }],
-    [`Payroll Register (${payMonth})`, 'Complete earnings, statutory deductions, net pay & CTC register', () => exportPayrollRegisterCsv(co.id, payMonth)],
-    [`Bank Payout NEFT (${payMonth})`, 'Beneficiary bank account, IFSC and net transfer amounts', () => exportNeftPayoutCsv(co.id, payMonth)],
-    ['Expense Claims Report', 'All submitted, approved, rejected & reimbursed claims', () => csvDownload(`${co.prefix}-expenses.csv`, ['ID', 'Employee', 'Date', 'Category', 'BillNo', 'Amount', 'Status', 'PaidMonth', 'Note'], co.expenses.map(x => [x.id, getEmp(co, x.empId)?.code || '', x.date, x.category, x.billNo, x.amount, x.status, x.paidMonth || '', x.note]))],
-    ['Staff Loans Register', 'Loan applications, credit scores, sanctioned limits, disbursements & EMI balances', () => exportLoansCsv(co.id)],
-    ['Company Audit Log', 'Timestamped security, payroll, leave & employee change log', () => csvDownload(`${co.prefix}-audit.csv`, ['Time', 'Actor', 'Role', 'Action', 'Detail'], co.audit.map(a => [a.t, a.by, a.role, a.action, a.detail]))]
+    ['Timesheets & Billable Hours', 'Logged daily hours, projects, billable flag & approval status', exportTimesheetsCSV],
+    ...(canSal ? [
+      [`Payroll Register (${payMonth})`, 'Complete earnings, statutory deductions, net pay & CTC register', () => exportPayrollRegisterCsv(co.id, payMonth)],
+      [`Department Costing (${payMonth})`, 'Department-wise monthly Gross, Employer PF/ESIC & Net payout', () => {
+        const rows = co.depts.filter(d => !d.archived).map(d => {
+          const emps = co.emps.filter(e => e.deptId === d.id && e.status !== 'Exited');
+          const tot = emps.reduce((a, e) => { const c = calcEmployeePayroll(co, e, payMonth); return { g: a.g + c.gross, n: a.n + c.net, ctc: a.ctc + c.monthlyCtc }; }, { g: 0, n: 0, ctc: 0 });
+          return [d.code, d.name, emps.length, tot.g, tot.n, tot.ctc];
+        });
+        csvDownload(`${co.prefix}-dept-costing-${payMonth}.csv`, ['DeptCode', 'Department', 'Headcount', 'TotalGross', 'TotalNet', 'TotalCTC'], rows);
+      }],
+      [`Statutory Compliance ECR (${payMonth})`, 'EPF (EPS 8.33% / EPF 3.67%), ESIC, PT & TDS register', () => exportStatutoryCSV(co.id, payMonth)],
+      ['Tax Declarations (TDS)', 'Old vs New regime tax estimates & monthly TDS deductions', exportTaxDeclCSV],
+      [`Bank Payout NEFT (${payMonth})`, 'Beneficiary bank account, IFSC and net transfer amounts', () => exportNeftPayoutCsv(co.id, payMonth)]
+    ] : []),
+    ['Reimbursement Claims', 'All submitted, approved, rejected & reimbursed claims', () => csvDownload(`${co.prefix}-expenses.csv`, ['ID', 'Employee', 'Date', 'Category', 'BillNo', 'Amount', 'Status', 'PaidMonth', 'Note'], co.expenses.map(x => [x.id, getEmp(co, x.empId)?.code || '', x.date, x.category, x.billNo, x.amount, x.status, x.paidMonth || '', x.note]))],
+    ...(canLoans ? [['Staff Loans Register', 'Loan applications, credit scores, sanctioned limits, disbursements & EMI balances', () => exportLoansCsv(co.id)]] : []),
+    ['Employee Document Vault', 'KYC documents, categories, verification status & expiry dates', exportDocsCSV],
+    ['Asset Register', 'Company hardware, asset tags, serial numbers, warranty & assignees', exportAssetsCSV],
+    ['Performance Appraisals', 'Goal cycles, self ratings, manager ratings & recommendations', exportPerfCSV],
+    ['LMS Training Completions', 'Course enrollments, assessment quiz scores & completion dates', exportLmsCSV],
+    ['Separation & FnF Register', 'Resignations, notice periods, clearance status & net FnF settlements', exportExitsCSV],
+    ['Audit Trail', 'Timestamped security, payroll, leave & employee change log', () => csvDownload(`${co.prefix}-audit.csv`, ['Time', 'Actor', 'Role', 'Action', 'Detail'], co.audit.map(a => [a.t, a.by, a.role, a.action, a.detail]))]
   ];
   window._repFns = reports.map(r => r[2]);
-  return `<div class="top"><div><h2>Reports Center</h2><div class="sub">One-click CSV exports for compliance, audits, finance & management reviews</div></div></div>
+  return `<div class="top"><div><h2>Reports &amp; Exports</h2><div class="sub">Role-gated MIS dashboards, attrition analytics &amp; CSV exports for compliance and audits</div></div></div>
+  <div class="stat-grid">
+    <div class="stat"><div class="sl">Active Headcount</div><div class="sv">${activeCount}</div></div>
+    <div class="stat"><div class="sl">Exited Staff</div><div class="sv">${exitedCount}</div></div>
+    <div class="stat"><div class="sl">Attrition Rate</div><div class="sv ${attrRate > 15 ? 'warn-t' : ''}">${attrRate}%</div></div>
+    ${canSal ? `<div class="stat"><div class="sl">Monthly Gross Cost</div><div class="sv">${inr(monthlyBurn)}</div></div>` : `<div class="stat"><div class="sl">Open Reports</div><div class="sv">${reports.length}</div></div>`}
+  </div>
   <div class="grid-2">${reports.map((r, i) => `<div class="card row sp"><div><b>${esc(r[0])}</b><div class="mu sm-t mt8">${esc(r[1])}</div></div><button class="b pri sm" onclick="window._repFns[${i}]()">${ic('dl')} CSV</button></div>`).join('')}</div>`;
 }
 
@@ -577,7 +774,8 @@ function saveCompanyProfile(coId) {
   const g = id => (document.getElementById(id)?.value || '').trim();
   const dpw = g('cs_dpw');
   if (!g('cs_name') || !g('cs_pref')) { toast('Company name and prefix required', 'err'); return; }
-  if (dpw.length < 8) { toast('Default password must be at least 8 characters', 'err'); return; }
+  const minL = minPwLen();
+  if (dpw.length < minL) { toast(`Default password must be at least ${minL} characters`, 'err'); return; }
   Object.assign(co, {
     name: g('cs_name'), legal: g('cs_legal') || g('cs_name'), industry: g('cs_ind'),
     prefix: g('cs_pref').toUpperCase().replace(/[^A-Z0-9]/g, ''),

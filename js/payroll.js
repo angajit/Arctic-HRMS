@@ -108,8 +108,8 @@ function payV() {
     const c = calcEmployeePayroll(co, me, payMonth);
     const run = co.payrollRuns?.[payMonth];
     const st = run?.status || 'Provisional';
-    return `<div class="top"><div><h2>My Payslips</h2><div class="sub">View and download your official A4 salary slips</div></div><input type="month" value="${payMonth}" onchange="payMonth=this.value||payMonth;render()"></div>
-    <div class="card flush"><div class="tw"><table>
+    return `<div class="top"><div><h2>My Payslips &amp; Tax</h2><div class="sub">View and download your official A4 salary slips and tax declarations</div></div><input type="month" value="${payMonth}" onchange="payMonth=this.value||payMonth;render()"></div>
+    <div class="card flush sec"><div class="tw"><table>
       <thead><tr><th>Pay Period</th><th class="n">Paid / LOP</th><th class="n">Gross Earnings</th><th class="n">Deductions</th><th class="n">Net Pay</th><th>Status</th><th></th></tr></thead>
       <tbody><tr>
         <td><b>${monthLabel(payMonth)}</b></td>
@@ -120,13 +120,16 @@ function payV() {
         <td><span class="pill ${c.frozen ? 'Frozen' : st}">${c.frozen ? 'Held' : st}</span></td>
         <td class="n"><button class="b pri sm" onclick="openPayslip('${co.id}','${me.id}','${payMonth}')">${ic('doc')} A4 Payslip</button></td>
       </tr></tbody>
-    </table></div></div>`;
+    </table></div></div>
+    ${typeof taxDeclHtml === 'function' ? taxDeclHtml(co) : ''}`;
   }
 
   const tabs = [
     ['run', 'Payroll Run & Editor', 'pay'],
     ['struct', 'Salary Structures', 'emp'],
     ['adj', 'Bonus, OT & Deductions', 'plus'],
+    ['stat', 'Statutory Compliance', 'shield'],
+    ['tax', 'Tax Declarations (TDS)', 'calculator'],
     ['bank', 'Bank Payout (NEFT)', 'send'],
     ['cfg', 'Statutory Settings', 'settings']
   ];
@@ -134,11 +137,13 @@ function payV() {
   if (paySubTab === 'run') body = payrollRunHtml(co);
   else if (paySubTab === 'struct') body = salaryStructuresHtml(co);
   else if (paySubTab === 'adj') body = payrollAdjustmentsHtml(co);
+  else if (paySubTab === 'stat') body = statutoryComplianceHtml(co);
+  else if (paySubTab === 'tax') body = taxDeclHtml(co);
   else if (paySubTab === 'bank') body = bankPayoutHtml(co);
   else if (paySubTab === 'cfg') body = payrollSettingsHtml(co);
 
   return `<div class="top">
-    <div><h2>Payroll</h2><div class="sub">Editable payroll run, statutory deductions, approval workflow, locked snapshots & A4 payslips</div></div>
+    <div><h2>Payroll &amp; Compliance</h2><div class="sub">Editable payroll run, EPF/ESIC/PT/TDS compliance, tax declarations, approvals &amp; A4 payslips</div></div>
     <div class="row">
       <button class="b g sm" onclick="payMonth=shiftM(payMonth,-1);render()">${ic('chevL')}</button>
       <input type="month" value="${payMonth}" onchange="payMonth=this.value||payMonth;render()">
@@ -540,10 +545,89 @@ function payrollAdjustmentsHtml(co) {
     <button class="b warn sm" onclick="addPayAdjModal('${co.id}','ded')">${ic('plus')} Add Custom Deduction</button>
   </div>` : ''}
   <div class="grid-3">
-    <div class="card flush"><div class="card-hd" style="padding:14px 16px 0"><b>Bonuses (${monthLabel(payMonth)})</b></div><div class="tw mt8"><table class="compact"><tbody>${bons.map(e => `<tr><td>${esc(e.name)}</td><td class="n"><b>${inr(e.bonus[payMonth])}</b></td><td class="n">${canEdit ? `<button class="b bad-g sm" onclick="delete getEmp(curCo(),'${e.id}').bonus['${payMonth}'];saveDB();render()">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mu">None</td></tr>'}</tbody></table></div></div>
-    <div class="card flush"><div class="card-hd" style="padding:14px 16px 0"><b>Custom Earnings / OT</b></div><div class="tw mt8"><table class="compact"><tbody>${earns.map(({ e, x, idx }) => `<tr><td><b>${esc(e.name)}</b><br><span class="xs-t mu">${esc(x.label)}</span></td><td class="n"><b style="color:var(--ok)">${inr(x.amt)}</b></td><td class="n">${canEdit ? `<button class="b bad-g sm" onclick="getEmp(curCo(),'${e.id}').customEarn['${payMonth}'].splice(${idx},1);saveDB();render()">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mu">None</td></tr>'}</tbody></table></div></div>
-    <div class="card flush"><div class="card-hd" style="padding:14px 16px 0"><b>Custom Deductions</b></div><div class="tw mt8"><table class="compact"><tbody>${deds.map(({ e, x, idx }) => `<tr><td><b>${esc(e.name)}</b><br><span class="xs-t mu">${esc(x.label)}</span></td><td class="n"><b style="color:var(--bad)">${inr(x.amt)}</b></td><td class="n">${canEdit ? `<button class="b bad-g sm" onclick="getEmp(curCo(),'${e.id}').customDed['${payMonth}'].splice(${idx},1);saveDB();render()">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mu">None</td></tr>'}</tbody></table></div></div>
+    <div class="card flush"><div class="card-hd" style="padding:14px 16px 0"><b>Bonuses (${monthLabel(payMonth)})</b></div><div class="tw mt8"><table class="compact"><tbody>${bons.map(e => `<tr><td>${esc(e.name)}</td><td class="n"><b>${inr(e.bonus[payMonth])}</b></td><td class="n">${canEdit ? `<button class="b bad-g sm" onclick="removePayAdj('${e.id}','bonus',0)">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mu">None</td></tr>'}</tbody></table></div></div>
+    <div class="card flush"><div class="card-hd" style="padding:14px 16px 0"><b>Custom Earnings / OT</b></div><div class="tw mt8"><table class="compact"><tbody>${earns.map(({ e, x, idx }) => `<tr><td><b>${esc(e.name)}</b><br><span class="xs-t mu">${esc(x.label)}</span></td><td class="n"><b style="color:var(--ok)">${inr(x.amt)}</b></td><td class="n">${canEdit ? `<button class="b bad-g sm" onclick="removePayAdj('${e.id}','earn',${idx})">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mu">None</td></tr>'}</tbody></table></div></div>
+    <div class="card flush"><div class="card-hd" style="padding:14px 16px 0"><b>Custom Deductions</b></div><div class="tw mt8"><table class="compact"><tbody>${deds.map(({ e, x, idx }) => `<tr><td><b>${esc(e.name)}</b><br><span class="xs-t mu">${esc(x.label)}</span></td><td class="n"><b style="color:var(--bad)">${inr(x.amt)}</b></td><td class="n">${canEdit ? `<button class="b bad-g sm" onclick="removePayAdj('${e.id}','ded',${idx})">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mu">None</td></tr>'}</tbody></table></div></div>
   </div>`;
+}
+
+function removePayAdj(empId, kind, idx) {
+  const co = curCo();
+  const e = getEmp(co, empId);
+  if (!e) return;
+  confirmDlg('Remove Adjustment', 'Delete this payroll adjustment entry for ' + monthLabel(payMonth) + '?', () => {
+    if (kind === 'bonus') {
+      const amt = e.bonus?.[payMonth] || 0;
+      if (e.bonus) delete e.bonus[payMonth];
+      addCoAudit(co, 'Payroll Bonus Removed', `${e.code} (${payMonth}): ${inr(amt)}`);
+    } else if (kind === 'earn') {
+      const item = e.customEarn?.[payMonth]?.splice(idx, 1)?.[0];
+      addCoAudit(co, 'Payroll Earning Removed', `${e.code} (${payMonth}): ${item?.label || ''} ${inr(item?.amt || 0)}`);
+    } else {
+      const item = e.customDed?.[payMonth]?.splice(idx, 1)?.[0];
+      addCoAudit(co, 'Payroll Deduction Removed', `${e.code} (${payMonth}): ${item?.label || ''} ${inr(item?.amt || 0)}`);
+    }
+    saveDB(); toast('Adjustment removed', 'ok'); render();
+  });
+}
+
+function statutoryComplianceHtml(co) {
+  const ids = visibleEmpIds(co);
+  const rows = co.emps.filter(e => ids.includes(e.id) && e.status !== 'Exited').map(e => {
+    const c = calcEmployeePayroll(co, e, payMonth);
+    const pfWage = Math.min(c.basic + c.da, Number(co.settings.pfCap || 15000));
+    const epsEr = c.erPf > 0 ? Math.round(pfWage * 0.0833) : 0;
+    const epfEr = Math.max(0, c.erPf - epsEr);
+    return { e, c, epsEr, epfEr };
+  });
+  const totEmpPf = rows.reduce((s, r) => s + r.c.pf, 0);
+  const totEpsEr = rows.reduce((s, r) => s + r.epsEr, 0);
+  const totEpfEr = rows.reduce((s, r) => s + r.epfEr, 0);
+  const totEmpEsic = rows.reduce((s, r) => s + r.c.esic, 0);
+  const totErEsic = rows.reduce((s, r) => s + r.c.erEsic, 0);
+  const totPt = rows.reduce((s, r) => s + r.c.pt, 0);
+  const totTds = rows.reduce((s, r) => s + r.c.tds, 0);
+  const totChallan = totEmpPf + totEpsEr + totEpfEr + totEmpEsic + totErEsic + totPt + totTds;
+
+  return `
+  <div class="grid">
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">EPF Challan Total</span><span class="kic">${ic('shield')}</span></div><div class="kval">${inr(totEmpPf + totEpsEr + totEpfEr)}</div><div class="ksub">Emp ${inr(totEmpPf)} · EPS ${inr(totEpsEr)} · EPF Er ${inr(totEpfEr)}</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">ESIC Contribution</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${inr(totEmpEsic + totErEsic)}</div><div class="ksub">Emp ${inr(totEmpEsic)} · Employer ${inr(totErEsic)}</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Professional Tax (PT)</span><span class="kic warn">${ic('doc')}</span></div><div class="kval">${inr(totPt)}</div><div class="ksub">${rows.filter(r => r.c.pt > 0).length} liable employees</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Income Tax (TDS)</span><span class="kic">${ic('pay')}</span></div><div class="kval">${inr(totTds)}</div><div class="ksub">Total statutory: ${inr(totChallan)}</div></div>
+  </div>
+  <div class="card flush">
+    <div class="card-hd" style="padding:16px 18px 0">
+      <div><h3>Statutory Register — ${monthLabel(payMonth)}</h3><div class="mu sm-t">Monthly EPF (with EPS 8.33% / EPF 3.67% split), ESIC, PT, and TDS liability.</div></div>
+      <button class="b pri sm" onclick="exportStatutoryCSV('${co.id}','${payMonth}')">${ic('dl')} Export ECR / Compliance CSV</button>
+    </div>
+    <div class="tw mt12"><table>
+      <thead><tr><th>Employee</th><th>UAN / PAN</th><th class="n">PF Emp</th><th class="n">EPS (Er)</th><th class="n">EPF (Er)</th><th class="n">ESIC Emp/Er</th><th class="n">PT</th><th class="n">TDS</th></tr></thead>
+      <tbody>${rows.map(({ e, c, epsEr, epfEr }) => `<tr>
+        <td><b>${esc(e.name)}</b><br><span class="xs-t mu mono">${esc(e.code)}</span></td>
+        <td class="xs-t mono">UAN: ${esc(e.uan || '—')}<br>PAN: ${esc(e.pan || '—')}</td>
+        <td class="n mono">${inr(c.pf)}</td>
+        <td class="n mono">${inr(epsEr)}</td>
+        <td class="n mono">${inr(epfEr)}</td>
+        <td class="n mono">${inr(c.esic)} / ${inr(c.erEsic)}</td>
+        <td class="n mono">${inr(c.pt)}</td>
+        <td class="n mono">${inr(c.tds)}</td>
+      </tr>`).join('') || '<tr><td colspan="8" class="mu">No active employees in this payroll period.</td></tr>'}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function exportStatutoryCSV(coId, ym) {
+  const co = getCo(coId); if (!co) return;
+  const rows = co.emps.filter(e => e.status !== 'Exited').map(e => {
+    const c = calcEmployeePayroll(co, e, ym);
+    const pfWage = Math.min(c.basic + c.da, Number(co.settings.pfCap || 15000));
+    const epsEr = c.erPf > 0 ? Math.round(pfWage * 0.0833) : 0;
+    const epfEr = Math.max(0, c.erPf - epsEr);
+    return [e.code, e.name, e.uan || '', e.pan || '', e.esicNo || '', c.basic + c.da, c.gross, c.pf, epsEr, epfEr, c.esic, c.erEsic, c.pt, c.tds];
+  });
+  csvDownload(`${co.prefix}-statutory-${ym}.csv`,
+    ['EmpID', 'Name', 'UAN', 'PAN', 'ESIC_No', 'PF_Wages', 'Gross', 'PF_Employee', 'EPS_Employer', 'EPF_Employer', 'ESIC_Employee', 'ESIC_Employer', 'PT', 'TDS'], rows);
 }
 
 function addPayAdjModal(coId, kind) {

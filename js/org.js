@@ -8,14 +8,15 @@ function orgV() {
   if (!co) return '';
   const canEdit = canPerm('editOrg', co);
   return `<div class="top">
-    <div><h2>Organization & Hierarchy</h2><div class="sub">Manage departments, sub-departments, General Managers & who GMs report to</div></div>
+    <div><h2>Organization Chart</h2><div class="sub">Departments, sub-departments, General Managers, branches/geofence, grades &amp; lifecycle events</div></div>
     ${canEdit ? `<button class="b pri" onclick="openDeptModal('${co.id}')">${ic('plus')} Add Department</button>` : ''}
   </div>
   <div class="subtabs">
-    <button class="${orgSubTab === 'depts' ? 'on' : ''}" onclick="orgSubTab='depts';render()">${ic('co')} Departments & Sub-Departments</button>
+    <button class="${orgSubTab === 'depts' ? 'on' : ''}" onclick="orgSubTab='depts';render()">${ic('co')} Departments &amp; Sub-Depts</button>
     <button class="${orgSubTab === 'tree' ? 'on' : ''}" onclick="orgSubTab='tree';render()">${ic('org')} Reporting Org Chart</button>
+    <button class="${orgSubTab === 'meta' ? 'on' : ''}" onclick="orgSubTab='meta';render()">${ic('mapPin')} Branches, Grades &amp; Events</button>
   </div>
-  ${orgSubTab === 'tree' ? orgTreeHtml(co) : orgContentHtml(co, canEdit)}`;
+  ${orgSubTab === 'tree' ? orgTreeHtml(co) : orgSubTab === 'meta' ? branchesGradesHtml(co, canEdit) : orgContentHtml(co, canEdit)}`;
 }
 
 function orgContentHtml(co, canEdit = true) {

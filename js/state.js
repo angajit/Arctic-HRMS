@@ -14,10 +14,12 @@ function defaultRolePerms(role) {
   if (role === 'HR Admin') {
     return {
       ...allFalse,
-      viewEmp: true, editEmp: true, viewOrg: true, editOrg: true,
+      manageOnboard: true, viewEmp: true, editEmp: true, viewOrg: true, editOrg: true, manageDocs: true,
       viewAtt: true, editAtt: true, manageShifts: true, manageHolidays: true,
-      approveLv: true, adjustLv: true, manageLvPolicy: true, approveReg: true,
-      approveExp: true, recommendLoan: true, viewSal: true, editPayroll: true,
+      approveLv: true, adjustLv: true, manageLvPolicy: true, approveReg: true, manageTasks: true,
+      managePerf: true, manageLms: true, approveExp: true, recommendLoan: true,
+      viewSal: true, editPayroll: true,
+      manageAssets: true, manageExits: true,
       resolveTix: true, postAnn: true, viewReports: true, manageUsers: true,
       editCompany: true, viewAudit: true
     };
@@ -27,16 +29,16 @@ function defaultRolePerms(role) {
       ...allFalse,
       viewEmp: true, viewOrg: true, viewAtt: true,
       approveExp: true, manageLoans: true, viewSal: true, editPayroll: true,
-      approvePayroll: true, disbursePayroll: true, resolveTix: true,
-      viewReports: true, viewAudit: true
+      approvePayroll: true, disbursePayroll: true, manageExits: true,
+      resolveTix: true, viewReports: true, viewAudit: true
     };
   }
   if (role === 'Upper Authority') {
     return {
       ...allFalse,
-      viewEmp: true, viewOrg: true, viewAtt: true,
-      approveLv: true, approveReg: true, approveExp: true,
-      recommendLoan: true, manageLoans: true,
+      manageOnboard: true, viewEmp: true, viewOrg: true, viewAtt: true, manageDocs: true,
+      approveLv: true, approveReg: true, manageTasks: true, managePerf: true, manageLms: true, approveExp: true,
+      recommendLoan: true, manageLoans: true, manageExits: true,
       viewSal: true, approvePayroll: true, resolveTix: true,
       postAnn: true, viewReports: true, viewAudit: true
     };
@@ -46,7 +48,7 @@ function defaultRolePerms(role) {
       ...allFalse,
       viewEmp: true, editEmp: true, viewOrg: true,
       viewAtt: true, editAtt: true, manageShifts: true,
-      approveLv: true, approveReg: true, approveExp: true, recommendLoan: true,
+      approveLv: true, approveReg: true, manageTasks: true, managePerf: true, manageLms: true, approveExp: true, recommendLoan: true,
       viewSal: true, resolveTix: true, postAnn: true, viewReports: true
     };
   }
@@ -54,10 +56,14 @@ function defaultRolePerms(role) {
     return {
       ...allFalse,
       viewEmp: true, viewOrg: true, viewAtt: true,
-      approveLv: true, approveReg: true, approveExp: true, resolveTix: true
+      approveLv: true, approveReg: true, manageTasks: true, managePerf: true, approveExp: true, resolveTix: true
     };
   }
   return allFalse;
+}
+
+function minPwLen() {
+  return Math.max(6, Math.min(20, Number(DB?.platform?.settings?.minPasswordLength) || 8));
 }
 
 function defaultLoanConfig() {
@@ -143,6 +149,7 @@ function createEmptyCompany(overrides = {}) {
     status: overrides.status || 'Active',
     createdAt: todayLocal(),
     empSeq: 0,
+    assetSeq: 0,
     modules: { ...DEFAULT_MODULES_ON, ...(overrides.modules || {}) },
     settings: {
       defaultPw: overrides.defaultPw || (DB?.platform?.defaultPassword || DEFAULT_TEMP_PW),
@@ -177,6 +184,27 @@ function createEmptyCompany(overrides = {}) {
     expenses: [],
     loans: [],
     loanConfig: defaultLoanConfig(),
+    policies: [],
+    documents: [],
+    assets: [],
+    assetRequests: [],
+    reviewCycles: [],
+    goals: [],
+    appraisals: [],
+    separations: [],
+    candidates: [],
+    branches: [],
+    grades: [],
+    lifecycleEvents: [],
+    compOffs: [],
+    tasks: [],
+    timesheets: [],
+    courses: [],
+    enrollments: [],
+    taxDeclarations: [],
+    suggestions: [],
+    expensePolicy: { kmRate: 8, gradeLimits: {} },
+    gratuityConfig: { enabled: true, divisor: 26, daysPerYear: 15, minYears: 5 },
     payrollRuns: {},
     salaryRevisions: [],
     tickets: [],
@@ -199,7 +227,7 @@ function defaultPlans() {
     {
       id: 'plan_starter', code: 'STR', name: 'Starter', priceMonthly: 1999,
       maxEmployees: 25, maxAdmins: 3, desc: 'Essential HR, attendance, shifts & leave management for small teams.',
-      modules: { dash: true, emp: true, org: true, att: true, shifts: true, lv: true, appr: true, pay: false, exp: false, loans: false, desk: true, rep: true, usr: true, co: true, log: true }
+      modules: { dash: true, onboard: false, emp: true, org: true, docs: true, att: true, shifts: true, lv: true, tasks: true, appr: true, perf: false, lms: false, pay: false, exp: false, loans: false, assets: false, exit: false, desk: true, rep: true, usr: true, co: true, log: true }
     },
     {
       id: 'plan_growth', code: 'GRW', name: 'Growth', priceMonthly: 4999,
@@ -361,12 +389,41 @@ function ensureDB() {
     if (!Array.isArray(c.loanConfig.preRejectReasons) || !c.loanConfig.preRejectReasons.length) {
       c.loanConfig.preRejectReasons = defaultLoanConfig().preRejectReasons;
     }
+    c.assetSeq = Number(c.assetSeq) || 0;
+    c.policies = Array.isArray(c.policies) ? c.policies : [];
+    c.documents = Array.isArray(c.documents) ? c.documents : [];
+    c.assets = Array.isArray(c.assets) ? c.assets : [];
+    c.assetRequests = Array.isArray(c.assetRequests) ? c.assetRequests : [];
+    c.reviewCycles = Array.isArray(c.reviewCycles) ? c.reviewCycles : [];
+    c.goals = Array.isArray(c.goals) ? c.goals : [];
+    c.appraisals = Array.isArray(c.appraisals) ? c.appraisals : [];
+    c.separations = Array.isArray(c.separations) ? c.separations : [];
+    c.candidates = Array.isArray(c.candidates) ? c.candidates : [];
+    c.branches = Array.isArray(c.branches) ? c.branches : [];
+    c.grades = Array.isArray(c.grades) ? c.grades : [];
+    c.lifecycleEvents = Array.isArray(c.lifecycleEvents) ? c.lifecycleEvents : [];
+    c.compOffs = Array.isArray(c.compOffs) ? c.compOffs : [];
+    c.tasks = Array.isArray(c.tasks) ? c.tasks : [];
+    c.timesheets = Array.isArray(c.timesheets) ? c.timesheets : [];
+    c.courses = Array.isArray(c.courses) ? c.courses : [];
+    c.enrollments = Array.isArray(c.enrollments) ? c.enrollments : [];
+    c.taxDeclarations = Array.isArray(c.taxDeclarations) ? c.taxDeclarations : [];
+    c.suggestions = Array.isArray(c.suggestions) ? c.suggestions : [];
+    c.expensePolicy = { kmRate: 8, gradeLimits: {}, ...(c.expensePolicy || {}) };
+    c.gratuityConfig = { enabled: true, divisor: 26, daysPerYear: 15, minYears: 5, ...(c.gratuityConfig || {}) };
     c.payrollRuns = c.payrollRuns || {};
     c.salaryRevisions = c.salaryRevisions || [];
     c.tickets = c.tickets || [];
     c.announcements = c.announcements || [];
     c.audit = c.audit || [];
-    c.emps.forEach(e => ensureEmpBalances(c, e.id));
+    c.emps.forEach(e => {
+      if (!e.employmentType) e.employmentType = 'Full-Time';
+      if (e.noticePeriodDays === undefined || e.noticePeriodDays === null || e.noticePeriodDays === '') e.noticePeriodDays = 30;
+      if (!e.workLocation) e.workLocation = '';
+      if (!e.confirmDate) e.confirmDate = '';
+      if (!e.bloodGroup) e.bloodGroup = '';
+      ensureEmpBalances(c, e.id);
+    });
   });
 }
 
@@ -604,6 +661,8 @@ function createDemoClientCompany() {
       phone: opts.phone || '9862000000', pemail: '', gender: opts.gender || '', dob: '1992-05-15',
       addr: 'Agartala, Tripura', emg: '',
       doj: opts.doj || '2025-04-01', status: 'Active', exitDate: '',
+      employmentType: opts.employmentType || 'Full-Time', workLocation: opts.workLocation || 'Agartala Plant',
+      confirmDate: opts.confirmDate || '2025-10-01', bloodGroup: opts.bloodGroup || '', noticePeriodDays: opts.noticePeriodDays ?? 30,
       deptId: dept.id, subDeptId: sub?.id || '', des, role, mgrId,
       shiftId: genShift.id, wo: [0],
       pwHash: hashPw(co.settings.defaultPw), mustChangePw: false,

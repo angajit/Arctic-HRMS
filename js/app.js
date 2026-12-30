@@ -129,14 +129,43 @@ function dash() {
     </div>`;
   }
 
-  // Announcements block (includes active platform broadcasts targeting this org)
+  // Operational alerts (only shown when real actionable items exist)
+  const alerts = [];
+  if (!me || me.role !== 'Employee') {
+    const pendDocs = (co.documents || []).filter(d => d.status === 'Pending Review').length;
+    if (pendDocs && canModule('docs', co)) alerts.push({ txt: `${pendDocs} document(s) pending verification`, go: 'docs' });
+    const actExits = (co.separations || []).filter(s => !['Settled', 'Withdrawn', 'Rejected'].includes(s.status)).length;
+    if (actExits && canModule('exit', co)) alerts.push({ txt: `${actExits} active separation / FnF case(s)`, go: 'exit' });
+    const expDocs = (co.documents || []).filter(d => d.expiryDate && d.expiryDate <= formatLocalDate(new Date(Date.now() + 30 * 86400000))).length;
+    if (expDocs && canModule('docs', co)) alerts.push({ txt: `${expDocs} document(s) expiring within 30 days or expired`, go: 'docs' });
+    const probEmps = actEmps.filter(e => e.status === 'Probation').length;
+    if (probEmps && canModule('emp', co)) alerts.push({ txt: `${probEmps} employee(s) currently on probation`, go: 'emp' });
+  } else {
+    const unackedPol = (co.policies || []).filter(p => p.requiresAck && !(p.acks || []).some(a => a.empId === me.id)).length;
+    if (unackedPol && canModule('docs', co)) alerts.push({ txt: `${unackedPol} mandatory company policy waiting for your acknowledgment`, go: 'docs' });
+  }
+  const alertsHtml = alerts.length ? `<div class="alert-strip sec">${alerts.map(a => `<button class="alert-item" onclick="go('${a.go}')">${ic('alertCircle', 'i sm')}<span>${esc(a.txt)}</span></button>`).join('')}</div>` : '';
+
+  // Announcements & upcoming holidays
   const platNotices = (DB.platform.broadcasts || []).filter(b => b.active && (b.target === 'all' || (Array.isArray(b.target) && b.target.includes(co.id))));
   const combinedAnn = [
     ...platNotices.map(b => ({ title: `[Platform] ${b.title}`, body: b.body, date: b.date, pinned: b.priority === 'Urgent' || b.priority === 'Notice' })),
     ...co.announcements
   ];
-  const annBlock = `<div class="card"><div class="card-hd"><h3>Announcements</h3>${canModule('desk', co) ? `<button class="b g sm" onclick="go('desk')">View All &rarr;</button>` : ''}</div>
-    ${combinedAnn.length ? `<div class="timeline">${combinedAnn.slice(0, 3).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
+  const upcomingHols = (co.holidays || []).filter(h => h.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+  const curMM = today.slice(5, 7), curYM = today.slice(0, 7);
+  const bdays = actEmps.filter(e => e.dob && e.dob.slice(5, 7) === curMM);
+  const annivs = actEmps.filter(e => e.doj && e.doj.slice(0, 4) < today.slice(0, 4) && e.doj.slice(5, 7) === curMM);
+  const joiners = actEmps.filter(e => e.doj && e.doj.slice(0, 7) === curYM);
+  const celebItems = [
+    ...bdays.map(e => `${e.name} — Birthday (${e.dob.slice(8, 10)}/${e.dob.slice(5, 7)})`),
+    ...annivs.map(e => `${e.name} — Work Anniversary (${Number(today.slice(0, 4)) - Number(e.doj.slice(0, 4))} yr)`),
+    ...joiners.map(e => `${e.name} — Joined ${dateLabel(e.doj)}`)
+  ].slice(0, 4);
+  const annBlock = `<div class="card"><div class="card-hd"><h3>Notices, Holidays &amp; Milestones</h3>${canModule('desk', co) ? `<button class="b g sm" onclick="go('desk')">View All &rarr;</button>` : ''}</div>
+    ${combinedAnn.length ? `<div class="timeline">${combinedAnn.slice(0, 2).map(a => `<div class="tl-item"><span class="tl-dot ${a.pinned ? 'warn' : ''}"></span><div><b>${esc(a.title)}</b><div class="mu sm-t">${esc(a.body)}</div><div class="mu xs-t mt8">${esc(a.date)}</div></div></div>`).join('')}</div>` : '<div class="mu sm-t">No announcements posted yet.</div>'}
+    ${upcomingHols.length ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="xs-t mu mb8"><b>Upcoming Holidays</b></div>${upcomingHols.map(h => `<div class="chk-row"><span>${esc(h.name)}</span><span class="mono xs-t mu">${esc(dateLabel(h.date))}</span></div>`).join('')}</div>` : ''}
+    ${celebItems.length ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)"><div class="xs-t mu mb8"><b>${ic('gift', 'i sm')} This Month's Milestones</b></div>${celebItems.map(txt => `<div class="chk-row"><span>${esc(txt)}</span></div>`).join('')}</div>` : ''}
   </div>`;
 
   // Quick actions
@@ -149,9 +178,9 @@ function dash() {
     qa.push({ ic: 'doc', lbl: 'View Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
   } else {
     if (canModule('emp', co) && canPerm('editEmp', co)) qa.push({ ic: 'emp', lbl: 'Add Employee', fn: `openEmpFormModal('${co.id}')` });
-    if (canModule('org', co)) qa.push({ ic: 'org', lbl: 'Org Structure', fn: "go('org')" });
-    if (canModule('shifts', co)) qa.push({ ic: 'shift', lbl: 'Shift Codes', fn: "go('shifts')" });
-    if (canModule('pay', co)) qa.push({ ic: 'pay', lbl: 'Run Payroll', fn: "go('pay')" });
+    if (canModule('docs', co)) qa.push({ ic: 'folder', lbl: 'Documents & Letters', fn: "go('docs')" });
+    if (canModule('shifts', co)) qa.push({ ic: 'shift', lbl: 'Shift Management', fn: "go('shifts')" });
+    if (canModule('pay', co)) qa.push({ ic: 'pay', lbl: 'Payroll & Compliance', fn: "go('pay')" });
   }
 
   const firstName = currentActorName().split(' ')[0];
@@ -159,6 +188,7 @@ function dash() {
     <div><h2>${greetWord()}, ${esc(firstName)}</h2><div class="sub">${esc(co.name)} &middot; ${dateLabel(today)}</div></div>
     <div class="row"><span class="tag">${esc(currentRoleLabel())}</span></div>
   </div>
+  ${alertsHtml}
   <div class="grid">${kpis.map(k => `<button class="kpi-tile" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
   <div class="${deptBlock ? 'grid-2' : ''} sec">${deptBlock}${annBlock}</div>
   ${qa.length ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
@@ -292,7 +322,7 @@ function render() {
         <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
       </div>`;
 
-    const views = { dash, emp: empV, org: orgV, att: attV, shifts: shiftsV, lv: lvV, appr: apprV, pay: payV, exp: expV, loans: loansV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
+    const views = { dash, onboard: onboardV, emp: empV, org: orgV, docs: docsV, att: attV, shifts: shiftsV, lv: lvV, tasks: tasksV, appr: apprV, perf: perfV, lms: lmsV, pay: payV, exp: expV, loans: loansV, assets: assetsV, exit: exitV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
     const bodyHtml = (views[tab] || dash)();
     const me = curEmp();
 
@@ -326,7 +356,7 @@ function render() {
       </header>
       <div class="page-body">${bodyHtml}</div>
       <div class="bnav">
-        ${primaryMob.map(k => { const m = ALL_MODULES.find(x => x.key === k); return `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')">${ic(m.icon)}<span>${esc(m.label.split(' ')[0])}</span></button>`; }).join('')}
+        ${primaryMob.map(k => { const m = ALL_MODULES.find(x => x.key === k); return `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')">${ic(m.icon)}<span>${esc(m.short || m.label.split(' ')[0])}</span></button>`; }).join('')}
         <button onclick="openNavPopup()">${ic('more')}<span>More</span></button>
       </div>`;
     saveDB(true);

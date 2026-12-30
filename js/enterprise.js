@@ -1,0 +1,1373 @@
+/* ===== Arctic HRMS — Enterprise Modules: Documents & Letters, Assets, Performance, Separation & FnF ===== */
+'use strict';
+
+let docsSubTab = 'policies', assetsSubTab = 'my', perfSubTab = 'goals', exitSubTab = 'my';
+let letterTypeState = 'offer', letterEmpIdState = '', letterShowLogo = true, letterShowSig = false;
+
+const DOC_CATEGORIES = ['ID Proof (Aadhaar)', 'PAN Card', 'Passport / Visa', 'Education Certificate', 'Offer / Appointment', 'Experience / Relieving', 'Bank Proof / Cheque', 'Medical / Insurance', 'Address Proof', 'Other'];
+const ASSET_CATEGORIES = ['Laptop', 'Desktop / Monitor', 'Mobile Phone', 'Access Card / ID', 'SIM Card', 'Vehicle', 'Tools / Equipment', 'Furniture', 'Uniform / PPE', 'Other'];
+const ASSET_STATUSES = ['Available', 'Assigned', 'Under Repair', 'Retired'];
+const EXIT_TYPES = ['Resignation', 'Termination', 'Retirement', 'Contract Completion', 'Absconding'];
+const EXIT_STATUSES = ['Pending Review', 'Notice Period', 'Clearance Pending', 'Settled', 'Withdrawn', 'Rejected'];
+
+function canManageDocs(co = curCo()) { return !!co && (isSA() || canPerm('manageDocs', co) || ['coAdmin', 'hr'].includes(currentRoleKey())); }
+function canManageAssets(co = curCo()) { return !!co && (isSA() || canPerm('manageAssets', co) || ['coAdmin', 'hr'].includes(currentRoleKey())); }
+function canManagePerf(co = curCo()) { return !!co && (isSA() || canPerm('managePerf', co) || ['coAdmin', 'hr', 'upper', 'gm', 'mgr'].includes(currentRoleKey())); }
+function canManageExits(co = curCo()) { return !!co && (isSA() || canPerm('manageExits', co) || ['coAdmin', 'hr', 'fin', 'upper'].includes(currentRoleKey())); }
+
+function addDaysLocal(iso, days) {
+  const d = parseLocalDate(iso || todayLocal());
+  d.setDate(d.getDate() + (Number(days) || 0));
+  return formatLocalDate(d);
+}
+
+function daysBetweenLocal(fromIso, toIso = todayLocal()) {
+  if (!fromIso || !toIso) return 0;
+  const a = parseLocalDate(fromIso);
+  const b = parseLocalDate(toIso);
+  return Math.round((b - a) / 86400000);
+}
+
+function generateAssetTag(co) {
+  co.assetSeq = (Number(co.assetSeq) || 0) + 1;
+  return `${co.prefix || 'CMP'}-AST-${String(co.assetSeq).padStart(3, '0')}`;
+}
+
+function letterHeadHtml(co, title, refNo, dateIso, bodyHtml, opts = {}) {
+  const showLogo = opts.showLogo !== false && !!co.logo;
+  const showSig = !!opts.showSig;
+  const regParts = [];
+  if (co.cin) regParts.push(`CIN: ${esc(co.cin)}`);
+  if (co.gstin) regParts.push(`GSTIN: ${esc(co.gstin)}`);
+  if (co.pan) regParts.push(`PAN: ${esc(co.pan)}`);
+  const addrLine = [co.addr, co.city, co.state, co.pin].filter(Boolean).join(', ');
+  const contactLine = [co.phone || co.mobile, co.email, co.website].filter(Boolean).join('  |  ');
+  const sigImg = showSig && co.signatureImg ? `<img src="${co.signatureImg}" alt="Authorised Signatory" class="letter-sig-img">` : '<div class="letter-sig-space"></div>';
+
+  return `<div class="letter-a4" id="printableLetter">
+    <div class="letter-inner">
+      <div class="letter-hd">
+        <div class="letter-hd-left">
+          ${showLogo ? `<img src="${co.logo}" alt="${esc(co.name)} logo" class="letter-logo">` : ''}
+          <div>
+            <div class="letter-co-name">${esc(co.legal || co.name)}</div>
+            ${addrLine ? `<div class="letter-co-meta">${esc(addrLine)}</div>` : ''}
+            ${contactLine ? `<div class="letter-co-meta">${esc(contactLine)}</div>` : ''}
+            ${regParts.length ? `<div class="letter-co-reg">${regParts.join('  ·  ')}</div>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="letter-rule"></div>
+      <div class="letter-ref-row">
+        <span><b>Ref:</b> ${esc(refNo)}</span>
+        <span><b>Date:</b> ${esc(dateLabel(dateIso || todayLocal()))}</span>
+      </div>
+      <div class="letter-title">${esc(title)}</div>
+      <div class="letter-body">${bodyHtml}</div>
+      ${showSig ? `
+      <div class="letter-sig-block">
+        <div>
+          <div class="letter-for">For ${esc(co.legal || co.name)}</div>
+          ${sigImg}
+          <div class="letter-sig-line">Authorised Signatory</div>
+          <div class="letter-co-meta">Human Resources Department</div>
+        </div>
+      </div>` : `
+      <div class="letter-auto-note">This is a computer-generated document issued by ${esc(co.legal || co.name)} and does not require a physical signature.</div>`}
+    </div>
+  </div>`;
+}
+
+function printElementById(elId, docTitle = 'Document') {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const win = window.open('', '_blank', 'width=920,height=720');
+  if (!win) { window.print(); return; }
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(docTitle)}</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>body{background:#fff!important;margin:0;padding:12px}.letter-a4{box-shadow:none!important;margin:0 auto!important;max-width:100%!important}@media print{@page{margin:10mm}body{padding:0}}</style>
+  </head><body>${el.outerHTML}<script>setTimeout(()=>window.print(),350);<\/script></body></html>`);
+  win.document.close();
+}
+
+/* =========================================================================
+   1. DOCUMENTS, POLICIES & FORMAL HR LETTERS (docsV)
+   ========================================================================= */
+function docsV() {
+  const co = curCo();
+  if (!co) return '';
+  const me = curEmp();
+  const canMgr = canManageDocs(co);
+  const policies = co.policies || [];
+  const allDocs = co.documents || [];
+  const visIds = visibleEmpIds(co);
+  const visibleDocs = canMgr ? allDocs : allDocs.filter(d => d.empId === me?.id || visIds.includes(d.empId));
+  const pendingDocs = allDocs.filter(d => d.status === 'Pending Review').length;
+
+  const tabs = [
+    ['policies', `Policies (${policies.length})`, 'doc'],
+    ['vault', canMgr ? `Document Vault (${visibleDocs.length}${pendingDocs ? ` · ${pendingDocs} pending` : ''})` : 'My Documents', 'folder'],
+    ...(canMgr ? [['letters', 'HR Letter Generator', 'printer']] : [])
+  ];
+  if (!tabs.some(t => t[0] === docsSubTab)) docsSubTab = tabs[0][0];
+
+  let body = '';
+  if (docsSubTab === 'policies') {
+    const ackedCount = me ? policies.filter(p => (p.acks || []).some(a => a.empId === me.id)).length : 0;
+    const reqAckCount = policies.filter(p => p.requiresAck).length;
+    body = `
+    <div class="stat-grid">
+      <div class="stat"><div class="sl">Published Policies</div><div class="sv">${policies.length}</div></div>
+      <div class="stat"><div class="sl">Mandatory Acknowledgment</div><div class="sv">${reqAckCount}</div></div>
+      ${me ? `<div class="stat"><div class="sl">My Acknowledgments</div><div class="sv">${ackedCount} / ${policies.length}</div></div>` : `<div class="stat"><div class="sl">Total Active Staff</div><div class="sv">${co.emps.filter(e => e.status !== 'Exited').length}</div></div>`}
+    </div>
+    <div class="card">
+      <div class="row-b mb12">
+        <div><h3 style="margin:0">Company Policy Library</h3><div class="xs mut">HR policies, employee handbook, code of conduct, and compliance notices.</div></div>
+        ${canMgr ? `<button class="b" onclick="openPolicyModal()">${ic('plus')} Add Policy</button>` : ''}
+      </div>
+      ${!policies.length ? `<div class="empty">${ic('doc', 'i lg')}<div>No company policies published yet.</div>${canMgr ? '<div class="xs mut mt6">Add Leave, Attendance, Code of Conduct, or Remote Work policies for employees to read and acknowledge.</div>' : ''}</div>` :
+      `<div class="doc-grid">${policies.map(p => {
+        const acks = p.acks || [];
+        const myAck = me ? acks.find(a => a.empId === me.id) : null;
+        const activeEmpCount = co.emps.filter(e => e.status !== 'Exited').length;
+        return `<div class="doc-card">
+          <div class="row-b">
+            <span class="pill info">${esc(p.category || 'HR Policy')}</span>
+            <span class="xs mut mono">v${esc(p.version || '1.0')}</span>
+          </div>
+          <div class="doc-title">${esc(p.title)}</div>
+          <div class="xs mut">Effective: ${esc(dateLabel(p.effectiveDate))}${p.requiresAck ? ' · Mandatory acknowledgment' : ''}</div>
+          <div class="sm mt8 doc-excerpt">${esc((p.content || '').slice(0, 180))}${(p.content || '').length > 180 ? '…' : ''}</div>
+          <div class="row-b mt12 wrap g6">
+            <span class="xs ${myAck ? 'ok-t' : 'mut'}">${me ? (myAck ? `${ic('checkCircle', 'i sm')} Acknowledged ${esc(dateLabel(myAck.date))}` : (p.requiresAck ? 'Pending your acknowledgment' : 'Read only')) : `${acks.length} / ${activeEmpCount} acknowledged`}</span>
+            <div class="row g6">
+              <button class="b g sm" onclick="viewPolicyModal('${esc(p.id)}')">View</button>
+              ${me && p.requiresAck && !myAck ? `<button class="b sm" onclick="ackPolicy('${esc(p.id)}')">Acknowledge</button>` : ''}
+              ${canMgr ? `<button class="b g sm" onclick="openPolicyModal('${esc(p.id)}')">Edit</button><button class="b g sm" onclick="deletePolicy('${esc(p.id)}')">${ic('trash', 'i sm')}</button>` : ''}
+            </div>
+          </div>
+        </div>`;
+      }).join('')}</div>`}
+    </div>`;
+  } else if (docsSubTab === 'vault') {
+    const expiringSoon = visibleDocs.filter(d => d.expiryDate && daysBetweenLocal(todayLocal(), d.expiryDate) <= 30 && daysBetweenLocal(todayLocal(), d.expiryDate) >= 0).length;
+    const expired = visibleDocs.filter(d => d.expiryDate && d.expiryDate < todayLocal()).length;
+    body = `
+    <div class="stat-grid">
+      <div class="stat"><div class="sl">Stored Documents</div><div class="sv">${visibleDocs.length}</div></div>
+      <div class="stat"><div class="sl">Verified</div><div class="sv">${visibleDocs.filter(d => d.status === 'Verified').length}</div></div>
+      <div class="stat"><div class="sl">Pending Review</div><div class="sv">${visibleDocs.filter(d => d.status === 'Pending Review').length}</div></div>
+      <div class="stat"><div class="sl">Expiring ≤30d / Expired</div><div class="sv ${expired ? 'bad-t' : expiringSoon ? 'warn-t' : ''}">${expiringSoon} / ${expired}</div></div>
+    </div>
+    <div class="card">
+      <div class="row-b mb12 wrap g8">
+        <div><h3 style="margin:0">${canMgr ? 'Employee Document Vault' : 'My Uploaded Documents'}</h3><div class="xs mut">KYC records, certificates, bank proofs, and expiry tracking.</div></div>
+        <div class="row g6">
+          ${canMgr ? `<button class="b g sm" onclick="exportDocsCSV()">${ic('dl')} Export CSV</button>` : ''}
+          <button class="b sm" onclick="openDocUploadModal()">${ic('plus')} Add Document</button>
+        </div>
+      </div>
+      ${!visibleDocs.length ? `<div class="empty">${ic('folder', 'i lg')}<div>No documents uploaded yet.</div></div>` :
+      `<div class="tw"><table><thead><tr><th>Document</th>${canMgr ? '<th>Employee</th>' : ''}<th>Category</th><th>Ref / No.</th><th>Expiry</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        ${visibleDocs.map(d => {
+          const emp = getEmp(co, d.empId);
+          const daysLeft = d.expiryDate ? daysBetweenLocal(todayLocal(), d.expiryDate) : null;
+          const expHtml = !d.expiryDate ? '—' : daysLeft < 0 ? `<span class="bad-t">Expired (${esc(dateLabel(d.expiryDate))})</span>` : daysLeft <= 30 ? `<span class="warn-t">${esc(dateLabel(d.expiryDate))} (${daysLeft}d)</span>` : esc(dateLabel(d.expiryDate));
+          const stCls = d.status === 'Verified' ? 'ok' : d.status === 'Re-upload Required' ? 'bad' : 'warn';
+          return `<tr>
+            <td><b>${esc(d.title)}</b><div class="xs mut">${esc(dateLabel(d.uploadedAt))}${d.fileName ? ' · ' + esc(d.fileName) : ''}</div></td>
+            ${canMgr ? `<td>${esc(emp?.name || '—')}<div class="xs mut mono">${esc(emp?.code || '')}</div></td>` : ''}
+            <td>${esc(d.category)}</td>
+            <td class="mono xs">${esc(d.docNo || '—')}</td>
+            <td class="xs">${expHtml}</td>
+            <td><span class="pill ${stCls}">${esc(d.status)}</span>${d.remarks ? `<div class="xs mut">${esc(d.remarks)}</div>` : ''}</td>
+            <td class="nowrap">
+              <button class="b g sm" onclick="viewDocModal('${esc(d.id)}')">View</button>
+              ${canMgr && d.status !== 'Verified' ? `<button class="b sm" onclick="verifyDoc('${esc(d.id)}', 'Verified')">Verify</button>` : ''}
+              ${canMgr && d.status !== 'Re-upload Required' ? `<button class="b g sm" onclick="flagDocReupload('${esc(d.id)}')">Return</button>` : ''}
+              ${(canMgr || (me && d.empId === me.id && d.status !== 'Verified')) ? `<button class="b g sm" onclick="deleteDoc('${esc(d.id)}')">${ic('trash', 'i sm')}</button>` : ''}
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody></table></div>`}
+    </div>`;
+  } else if (docsSubTab === 'letters' && canMgr) {
+    const emps = co.emps.slice().sort((a, b) => a.name.localeCompare(b.name));
+    if (!letterEmpIdState && emps.length) letterEmpIdState = emps[0].id;
+    const emp = getEmp(co, letterEmpIdState);
+    const previewHtml = emp ? buildHrLetterHtml(co, emp, letterTypeState, { showLogo: letterShowLogo, showSig: letterShowSig }) : '<div class="empty">Add at least one employee to generate HR letters.</div>';
+    body = `
+    <div class="card">
+      <div class="row-b mb12 wrap g8">
+        <div><h3 style="margin:0">Formal HR Letter Generator</h3><div class="xs mut">Printable A4 letterhead using ${esc(co.legal || co.name)}'s registered profile and branding.</div></div>
+        <button class="b" ${!emp ? 'disabled' : ''} onclick="printElementById('printableLetter', '${esc(letterTypeState)}-${esc(emp?.code || 'letter')}')">${ic('printer')} Print / Save PDF</button>
+      </div>
+      <div class="g4 mb12">
+        <label class="f">Letter Type
+          <select onchange="letterTypeState=this.value;render()">
+            <option value="offer" ${letterTypeState === 'offer' ? 'selected' : ''}>Appointment / Offer Letter</option>
+            <option value="confirmation" ${letterTypeState === 'confirmation' ? 'selected' : ''}>Confirmation Letter</option>
+            <option value="promotion" ${letterTypeState === 'promotion' ? 'selected' : ''}>Promotion Letter</option>
+            <option value="increment" ${letterTypeState === 'increment' ? 'selected' : ''}>Increment Letter</option>
+            <option value="transfer" ${letterTypeState === 'transfer' ? 'selected' : ''}>Transfer Letter</option>
+            <option value="employment" ${letterTypeState === 'employment' ? 'selected' : ''}>Employment Verification</option>
+            <option value="bonafide" ${letterTypeState === 'bonafide' ? 'selected' : ''}>Bonafide / NOC Letter</option>
+            <option value="salary" ${letterTypeState === 'salary' ? 'selected' : ''}>Salary Certificate</option>
+            <option value="relieving" ${letterTypeState === 'relieving' ? 'selected' : ''}>Experience &amp; Relieving Letter</option>
+            <option value="termination" ${letterTypeState === 'termination' ? 'selected' : ''}>Termination Letter</option>
+          </select>
+        </label>
+        <label class="f">Employee
+          <select onchange="letterEmpIdState=this.value;render()">
+            ${emps.map(e => `<option value="${esc(e.id)}" ${e.id === letterEmpIdState ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="chk-box"><input type="checkbox" ${letterShowLogo ? 'checked' : ''} onchange="letterShowLogo=this.checked;render()"> <span>Include Company Logo</span></label>
+        <label class="chk-box"><input type="checkbox" ${letterShowSig ? 'checked' : ''} onchange="letterShowSig=this.checked;render()"> <span>Include Signature Space</span></label>
+      </div>
+      <div class="letter-stage">${previewHtml}</div>
+    </div>`;
+  }
+
+  return `<div class="tabs mb14">${tabs.map(([k, l, icon]) => `<button class="tab ${docsSubTab === k ? 'on' : ''}" onclick="docsSubTab='${k}';render()">${ic(icon, 'i sm')} ${l}</button>`).join('')}</div>${body}`;
+}
+
+function buildHrLetterHtml(co, emp, type, opts = {}) {
+  const ym = monthLocal();
+  const sal = calcEmployeePayroll(co, emp, ym);
+  const fullGross = Math.round(emp.salary?.basic ? (
+    Number(emp.salary.basic || 0) +
+    (emp.salary.daMode === 'flat' ? Number(emp.salary.daFlat || 0) : Number(emp.salary.basic || 0) * ((Number(emp.salary.daPct) || 0) / 100)) +
+    (emp.salary.hraMode === 'flat' ? Number(emp.salary.hraFlat || 0) : Number(emp.salary.basic || 0) * ((Number(emp.salary.hraPct) || 0) / 100)) +
+    Number(emp.salary.conv || 0) + Number(emp.salary.spec || 0) + Number(emp.salary.medical || 0) + Number(emp.salary.hostel || 0) + Number(emp.salary.otherAllow || 0)
+  ) : 0);
+  const dept = empDeptName(co, emp);
+  const refPrefix = `${co.prefix || 'HR'}/HR/${new Date().getFullYear()}/${emp.code}`;
+  const loc = emp.workLocation || co.city || 'Head Office';
+  const lwd = emp.exitDate || todayLocal();
+
+  if (type === 'offer') {
+    return letterHeadHtml(co, 'APPOINTMENT & OFFER LETTER', `${refPrefix}/APPT`, todayLocal(), `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>${esc(emp.addr || loc)}</p>
+      <p>Dear <b>${esc(emp.name)}</b>,</p>
+      <p>We are pleased to confirm your appointment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department, effective <b>${esc(dateLabel(emp.doj))}</b>.</p>
+      <table class="letter-tbl">
+        <tr><th>Particulars</th><th>Details</th></tr>
+        <tr><td>Employee ID</td><td class="mono">${esc(emp.code)}</td></tr>
+        <tr><td>Designation</td><td>${esc(emp.des)}</td></tr>
+        <tr><td>Department</td><td>${esc(dept)}</td></tr>
+        <tr><td>Employment Type</td><td>${esc(emp.employmentType || 'Full-Time')}</td></tr>
+        <tr><td>Work Location</td><td>${esc(loc)}</td></tr>
+        <tr><td>Date of Joining</td><td>${esc(dateLabel(emp.doj))}</td></tr>
+        <tr><td>Notice Period</td><td>${esc(emp.noticePeriodDays ?? 30)} Days</td></tr>
+        <tr><td>Monthly Gross Compensation</td><td><b>${inr(fullGross)}</b> (${esc(numWords(fullGross))})</td></tr>
+      </table>
+      <p>Your employment will be governed by the company's service rules, confidentiality obligations, and policies published in the HRMS portal. Please retain a copy of this letter for your records.</p>
+      <p>We welcome you to ${esc(co.name)} and wish you a rewarding career with us.</p>
+    `, opts);
+  }
+  if (type === 'employment') {
+    return letterHeadHtml(co, 'TO WHOMSOEVER IT MAY CONCERN — EMPLOYMENT VERIFICATION', `${refPrefix}/EMP`, todayLocal(), `
+      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is currently employed with <b>${esc(co.legal || co.name)}</b> in the capacity of <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department.</p>
+      <table class="letter-tbl">
+        <tr><td>Date of Joining</td><td>${esc(dateLabel(emp.doj))}</td></tr>
+        <tr><td>Employment Status</td><td>${esc(emp.status)} (${esc(emp.employmentType || 'Full-Time')})</td></tr>
+        <tr><td>Work Location</td><td>${esc(loc)}</td></tr>
+        <tr><td>Official Email</td><td>${esc(emp.email || '—')}</td></tr>
+      </table>
+      <p>This certificate is issued at the request of the employee for general verification purposes only.</p>
+    `, opts);
+  }
+  if (type === 'bonafide') {
+    return letterHeadHtml(co, 'BONAFIDE / NO OBJECTION CERTIFICATE', `${refPrefix}/NOC`, todayLocal(), `
+      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is a bonafide employee of <b>${esc(co.legal || co.name)}</b> working as <b>${esc(emp.des)}</b> (${esc(dept)}) since <b>${esc(dateLabel(emp.doj))}</b>.</p>
+      <p>The company has no objection to the employee submitting this certificate for personal administrative, banking, address proof, or travel documentation purposes. This letter does not constitute a financial guarantee by the company.</p>
+    `, opts);
+  }
+  if (type === 'salary') {
+    return letterHeadHtml(co, 'SALARY CERTIFICATE', `${refPrefix}/SAL`, todayLocal(), `
+      <p>This is to certify that <b>${esc(emp.name)}</b> (Employee ID: <span class="mono">${esc(emp.code)}</span>) is employed with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> since <b>${esc(dateLabel(emp.doj))}</b>.</p>
+      <p>His/her current monthly compensation structure (pro-rated snapshot reference: ${esc(monthLabel(ym))}) is summarised below:</p>
+      <table class="letter-tbl">
+        <tr><th>Component</th><th style="text-align:right">Amount (INR)</th></tr>
+        <tr><td>Monthly Fixed Gross Salary</td><td style="text-align:right" class="mono">${inr(fullGross)}</td></tr>
+        <tr><td>Estimated Monthly Net Payable</td><td style="text-align:right" class="mono">${inr(sal.net)}</td></tr>
+        <tr><td>Annualized Gross Compensation</td><td style="text-align:right" class="mono">${inr(fullGross * 12)}</td></tr>
+      </table>
+      <p><b>In Words (Monthly Gross):</b> ${esc(numWords(fullGross))}</p>
+      <p>This certificate is issued strictly upon the request of the employee for verification purposes.</p>
+    `, opts);
+  }
+  if (type === 'confirmation') {
+    return letterHeadHtml(co, 'PROBATION CONFIRMATION LETTER', `${refPrefix}/CNF`, todayLocal(), `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>Department: ${esc(dept)}</p>
+      <p>Dear <b>${esc(emp.name)}</b>,</p>
+      <p>Consequent to the satisfactory review of your performance during your probation period, we are pleased to confirm your employment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> effective <b>${esc(dateLabel(emp.confirmDate || todayLocal()))}</b>.</p>
+      <p>All other terms and conditions of your appointment remain unchanged. We congratulate you on your confirmation and look forward to your continued contribution.</p>
+    `, opts);
+  }
+  if (type === 'promotion') {
+    return letterHeadHtml(co, 'LETTER OF PROMOTION', `${refPrefix}/PRM`, todayLocal(), `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>Department: ${esc(dept)}</p>
+      <p>Dear <b>${esc(emp.name)}</b>,</p>
+      <p>In recognition of your consistent performance and dedication, management is pleased to promote you to the position of <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department, effective <b>${esc(dateLabel(todayLocal()))}</b>.</p>
+      <table class="letter-tbl">
+        <tr><td>Revised Designation</td><td><b>${esc(emp.des)}</b></td></tr>
+        <tr><td>Department</td><td>${esc(dept)}</td></tr>
+        <tr><td>Revised Monthly Gross</td><td class="mono"><b>${inr(fullGross)}</b></td></tr>
+      </table>
+      <p>We congratulate you on this well-earned advancement and wish you continued success in your expanded role.</p>
+    `, opts);
+  }
+  if (type === 'increment') {
+    return letterHeadHtml(co, 'COMPENSATION REVISION / INCREMENT LETTER', `${refPrefix}/INC`, todayLocal(), `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>${esc(emp.des)} · ${esc(dept)}</p>
+      <p>Dear <b>${esc(emp.name)}</b>,</p>
+      <p>Following the periodic performance review, we are pleased to inform you that your monthly compensation has been revised as summarised below, effective <b>${esc(dateLabel(todayLocal()))}</b>:</p>
+      <table class="letter-tbl">
+        <tr><th>Component</th><th style="text-align:right">Revised Monthly (INR)</th></tr>
+        <tr><td>Basic Pay</td><td style="text-align:right" class="mono">${inr(emp.salary?.basic || 0)}</td></tr>
+        <tr><td>Monthly Fixed Gross</td><td style="text-align:right" class="mono"><b>${inr(fullGross)}</b></td></tr>
+        <tr><td>Annualized Gross</td><td style="text-align:right" class="mono"><b>${inr(fullGross * 12)}</b></td></tr>
+      </table>
+      <p>This revision is strictly confidential and governed by existing company service rules.</p>
+    `, opts);
+  }
+  if (type === 'transfer') {
+    return letterHeadHtml(co, 'LETTER OF TRANSFER / RELOCATION', `${refPrefix}/TRF`, todayLocal(), `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}</p>
+      <p>Dear <b>${esc(emp.name)}</b>,</p>
+      <p>You are hereby informed that, owing to organizational requirements, you are transferred to <b>${esc(loc)}</b> under the <b>${esc(dept)}</b> department in the role of <b>${esc(emp.des)}</b>, effective <b>${esc(dateLabel(todayLocal()))}</b>.</p>
+      <p>Please complete handover of pending assignments at your previous location and report to your designated Reporting Manager at the new posting. All other service terms remain unchanged.</p>
+    `, opts);
+  }
+  if (type === 'termination') {
+    return letterHeadHtml(co, 'NOTICE OF TERMINATION OF EMPLOYMENT', `${refPrefix}/TRM`, todayLocal(), `
+      <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}<br>Department: ${esc(dept)}</p>
+      <p>Dear <b>${esc(emp.name)}</b>,</p>
+      <p>This serves as formal notice that your employment with <b>${esc(co.legal || co.name)}</b> as <b>${esc(emp.des)}</b> stands terminated effective close of business hours on <b>${esc(dateLabel(lwd))}</b>.</p>
+      <p>You are requested to return all company property, assets, and access credentials to HR/Administration prior to completion of your Full &amp; Final settlement.</p>
+    `, opts);
+  }
+  return letterHeadHtml(co, 'EXPERIENCE & RELIEVING LETTER', `${refPrefix}/REL`, todayLocal(), `
+    <p>To,<br><b>${esc(emp.name)}</b><br>Employee ID: ${esc(emp.code)}</p>
+    <p>This is to certify that <b>${esc(emp.name)}</b> was employed with <b>${esc(co.legal || co.name)}</b> from <b>${esc(dateLabel(emp.doj))}</b> to <b>${esc(dateLabel(lwd))}</b>. At the time of separation, he/she held the designation of <b>${esc(emp.des)}</b> in the <b>${esc(dept)}</b> department.</p>
+    <p>He/she has been formally relieved from duties at the close of business hours on <b>${esc(dateLabel(lwd))}</b>, and all handover formalities have been recorded in the organization's HRMS.</p>
+    <p>We appreciate his/her contributions during the tenure and wish him/her success in all future endeavors.</p>
+  `, opts);
+}
+
+function quickHrLetter(empId, type = 'offer') {
+  letterEmpIdState = empId;
+  letterTypeState = type;
+  docsSubTab = 'letters';
+  go('docs');
+}
+
+function openPolicyModal(id = '') {
+  const co = curCo();
+  const p = id ? (co.policies || []).find(x => x.id === id) : null;
+  modal(`<div class="mhd"><h3>${p ? 'Edit Policy' : 'Publish Company Policy'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      <label class="f" style="grid-column:1/-1">Policy Title *<input id="polTitle" value="${esc(p?.title || '')}" placeholder="e.g. Attendance & Punctuality Policy"></label>
+      <label class="f">Category<select id="polCat">${['HR Policy', 'Leave & Time', 'Payroll & Expense', 'Code of Conduct', 'IT & Security', 'Health & Safety', 'Compliance'].map(c => `<option ${(p?.category || 'HR Policy') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label class="f">Version<input id="polVer" value="${esc(p?.version || '1.0')}"></label>
+      <label class="f">Effective Date<input id="polDate" type="date" value="${esc(p?.effectiveDate || todayLocal())}"></label>
+      <label class="chk-box" style="margin-top:18px"><input id="polAck" type="checkbox" ${p ? (p.requiresAck ? 'checked' : '') : 'checked'}> <span>Require employee acknowledgment</span></label>
+      <label class="f" style="grid-column:1/-1">Policy Summary / Content *<textarea id="polBody" rows="7" placeholder="Write the official policy details, rules, and exceptions...">${esc(p?.content || '')}</textarea></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="savePolicy('${esc(id)}')">Save Policy</button></div>`, 'lg');
+}
+
+function savePolicy(id) {
+  const co = curCo();
+  const title = document.getElementById('polTitle').value.trim();
+  const content = document.getElementById('polBody').value.trim();
+  if (!title || !content) return toast('Policy title and content are required', 'err');
+  const obj = {
+    title,
+    category: document.getElementById('polCat').value,
+    version: document.getElementById('polVer').value.trim() || '1.0',
+    effectiveDate: document.getElementById('polDate').value || todayLocal(),
+    requiresAck: document.getElementById('polAck').checked,
+    content
+  };
+  if (id) {
+    const p = co.policies.find(x => x.id === id);
+    if (!p) return;
+    Object.assign(p, obj);
+    addCoAudit(co, 'Policy Updated', `${title} (v${obj.version})`);
+  } else {
+    co.policies.unshift({ id: uid('pol'), ...obj, createdAt: todayLocal(), acks: [] });
+    addCoAudit(co, 'Policy Published', `${title} (v${obj.version})`);
+  }
+  saveDB(); closeM(); toast('Policy saved', 'ok'); render();
+}
+
+function viewPolicyModal(id) {
+  const co = curCo();
+  const p = (co.policies || []).find(x => x.id === id);
+  if (!p) return;
+  const me = curEmp();
+  const myAck = me ? (p.acks || []).find(a => a.empId === me.id) : null;
+  modal(`<div class="mhd"><h3>${esc(p.title)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="row wrap g8 mb12"><span class="pill info">${esc(p.category)}</span><span class="xs mut mono">Version ${esc(p.version)}</span><span class="xs mut">Effective ${esc(dateLabel(p.effectiveDate))}</span></div>
+    <div class="policy-text">${esc(p.content).replace(/\n/g, '<br>')}</div>
+    ${canManageDocs(co) ? `<div class="xs mut mt12">Acknowledged by <b>${(p.acks || []).length}</b> employee(s).</div>` : ''}
+    <div class="mft">
+      <button class="b g" onclick="closeM()">Close</button>
+      ${me && p.requiresAck && !myAck ? `<button class="b" onclick="ackPolicy('${esc(p.id)}');closeM()">I Have Read &amp; Acknowledge</button>` : ''}
+    </div>`, 'lg');
+}
+
+function ackPolicy(id) {
+  const co = curCo(), me = curEmp();
+  const p = (co?.policies || []).find(x => x.id === id);
+  if (!p || !me) return;
+  p.acks = p.acks || [];
+  if (!p.acks.some(a => a.empId === me.id)) {
+    p.acks.push({ empId: me.id, name: me.name, date: todayLocal() });
+    addCoAudit(co, 'Policy Acknowledged', `${me.code} acknowledged ${p.title}`);
+    saveDB(); toast('Policy acknowledged', 'ok'); render();
+  }
+}
+
+function deletePolicy(id) {
+  confirmDlg('Delete Policy', 'Remove this policy from the company library? Existing acknowledgments will be removed.', () => {
+    const co = curCo();
+    const p = co.policies.find(x => x.id === id);
+    co.policies = co.policies.filter(x => x.id !== id);
+    addCoAudit(co, 'Policy Deleted', p?.title || id);
+    saveDB(); toast('Policy deleted', 'ok'); render();
+  });
+}
+
+function openDocUploadModal() {
+  const co = curCo(), me = curEmp();
+  const canMgr = canManageDocs(co);
+  const emps = co.emps.slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (!canMgr && !me) return toast('No employee profile linked', 'err');
+  modal(`<div class="mhd"><h3>Add Document</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      ${canMgr ? `<label class="f">Employee *<select id="dcEmp">${emps.map(e => `<option value="${esc(e.id)}">${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select></label>` : `<input type="hidden" id="dcEmp" value="${esc(me.id)}">`}
+      <label class="f">Category<select id="dcCat">${DOC_CATEGORIES.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <label class="f">Document Title *<input id="dcTitle" placeholder="e.g. PAN Card Copy"></label>
+      <label class="f">Document / Reference No.<input id="dcNo" placeholder="Optional ID number"></label>
+      <label class="f">Expiry Date (if applicable)<input id="dcExp" type="date"></label>
+      <label class="f">External Link (Drive / URL)<input id="dcUrl" placeholder="https://... (optional)"></label>
+      <label class="f" style="grid-column:1/-1">Attach File (PDF / Image, max 1 MB)<input id="dcFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
+      <label class="f" style="grid-column:1/-1">Notes<textarea id="dcNotes" rows="2"></textarea></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="saveDocUpload()">Save Document</button></div>`, 'lg');
+}
+
+function saveDocUpload() {
+  const co = curCo(), me = curEmp();
+  const empId = document.getElementById('dcEmp').value || me?.id;
+  const title = document.getElementById('dcTitle').value.trim();
+  const cat = document.getElementById('dcCat').value;
+  const docNo = document.getElementById('dcNo').value.trim();
+  const expiryDate = document.getElementById('dcExp').value;
+  const url = document.getElementById('dcUrl').value.trim();
+  const notes = document.getElementById('dcNotes').value.trim();
+  const fileEl = document.getElementById('dcFile');
+  if (!empId || !title) return toast('Employee and document title are required', 'err');
+  const f = fileEl?.files?.[0];
+  if (f && f.size > 1024 * 1024) return toast('File must be 1 MB or smaller for browser storage', 'err');
+
+  const commit = (dataUrl, fileName) => {
+    const status = canManageDocs(co) ? 'Verified' : 'Pending Review';
+    co.documents.unshift({
+      id: uid('doc'), empId, category: cat, title, docNo, expiryDate, url, notes,
+      fileName: fileName || '', fileData: dataUrl || '',
+      status, remarks: '', uploadedAt: todayLocal(), uploadedBy: currentActorName()
+    });
+    const emp = getEmp(co, empId);
+    addCoAudit(co, 'Document Added', `${title} (${cat}) for ${emp?.code || empId}`);
+    saveDB(); closeM(); toast('Document saved', 'ok'); render();
+  };
+
+  if (f) {
+    const r = new FileReader();
+    r.onload = () => commit(String(r.result || ''), f.name);
+    r.readAsDataURL(f);
+  } else {
+    commit('', '');
+  }
+}
+
+function viewDocModal(id) {
+  const co = curCo();
+  const d = (co.documents || []).find(x => x.id === id);
+  if (!d) return;
+  const emp = getEmp(co, d.empId);
+  const preview = d.fileData
+    ? (d.fileData.startsWith('data:image/') ? `<img src="${d.fileData}" alt="${esc(d.title)}" style="max-width:100%;max-height:420px;border:1px solid var(--bd);border-radius:4px">` : `<div class="note">Attached file: <b>${esc(d.fileName || 'Document')}</b> — <a href="${d.fileData}" download="${esc(d.fileName || d.title)}" class="b sm" style="display:inline-flex;margin-left:8px">Download</a></div>`)
+    : (d.url ? `<div class="note">Reference link: <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a></div>` : '<div class="xs mut">No binary attachment stored (metadata record only).</div>');
+  modal(`<div class="mhd"><h3>${esc(d.title)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2 mb12 xs">
+      <div><b>Employee:</b> ${esc(emp?.name || '—')} (${esc(emp?.code || '')})</div>
+      <div><b>Category:</b> ${esc(d.category)}</div>
+      <div><b>Reference No:</b> <span class="mono">${esc(d.docNo || '—')}</span></div>
+      <div><b>Status:</b> ${esc(d.status)}</div>
+      <div><b>Uploaded:</b> ${esc(dateLabel(d.uploadedAt))} by ${esc(d.uploadedBy || '—')}</div>
+      <div><b>Expiry:</b> ${esc(d.expiryDate ? dateLabel(d.expiryDate) : '—')}</div>
+    </div>
+    ${d.notes ? `<div class="xs mut mb12"><b>Notes:</b> ${esc(d.notes)}</div>` : ''}
+    ${d.remarks ? `<div class="note warn mb12"><b>HR Remarks:</b> ${esc(d.remarks)}</div>` : ''}
+    <div style="text-align:center">${preview}</div>
+    <div class="mft"><button class="b g" onclick="closeM()">Close</button></div>`, 'lg');
+}
+
+function verifyDoc(id, status) {
+  const co = curCo();
+  const d = co.documents.find(x => x.id === id);
+  if (!d) return;
+  d.status = status;
+  d.verifiedBy = currentActorName();
+  d.verifiedAt = todayLocal();
+  addCoAudit(co, 'Document Verified', `${d.title} marked ${status}`);
+  saveDB(); toast(`Document marked ${status}`, 'ok'); render();
+}
+
+function flagDocReupload(id) {
+  modal(`<div class="mhd"><h3>Request Re-upload</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <label class="f">Reason / Feedback for Employee *<textarea id="docRetRsn" rows="3" placeholder="e.g. Image blurry or document expired"></textarea></label>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b r" onclick="submitDocReturn('${esc(id)}')">Return Document</button></div>`);
+}
+
+function submitDocReturn(id) {
+  const rsn = document.getElementById('docRetRsn').value.trim();
+  if (!rsn) return toast('Enter a reason', 'err');
+  const co = curCo();
+  const d = co.documents.find(x => x.id === id);
+  if (!d) return;
+  d.status = 'Re-upload Required';
+  d.remarks = rsn;
+  addCoAudit(co, 'Document Returned', `${d.title}: ${rsn}`);
+  saveDB(); closeM(); toast('Document returned for re-upload', 'ok'); render();
+}
+
+function deleteDoc(id) {
+  confirmDlg('Delete Document', 'Remove this document record permanently?', () => {
+    const co = curCo();
+    const d = co.documents.find(x => x.id === id);
+    co.documents = co.documents.filter(x => x.id !== id);
+    addCoAudit(co, 'Document Deleted', d?.title || id);
+    saveDB(); toast('Document deleted', 'ok'); render();
+  });
+}
+
+function exportDocsCSV() {
+  const co = curCo();
+  csvDownload(`${co.prefix}_documents_${todayLocal()}.csv`,
+    ['Employee ID', 'Employee Name', 'Category', 'Title', 'Reference No', 'Status', 'Expiry Date', 'Uploaded On'],
+    (co.documents || []).map(d => {
+      const e = getEmp(co, d.empId);
+      return [e?.code || '', e?.name || '', d.category, d.title, d.docNo || '', d.status, d.expiryDate || '', d.uploadedAt || ''];
+    }));
+}
+
+/* =========================================================================
+   2. ASSET REGISTER (assetsV)
+   ========================================================================= */
+function assetsV() {
+  const co = curCo();
+  if (!co) return '';
+  const me = curEmp();
+  const canMgr = canManageAssets(co);
+  const all = co.assets || [];
+
+  if (!canMgr) assetsSubTab = 'my';
+  else if (!me && assetsSubTab === 'my') assetsSubTab = 'all';
+
+  const reqs = co.assetRequests || [];
+  const visReqs = canMgr ? reqs : reqs.filter(r => r.empId === me?.id);
+  const warrantyDue = all.filter(a => a.warrantyExpiry && daysBetweenLocal(todayLocal(), a.warrantyExpiry) <= 30).length;
+
+  const tabs = [
+    ...(me ? [['my', `My Assigned Assets (${all.filter(a => a.assignedTo === me.id && a.status === 'Assigned').length})`, 'laptop']] : []),
+    ['reqs', `Asset Requests (${visReqs.filter(r => r.status === 'Pending').length} pending)`, 'plus'],
+    ...(canMgr ? [['all', `Inventory Register (${all.length})`, 'layers']] : [])
+  ];
+  if (!tabs.length) return `<div class="empty">No assets module view available.</div>`;
+  if (!tabs.some(t => t[0] === assetsSubTab)) assetsSubTab = tabs[0][0];
+
+  if (assetsSubTab === 'reqs') {
+    return `<div class="tabs mb14">${tabs.map(([k, l, icon]) => `<button class="tab ${assetsSubTab === k ? 'on' : ''}" onclick="assetsSubTab='${k}';render()">${ic(icon, 'i sm')} ${l}</button>`).join('')}</div>
+    <div class="card">
+      <div class="row-b mb12 wrap g8">
+        <div><h3 style="margin:0">Asset Requests</h3><div class="xs mut">Request laptops, phones, access cards, or replacements with HR approval tracking.</div></div>
+        <button class="b pri sm" onclick="openAssetRequestModal()">${ic('plus')} Request Asset</button>
+      </div>
+      ${!visReqs.length ? `<div class="empty">${ic('laptop', 'i lg')}<div>No asset requests submitted yet.</div></div>` :
+      `<div class="tw"><table><thead><tr><th>Date</th><th>Employee</th><th>Category</th><th>Justification</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        ${visReqs.map(r => {
+          const e = getEmp(co, r.empId);
+          return `<tr><td class="mono xs">${esc(r.date)}</td><td><b>${esc(e?.name || '—')}</b><div class="xs mut mono">${esc(e?.code || '')}</div></td><td>${esc(r.category)}</td><td class="xs">${esc(r.reason)}</td><td><span class="pill ${r.status === 'Approved' ? 'ok' : r.status === 'Rejected' ? 'bad' : 'warn'}">${esc(r.status)}</span></td><td class="nowrap">${canMgr && r.status === 'Pending' ? `<button class="b sm" onclick="decideAssetRequest('${esc(r.id)}','Approved')">Approve</button> <button class="b g sm" onclick="decideAssetRequest('${esc(r.id)}','Rejected')">Reject</button>` : '—'}</td></tr>`;
+        }).join('')}
+      </tbody></table></div>`}
+    </div>`;
+  }
+
+  const list = assetsSubTab === 'my' ? all.filter(a => a.assignedTo === me?.id && a.status === 'Assigned') : all;
+  const totalVal = all.reduce((s, a) => s + (Number(a.cost) || 0), 0);
+
+  return `
+  <div class="tabs mb14">${tabs.map(([k, l, icon]) => `<button class="tab ${assetsSubTab === k ? 'on' : ''}" onclick="assetsSubTab='${k}';render()">${ic(icon, 'i sm')} ${l}</button>`).join('')}</div>
+  ${canMgr && assetsSubTab === 'all' ? `
+  <div class="stat-grid">
+    <div class="stat"><div class="sl">Total Assets</div><div class="sv">${all.length}</div></div>
+    <div class="stat"><div class="sl">Assigned</div><div class="sv">${all.filter(a => a.status === 'Assigned').length}</div></div>
+    <div class="stat"><div class="sl">Available</div><div class="sv">${all.filter(a => a.status === 'Available').length}</div></div>
+    <div class="stat"><div class="sl">Warranty Due ≤30d</div><div class="sv ${warrantyDue ? 'warn-t' : ''}">${warrantyDue}</div></div>
+    <div class="stat"><div class="sl">Register Value</div><div class="sv">${inr(totalVal)}</div></div>
+  </div>` : ''}
+  <div class="card">
+    <div class="row-b mb12 wrap g8">
+      <div><h3 style="margin:0">${assetsSubTab === 'my' ? 'My Assigned Company Assets' : 'Company Asset Register'}</h3><div class="xs mut">${assetsSubTab === 'my' ? 'Hardware, ID cards, and equipment currently assigned to you.' : 'Track company hardware, serial numbers, warranty/AMC expiry, and employee handovers.'}</div></div>
+      ${canMgr && assetsSubTab === 'all' ? `<div class="row g6"><button class="b g sm" onclick="exportAssetsCSV()">${ic('dl')} Export CSV</button><button class="b pri sm" onclick="openAssetModal()">${ic('plus')} Add Asset</button></div>` : `<button class="b pri sm" onclick="openAssetRequestModal()">${ic('plus')} Request Asset</button>`}
+    </div>
+    ${!list.length ? `<div class="empty">${ic('laptop', 'i lg')}<div>${assetsSubTab === 'my' ? 'No company assets are currently assigned to you.' : 'No assets registered yet.'}</div></div>` :
+    `<div class="tw"><table><thead><tr><th>Asset Tag</th><th>Item &amp; Model</th><th>Category</th><th>Serial No.</th>${assetsSubTab === 'all' ? '<th>Assigned To</th><th>Status</th><th>Value</th><th>Action</th>' : '<th>Assigned On</th><th>Condition</th><th>Warranty</th>'}</tr></thead><tbody>
+      ${list.map(a => {
+        const emp = a.assignedTo ? getEmp(co, a.assignedTo) : null;
+        const stCls = a.status === 'Assigned' ? 'info' : a.status === 'Available' ? 'ok' : a.status === 'Under Repair' ? 'warn' : 'mu';
+        return `<tr>
+          <td class="mono xs"><b>${esc(a.tag)}</b></td>
+          <td><b>${esc(a.name)}</b><div class="xs mut">${esc(a.brand || '')}</div></td>
+          <td>${esc(a.category)}</td>
+          <td class="mono xs">${esc(a.serialNo || '—')}</td>
+          ${assetsSubTab === 'all' ? `
+            <td>${emp ? `${esc(emp.name)}<div class="xs mut mono">${esc(emp.code)} · ${esc(dateLabel(a.assignedDate))}</div>` : '—'}</td>
+            <td><span class="pill ${stCls}">${esc(a.status)}</span></td>
+            <td class="mono xs">${a.cost ? inr(a.cost) : '—'}</td>
+            <td class="nowrap">
+              ${a.status === 'Available' ? `<button class="b sm" onclick="openAssignAssetModal('${esc(a.id)}')">Assign</button>` : ''}
+              ${a.status === 'Assigned' ? `<button class="b g sm" onclick="returnAssetModal('${esc(a.id)}')">Return</button>` : ''}
+              <button class="b g sm" onclick="openAssetModal('${esc(a.id)}')">Edit</button>
+              <button class="b g sm" onclick="deleteAsset('${esc(a.id)}')">${ic('trash', 'i sm')}</button>
+            </td>` : `
+            <td class="xs">${esc(dateLabel(a.assignedDate))}</td>
+            <td class="xs">${esc(a.condition || 'Good')}</td>
+            <td class="xs">${a.warrantyExpiry ? esc(dateLabel(a.warrantyExpiry)) : '—'}</td>`}
+        </tr>`;
+      }).join('')}
+    </tbody></table></div>`}
+  </div>`;
+}
+
+function openAssetModal(id = '') {
+  const co = curCo();
+  const a = id ? (co.assets || []).find(x => x.id === id) : null;
+  modal(`<div class="mhd"><h3>${a ? `Edit Asset — ${esc(a.tag)}` : 'Register New Asset'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      <label class="f">Asset Name *<input id="asName" value="${esc(a?.name || '')}" placeholder="e.g. ThinkPad E14 Gen 5"></label>
+      <label class="f">Category<select id="asCat">${ASSET_CATEGORIES.map(c => `<option ${(a?.category || 'Laptop') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label class="f">Brand / Model<input id="asBrand" value="${esc(a?.brand || '')}" placeholder="e.g. Lenovo"></label>
+      <label class="f">Serial Number<input id="asSer" value="${esc(a?.serialNo || '')}"></label>
+      <label class="f">Purchase Date<input id="asPur" type="date" value="${esc(a?.purchaseDate || todayLocal())}"></label>
+      <label class="f">Purchase Cost (INR)<input id="asCost" type="number" min="0" value="${esc(a?.cost || '')}"></label>
+      <label class="f">Warranty Expiry<input id="asWar" type="date" value="${esc(a?.warrantyExpiry || '')}"></label>
+      <label class="f">Condition<select id="asCond">${['New', 'Good', 'Fair', 'Damaged'].map(c => `<option ${(a?.condition || 'New') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      ${a ? `<label class="f">Status<select id="asStat">${ASSET_STATUSES.map(s => `<option ${a.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>` : ''}
+      <label class="f" style="grid-column:1/-1">Notes<textarea id="asNotes" rows="2">${esc(a?.notes || '')}</textarea></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="saveAsset('${esc(id)}')">Save Asset</button></div>`, 'lg');
+}
+
+function saveAsset(id) {
+  const co = curCo();
+  const name = document.getElementById('asName').value.trim();
+  if (!name) return toast('Asset name is required', 'err');
+  const fields = {
+    name,
+    category: document.getElementById('asCat').value,
+    brand: document.getElementById('asBrand').value.trim(),
+    serialNo: document.getElementById('asSer').value.trim(),
+    purchaseDate: document.getElementById('asPur').value,
+    cost: Number(document.getElementById('asCost').value) || 0,
+    warrantyExpiry: document.getElementById('asWar').value,
+    condition: document.getElementById('asCond').value,
+    notes: document.getElementById('asNotes').value.trim()
+  };
+  if (id) {
+    const a = co.assets.find(x => x.id === id);
+    if (!a) return;
+    const newSt = document.getElementById('asStat')?.value || a.status;
+    Object.assign(a, fields, { status: newSt });
+    if (newSt !== 'Assigned') { a.assignedTo = ''; a.assignedDate = ''; }
+    addCoAudit(co, 'Asset Updated', `${a.tag} (${name})`);
+  } else {
+    const tag = generateAssetTag(co);
+    co.assets.unshift({ id: uid('ast'), tag, ...fields, status: 'Available', assignedTo: '', assignedDate: '', history: [{ d: todayLocal(), act: 'Registered', by: currentActorName() }] });
+    addCoAudit(co, 'Asset Added', `${tag} — ${name}`);
+  }
+  saveDB(); closeM(); toast('Asset saved', 'ok'); render();
+}
+
+function openAssignAssetModal(id) {
+  const co = curCo();
+  const a = co.assets.find(x => x.id === id);
+  if (!a) return;
+  const activeEmps = co.emps.filter(e => e.status !== 'Exited').sort((x, y) => x.name.localeCompare(y.name));
+  if (!activeEmps.length) return toast('No active employees to assign asset to', 'err');
+  modal(`<div class="mhd"><h3>Assign Asset — ${esc(a.tag)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="sm mb12"><b>${esc(a.name)}</b> ${a.serialNo ? `· S/N: <span class="mono">${esc(a.serialNo)}</span>` : ''}</div>
+    <label class="f">Assign To Employee *<select id="aaEmp">${activeEmps.map(e => `<option value="${esc(e.id)}">${esc(e.code)} — ${esc(e.name)} (${esc(empDeptName(co, e))})</option>`).join('')}</select></label>
+    <label class="f">Handover Date<input id="aaDate" type="date" value="${todayLocal()}"></label>
+    <label class="f">Handover Condition / Notes<input id="aaNote" placeholder="e.g. Charger and bag included"></label>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="confirmAssignAsset('${esc(id)}')">Assign Asset</button></div>`);
+}
+
+function confirmAssignAsset(id) {
+  const co = curCo();
+  const a = co.assets.find(x => x.id === id);
+  const empId = document.getElementById('aaEmp').value;
+  const emp = getEmp(co, empId);
+  if (!a || !emp) return;
+  a.assignedTo = empId;
+  a.assignedDate = document.getElementById('aaDate').value || todayLocal();
+  a.status = 'Assigned';
+  a.history = a.history || [];
+  a.history.unshift({ d: a.assignedDate, act: `Assigned to ${emp.code} (${emp.name})`, note: document.getElementById('aaNote').value.trim(), by: currentActorName() });
+  addCoAudit(co, 'Asset Assigned', `${a.tag} → ${emp.code} (${emp.name})`);
+  saveDB(); closeM(); toast(`Assigned to ${emp.name}`, 'ok'); render();
+}
+
+function returnAssetModal(id) {
+  const co = curCo();
+  const a = co.assets.find(x => x.id === id);
+  if (!a) return;
+  const emp = getEmp(co, a.assignedTo);
+  modal(`<div class="mhd"><h3>Return Asset — ${esc(a.tag)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="sm mb12">Returning <b>${esc(a.name)}</b> from <b>${esc(emp?.name || '—')}</b>.</div>
+    <label class="f">Condition on Return<select id="raCond">${['Good', 'Fair', 'Damaged'].map(c => `<option>${c}</option>`).join('')}</select></label>
+    <label class="f">New Status<select id="raStat"><option>Available</option><option>Under Repair</option><option>Retired</option></select></label>
+    <label class="f">Return Notes<input id="raNote" placeholder="Accessories checked, data wiped, etc."></label>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="confirmReturnAsset('${esc(id)}')">Confirm Return</button></div>`);
+}
+
+function confirmReturnAsset(id) {
+  const co = curCo();
+  const a = co.assets.find(x => x.id === id);
+  if (!a) return;
+  const emp = getEmp(co, a.assignedTo);
+  a.condition = document.getElementById('raCond').value;
+  a.status = document.getElementById('raStat').value;
+  a.history = a.history || [];
+  a.history.unshift({ d: todayLocal(), act: `Returned from ${emp?.code || 'employee'} (${a.condition})`, note: document.getElementById('raNote').value.trim(), by: currentActorName() });
+  a.assignedTo = '';
+  a.assignedDate = '';
+  addCoAudit(co, 'Asset Returned', `${a.tag} returned from ${emp?.code || '—'} → ${a.status}`);
+  saveDB(); closeM(); toast('Asset marked returned', 'ok'); render();
+}
+
+function deleteAsset(id) {
+  confirmDlg('Delete Asset', 'Remove this asset from the register permanently?', () => {
+    const co = curCo();
+    const a = co.assets.find(x => x.id === id);
+    co.assets = co.assets.filter(x => x.id !== id);
+    addCoAudit(co, 'Asset Deleted', a?.tag || id);
+    saveDB(); toast('Asset deleted', 'ok'); render();
+  });
+}
+
+function exportAssetsCSV() {
+  const co = curCo();
+  csvDownload(`${co.prefix}_assets_${todayLocal()}.csv`,
+    ['Asset Tag', 'Name', 'Category', 'Brand/Model', 'Serial No', 'Status', 'Assigned ID', 'Assigned Name', 'Cost', 'Warranty Expiry', 'Condition'],
+    (co.assets || []).map(a => {
+      const e = a.assignedTo ? getEmp(co, a.assignedTo) : null;
+      return [a.tag, a.name, a.category, a.brand || '', a.serialNo || '', a.status, e?.code || '', e?.name || '', a.cost || 0, a.warrantyExpiry || '', a.condition || ''];
+    }));
+}
+
+/* =========================================================================
+   3. PERFORMANCE, GOALS & APPRAISALS (perfV)
+   ========================================================================= */
+function perfV() {
+  const co = curCo();
+  if (!co) return '';
+  const me = curEmp();
+  const canMgr = canManagePerf(co);
+  const canHrOrAdmin = isSA() || ['coAdmin', 'hr', 'upper'].includes(currentRoleKey());
+  const visIds = visibleEmpIds(co);
+  const cycles = co.reviewCycles || [];
+  const goals = (co.goals || []).filter(g => canHrOrAdmin || visIds.includes(g.empId) || g.empId === me?.id);
+  const appraisals = (co.appraisals || []).filter(a => canHrOrAdmin || visIds.includes(a.empId) || a.empId === me?.id);
+
+  const tabs = [
+    ['goals', `Goals & KPIs (${goals.length})`, 'target'],
+    ['appraisals', `Appraisals (${appraisals.length})`, 'award'],
+    ...(canHrOrAdmin ? [['cycles', `Review Cycles (${cycles.length})`, 'calendar']] : [])
+  ];
+  if (!tabs.some(t => t[0] === perfSubTab)) perfSubTab = tabs[0][0];
+
+  let body = '';
+  if (perfSubTab === 'goals') {
+    const avgProg = goals.length ? Math.round(goals.reduce((s, g) => s + (Number(g.progress) || 0), 0) / goals.length) : 0;
+    body = `
+    <div class="stat-grid">
+      <div class="stat"><div class="sl">Active Goals</div><div class="sv">${goals.length}</div></div>
+      <div class="stat"><div class="sl">Completed</div><div class="sv">${goals.filter(g => g.status === 'Completed').length}</div></div>
+      <div class="stat"><div class="sl">At Risk</div><div class="sv ${goals.some(g => g.status === 'At Risk') ? 'warn-t' : ''}">${goals.filter(g => g.status === 'At Risk').length}</div></div>
+      <div class="stat"><div class="sl">Average Progress</div><div class="sv">${avgProg}%</div></div>
+    </div>
+    <div class="card">
+      <div class="row-b mb12 wrap g8">
+        <div><h3 style="margin:0">Goals &amp; Key Performance Indicators</h3><div class="xs mut">Track individual targets, weightages, and completion progress.</div></div>
+        <div class="row g6">
+          ${canMgr ? `<button class="b g sm" onclick="exportPerfCSV()">${ic('dl')} Export CSV</button>` : ''}
+          <button class="b sm" onclick="openGoalModal()">${ic('plus')} Add Goal</button>
+        </div>
+      </div>
+      ${!goals.length ? `<div class="empty">${ic('target', 'i lg')}<div>No goals assigned yet.</div></div>` :
+      `<div class="tw"><table><thead><tr><th>Goal / KPI</th><th>Employee</th><th>Cycle</th><th>Weight</th><th>Progress</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        ${goals.map(g => {
+          const e = getEmp(co, g.empId);
+          const cy = cycles.find(c => c.id === g.cycleId);
+          const stCls = g.status === 'Completed' ? 'ok' : g.status === 'At Risk' ? 'bad' : 'info';
+          return `<tr>
+            <td><b>${esc(g.title)}</b>${g.target ? `<div class="xs mut">Target: ${esc(g.target)}</div>` : ''}</td>
+            <td>${esc(e?.name || '—')}<div class="xs mut mono">${esc(e?.code || '')}</div></td>
+            <td class="xs">${esc(cy?.name || 'General')}</td>
+            <td class="mono xs">${Number(g.weight || 0)}%</td>
+            <td style="min-width:120px"><div class="goal-bar"><span style="width:${Math.min(100, Math.max(0, Number(g.progress) || 0))}%"></span></div><div class="xs mut mono mt4">${Number(g.progress || 0)}%</div></td>
+            <td><span class="pill ${stCls}">${esc(g.status)}</span></td>
+            <td class="nowrap">
+              <button class="b g sm" onclick="openGoalModal('${esc(g.id)}')">Update</button>
+              ${(canMgr || (me && g.empId === me.id)) ? `<button class="b g sm" onclick="deleteGoal('${esc(g.id)}')">${ic('trash', 'i sm')}</button>` : ''}
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody></table></div>`}
+    </div>`;
+  } else if (perfSubTab === 'appraisals') {
+    body = `
+    <div class="card">
+      <div class="row-b mb12 wrap g8">
+        <div><h3 style="margin:0">Performance Appraisals</h3><div class="xs mut">Self-evaluation followed by Manager / GM rating and recommendation.</div></div>
+        <button class="b sm" onclick="openAppraisalModal()">${ic('plus')} ${canMgr ? 'Start Appraisal' : 'Submit Self-Review'}</button>
+      </div>
+      ${!appraisals.length ? `<div class="empty">${ic('award', 'i lg')}<div>No appraisal records yet.</div></div>` :
+      `<div class="tw"><table><thead><tr><th>Employee</th><th>Cycle</th><th>Self Rating</th><th>Manager Rating</th><th>Recommendation</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        ${appraisals.map(a => {
+          const e = getEmp(co, a.empId);
+          const cy = cycles.find(c => c.id === a.cycleId);
+          const stCls = a.status === 'Completed' ? 'ok' : a.status === 'Pending Manager Review' ? 'warn' : 'info';
+          return `<tr>
+            <td><b>${esc(e?.name || '—')}</b><div class="xs mut mono">${esc(e?.code || '')} · ${esc(e?.des || '')}</div></td>
+            <td class="xs">${esc(cy?.name || '—')}</td>
+            <td class="mono">${a.selfRating ? `${a.selfRating}/5` : '—'}</td>
+            <td class="mono">${a.mgrRating ? `<b>${a.mgrRating}/5</b>` : '—'}</td>
+            <td class="xs">${esc(a.recommendation || '—')}</td>
+            <td><span class="pill ${stCls}">${esc(a.status)}</span></td>
+            <td><button class="b g sm" onclick="openAppraisalModal('${esc(a.id)}')">${canMgr && a.status !== 'Completed' ? 'Review' : 'View'}</button></td>
+          </tr>`;
+        }).join('')}
+      </tbody></table></div>`}
+    </div>`;
+  } else if (perfSubTab === 'cycles' && canHrOrAdmin) {
+    body = `
+    <div class="card">
+      <div class="row-b mb12">
+        <div><h3 style="margin:0">Review Cycles</h3><div class="xs mut">Define quarterly, half-yearly, or annual appraisal periods.</div></div>
+        <button class="b sm" onclick="openCycleModal()">${ic('plus')} New Cycle</button>
+      </div>
+      ${!cycles.length ? `<div class="empty">${ic('calendar', 'i lg')}<div>No review cycles created yet.</div></div>` :
+      `<div class="tw"><table><thead><tr><th>Cycle Name</th><th>Period</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        ${cycles.map(c => `<tr>
+          <td><b>${esc(c.name)}</b></td>
+          <td class="xs">${esc(dateLabel(c.startDate))} — ${esc(dateLabel(c.endDate))}</td>
+          <td><span class="pill ${c.status === 'Open' ? 'ok' : 'mu'}">${esc(c.status)}</span></td>
+          <td class="nowrap">
+            <button class="b g sm" onclick="toggleCycleStatus('${esc(c.id)}')">${c.status === 'Open' ? 'Close' : 'Reopen'}</button>
+            <button class="b g sm" onclick="openCycleModal('${esc(c.id)}')">Edit</button>
+          </td>
+        </tr>`).join('')}
+      </tbody></table></div>`}
+    </div>`;
+  }
+
+  return `<div class="tabs mb14">${tabs.map(([k, l, icon]) => `<button class="tab ${perfSubTab === k ? 'on' : ''}" onclick="perfSubTab='${k}';render()">${ic(icon, 'i sm')} ${l}</button>`).join('')}</div>${body}`;
+}
+
+function openCycleModal(id = '') {
+  const co = curCo();
+  const c = id ? (co.reviewCycles || []).find(x => x.id === id) : null;
+  modal(`<div class="mhd"><h3>${c ? 'Edit Review Cycle' : 'New Review Cycle'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <label class="f">Cycle Name *<input id="cyName" value="${esc(c?.name || '')}" placeholder="e.g. Annual Review FY 2026-27"></label>
+    <div class="g2">
+      <label class="f">Start Date<input id="cyStart" type="date" value="${esc(c?.startDate || todayLocal())}"></label>
+      <label class="f">End Date<input id="cyEnd" type="date" value="${esc(c?.endDate || addDaysLocal(todayLocal(), 90))}"></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="saveCycle('${esc(id)}')">Save Cycle</button></div>`);
+}
+
+function saveCycle(id) {
+  const co = curCo();
+  const name = document.getElementById('cyName').value.trim();
+  if (!name) return toast('Cycle name required', 'err');
+  const startDate = document.getElementById('cyStart').value;
+  const endDate = document.getElementById('cyEnd').value;
+  if (id) {
+    const c = co.reviewCycles.find(x => x.id === id);
+    if (c) Object.assign(c, { name, startDate, endDate });
+  } else {
+    co.reviewCycles.unshift({ id: uid('cy'), name, startDate, endDate, status: 'Open', createdAt: todayLocal() });
+  }
+  addCoAudit(co, 'Review Cycle Saved', name);
+  saveDB(); closeM(); toast('Review cycle saved', 'ok'); render();
+}
+
+function toggleCycleStatus(id) {
+  const co = curCo();
+  const c = co.reviewCycles.find(x => x.id === id);
+  if (!c) return;
+  c.status = c.status === 'Open' ? 'Closed' : 'Open';
+  addCoAudit(co, 'Review Cycle Status', `${c.name} → ${c.status}`);
+  saveDB(); render();
+}
+
+function openGoalModal(id = '') {
+  const co = curCo(), me = curEmp();
+  const canMgr = canManagePerf(co);
+  const g = id ? (co.goals || []).find(x => x.id === id) : null;
+  const visIds = visibleEmpIds(co);
+  const emps = co.emps.filter(e => e.status !== 'Exited' && (isSA() || ['coAdmin', 'hr', 'upper'].includes(currentRoleKey()) || visIds.includes(e.id) || e.id === me?.id));
+  modal(`<div class="mhd"><h3>${g ? 'Update Goal / KPI' : 'Add Goal / KPI'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      ${canMgr && !g ? `<label class="f">Employee *<select id="glEmp">${emps.map(e => `<option value="${esc(e.id)}">${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select></label>` : `<input type="hidden" id="glEmp" value="${esc(g?.empId || me?.id || '')}">`}
+      <label class="f">Review Cycle<select id="glCy"><option value="">General</option>${(co.reviewCycles || []).map(c => `<option value="${esc(c.id)}" ${g?.cycleId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="f" style="grid-column:1/-1">Goal Title *<input id="glTitle" value="${esc(g?.title || '')}" placeholder="e.g. Maintain 98% on-time delivery"></label>
+      <label class="f">Target Metric<input id="glTarget" value="${esc(g?.target || '')}" placeholder="e.g. 98% or ₹10L revenue"></label>
+      <label class="f">Weightage (%)<input id="glWt" type="number" min="0" max="100" value="${esc(g?.weight ?? 20)}"></label>
+      <label class="f">Progress (%)<input id="glProg" type="number" min="0" max="100" value="${esc(g?.progress ?? 0)}"></label>
+      <label class="f">Status<select id="glStat">${['On Track', 'At Risk', 'Completed'].map(s => `<option ${(g?.status || 'On Track') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="saveGoal('${esc(id)}')">Save Goal</button></div>`, 'lg');
+}
+
+function saveGoal(id) {
+  const co = curCo(), me = curEmp();
+  const title = document.getElementById('glTitle').value.trim();
+  const empId = document.getElementById('glEmp').value || me?.id;
+  if (!title || !empId) return toast('Goal title and employee required', 'err');
+  const progress = Math.min(100, Math.max(0, Number(document.getElementById('glProg').value) || 0));
+  const status = progress === 100 ? 'Completed' : document.getElementById('glStat').value;
+  const obj = {
+    empId, cycleId: document.getElementById('glCy').value, title,
+    target: document.getElementById('glTarget').value.trim(),
+    weight: Math.min(100, Math.max(0, Number(document.getElementById('glWt').value) || 0)),
+    progress, status
+  };
+  if (id) {
+    const g = co.goals.find(x => x.id === id);
+    if (g) Object.assign(g, obj, { updatedAt: todayLocal() });
+  } else {
+    co.goals.unshift({ id: uid('gl'), ...obj, createdAt: todayLocal(), updatedAt: todayLocal() });
+  }
+  addCoAudit(co, 'Goal Saved', title);
+  saveDB(); closeM(); toast('Goal saved', 'ok'); render();
+}
+
+function deleteGoal(id) {
+  confirmDlg('Delete Goal', 'Remove this KPI goal?', () => {
+    const co = curCo();
+    co.goals = co.goals.filter(x => x.id !== id);
+    saveDB(); toast('Goal deleted', 'ok'); render();
+  });
+}
+
+function openAppraisalModal(id = '') {
+  const co = curCo(), me = curEmp();
+  const canMgr = canManagePerf(co);
+  const a = id ? (co.appraisals || []).find(x => x.id === id) : null;
+  const visIds = visibleEmpIds(co);
+  const emps = co.emps.filter(e => e.status !== 'Exited' && (isSA() || ['coAdmin', 'hr', 'upper'].includes(currentRoleKey()) || visIds.includes(e.id) || e.id === me?.id));
+  const isSelf = !a ? !canMgr : (me && a.empId === me.id && a.status !== 'Completed');
+  const canReview = canMgr && (!a || a.empId !== me?.id || isSA() || ['coAdmin', 'hr', 'upper'].includes(currentRoleKey()));
+  modal(`<div class="mhd"><h3>${a ? 'Performance Appraisal' : (canMgr ? 'Start Appraisal' : 'Submit Self-Review')}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      ${!a && canMgr ? `<label class="f">Employee *<select id="apEmp">${emps.map(e => `<option value="${esc(e.id)}">${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select></label>` : `<input type="hidden" id="apEmp" value="${esc(a?.empId || me?.id || '')}">`}
+      ${!a ? `<label class="f">Review Cycle<select id="apCy">${(co.reviewCycles || []).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}${!(co.reviewCycles || []).length ? '<option value="">Annual Review</option>' : ''}</select></label>` : `<div class="xs"><b>Employee:</b> ${esc(getEmp(co, a.empId)?.name || '—')}</div>`}
+      <label class="f">Self Rating (1–5)<select id="apSelfR" ${a && !isSelf && !canReview ? 'disabled' : ''}>${['', 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${String(a?.selfRating || '') === String(v) ? 'selected' : ''}>${v ? `${v} / 5` : 'Not rated'}</option>`).join('')}</select></label>
+      <label class="f">Manager Rating (1–5)<select id="apMgrR" ${!canReview ? 'disabled' : ''}>${['', 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${String(a?.mgrRating || '') === String(v) ? 'selected' : ''}>${v ? `${v} / 5` : 'Pending'}</option>`).join('')}</select></label>
+      <label class="f" style="grid-column:1/-1">Self-Assessment Summary<textarea id="apSelfC" rows="3" ${a && !isSelf && !canReview ? 'readonly' : ''}>${esc(a?.selfComments || '')}</textarea></label>
+      ${canReview ? `
+        <label class="f" style="grid-column:1/-1">Manager / GM Feedback<textarea id="apMgrC" rows="3">${esc(a?.mgrComments || '')}</textarea></label>
+        <label class="f">Recommendation<select id="apRec">${['Continue', 'Merit Increment', 'Promotion', 'Training Plan', 'PIP'].map(r => `<option ${(a?.recommendation || 'Continue') === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+        <label class="f">Status<select id="apStat">${['Pending Manager Review', 'Completed'].map(s => `<option ${(a?.status || 'Pending Manager Review') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      ` : (a?.mgrComments ? `<div class="note" style="grid-column:1/-1"><b>Manager Feedback:</b> ${esc(a.mgrComments)}<div class="xs mut mt4">Recommendation: ${esc(a.recommendation || '—')}</div></div>` : '')}
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button>${(isSelf || canReview) ? `<button class="b" onclick="saveAppraisal('${esc(id)}')">Save Appraisal</button>` : ''}</div>`, 'lg');
+}
+
+function saveAppraisal(id) {
+  const co = curCo(), me = curEmp();
+  const canMgr = canManagePerf(co);
+  const empId = document.getElementById('apEmp').value || me?.id;
+  if (!empId) return toast('Employee required', 'err');
+  const selfRating = Number(document.getElementById('apSelfR').value) || 0;
+  const selfComments = document.getElementById('apSelfC').value.trim();
+  const mgrRatingEl = document.getElementById('apMgrR');
+  const mgrRating = mgrRatingEl && !mgrRatingEl.disabled ? (Number(mgrRatingEl.value) || 0) : 0;
+  const mgrComments = document.getElementById('apMgrC')?.value.trim() || '';
+  const recommendation = document.getElementById('apRec')?.value || '';
+  const status = document.getElementById('apStat')?.value || 'Pending Manager Review';
+
+  if (id) {
+    const a = co.appraisals.find(x => x.id === id);
+    if (!a) return;
+    if (selfRating) a.selfRating = selfRating;
+    a.selfComments = selfComments;
+    if (canMgr && mgrRatingEl && !mgrRatingEl.disabled) {
+      a.mgrRating = mgrRating;
+      a.mgrComments = mgrComments;
+      a.recommendation = recommendation;
+      a.status = mgrRating ? status : a.status;
+      a.reviewedBy = currentActorName();
+      a.reviewedAt = todayLocal();
+    }
+  } else {
+    co.appraisals.unshift({
+      id: uid('apr'), empId, cycleId: document.getElementById('apCy')?.value || '',
+      selfRating, selfComments,
+      mgrRating: canMgr ? mgrRating : 0,
+      mgrComments: canMgr ? mgrComments : '',
+      recommendation: canMgr ? recommendation : '',
+      status: canMgr && mgrRating ? status : 'Pending Manager Review',
+      createdAt: todayLocal(), reviewedBy: canMgr && mgrRating ? currentActorName() : ''
+    });
+  }
+  addCoAudit(co, 'Appraisal Updated', `${getEmp(co, empId)?.code || empId} (${status})`);
+  saveDB(); closeM(); toast('Appraisal saved', 'ok'); render();
+}
+
+function exportPerfCSV() {
+  const co = curCo();
+  csvDownload(`${co.prefix}_appraisals_${todayLocal()}.csv`,
+    ['Employee ID', 'Name', 'Cycle', 'Self Rating', 'Manager Rating', 'Recommendation', 'Status'],
+    (co.appraisals || []).map(a => {
+      const e = getEmp(co, a.empId);
+      const cy = (co.reviewCycles || []).find(c => c.id === a.cycleId);
+      return [e?.code || '', e?.name || '', cy?.name || '', a.selfRating || '', a.mgrRating || '', a.recommendation || '', a.status];
+    }));
+}
+
+/* =========================================================================
+   4. SEPARATION, CLEARANCE & FULL & FINAL (FnF) SETTLEMENT (exitV)
+   ========================================================================= */
+function calcFnfBreakdown(co, sep) {
+  const emp = getEmp(co, sep.empId);
+  if (!emp) return null;
+  const lwd = sep.lwd || todayLocal();
+  const ym = lwd.slice(0, 7);
+  const dim = daysIn(ym);
+  const workedDays = Math.min(dim, Number(lwd.slice(8, 10)) || dim);
+  const sal = emp.salary || { basic: 0 };
+  const fullBasic = Number(sal.basic || 0);
+  const fullDa = Math.round(sal.daMode === 'flat' ? Number(sal.daFlat || 0) : fullBasic * ((Number(sal.daPct) || 0) / 100));
+  const fullHra = Math.round(sal.hraMode === 'flat' ? Number(sal.hraFlat || 0) : fullBasic * ((Number(sal.hraPct) || 0) / 100));
+  const fullGross = fullBasic + fullDa + fullHra + Number(sal.conv || 0) + Number(sal.spec || 0) + Number(sal.medical || 0) + Number(sal.hostel || 0) + Number(sal.otherAllow || 0);
+
+  const proRataPay = Math.round((fullGross * workedDays) / (dim || 30));
+  const paidLeaveDays = (co.leavePolicies || []).filter(lp => lp.paid && lp.code !== 'LOP').reduce((sum, lp) => {
+    const bal = getLeaveBalanceObj(co, emp.id, lp.code);
+    return sum + Math.max(0, bal.closing);
+  }, 0);
+  const perDayBasic = fullBasic / 30;
+  const leaveEncash = sep.includeLeaveEncash !== false ? Math.round(Math.min(60, paidLeaveDays) * perDayBasic) : 0;
+  const bonusGratuity = Math.round(Number(sep.bonusGratuity || 0));
+
+  const loanExposure = typeof getEmpLoanExposure === 'function' ? getEmpLoanExposure(co, emp.id) : { outstanding: 0 };
+  const loanRecovery = Math.round(loanExposure.outstanding || 0);
+  const noticeReq = Number(emp.noticePeriodDays ?? 30);
+  const noticeServed = Math.max(0, daysBetweenLocal(sep.resignDate || todayLocal(), lwd));
+  const noticeShortfallDays = sep.type === 'Resignation' ? Math.max(0, noticeReq - noticeServed) : 0;
+  const noticeRecovery = sep.waiveNotice ? 0 : Math.round(noticeShortfallDays * (fullGross / 30));
+  const otherRecovery = Math.round(Number(sep.otherRecovery || 0));
+
+  const pendingAssets = (co.assets || []).filter(a => a.assignedTo === emp.id && a.status === 'Assigned');
+  const totalPayable = proRataPay + leaveEncash + bonusGratuity;
+  const totalDeductions = loanRecovery + noticeRecovery + otherRecovery;
+  const netFnf = totalPayable - totalDeductions;
+
+  return {
+    workedDays, dim, fullGross, fullBasic,
+    proRataPay, paidLeaveDays: Number(paidLeaveDays.toFixed(1)), leaveEncash, bonusGratuity,
+    loanRecovery, noticeReq, noticeServed, noticeShortfallDays, noticeRecovery, otherRecovery,
+    pendingAssets, totalPayable, totalDeductions, netFnf
+  };
+}
+
+function exitV() {
+  const co = curCo();
+  if (!co) return '';
+  const me = curEmp();
+  const canMgr = canManageExits(co);
+  const all = co.separations || [];
+
+  if (!canMgr) exitSubTab = 'my';
+  else if (!me && exitSubTab === 'my') exitSubTab = 'all';
+
+  const tabs = [
+    ...(me ? [['my', 'My Separation', 'userMinus']] : []),
+    ...(canMgr ? [['all', `Separation Queue (${all.filter(s => !['Settled', 'Withdrawn', 'Rejected'].includes(s.status)).length} active)`, 'briefcase']] : [])
+  ];
+  if (!tabs.length) return `<div class="empty">No separation records available.</div>`;
+  if (!tabs.some(t => t[0] === exitSubTab)) exitSubTab = tabs[0][0];
+
+  const list = exitSubTab === 'my' ? all.filter(s => s.empId === me?.id) : all;
+  return `
+  <div class="tabs mb14">${tabs.map(([k, l, icon]) => `<button class="tab ${exitSubTab === k ? 'on' : ''}" onclick="exitSubTab='${k}';render()">${ic(icon, 'i sm')} ${l}</button>`).join('')}</div>
+  <div class="card">
+    <div class="row-b mb12 wrap g8">
+      <div><h3 style="margin:0">${exitSubTab === 'my' ? 'Resignation & Offboarding Status' : 'Separation & Full & Final (FnF) Queue'}</h3><div class="xs mut">Notice period tracking, asset &amp; loan clearance checks, and printable FnF settlements.</div></div>
+      <div class="row g6">
+        ${canMgr && exitSubTab === 'all' ? `<button class="b g sm" onclick="openGratuityModal()">${ic('calculator', 'i sm')} Gratuity Calc</button><button class="b g sm" onclick="exportExitsCSV()">${ic('dl')} Export CSV</button>` : ''}
+        <button class="b pri sm" onclick="openExitModal()">${ic('plus')} ${exitSubTab === 'my' ? 'Submit Resignation' : 'Initiate Separation'}</button>
+      </div>
+    </div>
+    ${!list.length ? `<div class="empty">${ic('userMinus', 'i lg')}<div>${exitSubTab === 'my' ? 'No separation or resignation requests submitted.' : 'No employee separations in the queue.'}</div></div>` :
+    `<div class="tw"><table><thead><tr><th>Employee</th><th>Type</th><th>Notice / LWD</th><th>Clearance</th><th>Est. Net FnF</th><th>Status</th><th>Action</th></tr></thead><tbody>
+      ${list.map(s => {
+        const e = getEmp(co, s.empId);
+        const fnf = calcFnfBreakdown(co, s);
+        const stCls = s.status === 'Settled' ? 'ok' : ['Rejected', 'Withdrawn'].includes(s.status) ? 'bad' : 'warn';
+        const clearOk = fnf && fnf.pendingAssets.length === 0 && fnf.loanRecovery === 0;
+        return `<tr>
+          <td><b>${esc(e?.name || '—')}</b><div class="xs mut mono">${esc(e?.code || '')} · ${esc(e?.des || '')}</div></td>
+          <td>${esc(s.type)}</td>
+          <td class="xs">Req: ${esc(dateLabel(s.resignDate))}<div class="mut">LWD: <b>${esc(dateLabel(s.lwd))}</b></div></td>
+          <td class="xs">${clearOk ? `<span class="ok-t">${ic('checkCircle', 'i sm')} Clear</span>` : `${fnf?.pendingAssets.length ? `<div class="bad-t">${fnf.pendingAssets.length} asset(s) due</div>` : ''}${fnf?.loanRecovery ? `<div class="warn-t">Loan ${inr(fnf.loanRecovery)}</div>` : ''}`}</td>
+          <td class="mono xs"><b>${fnf ? (fnf.netFnf < 0 ? '-' + inr(Math.abs(fnf.netFnf)) : inr(fnf.netFnf)) : '—'}</b></td>
+          <td><span class="pill ${stCls}">${esc(s.status)}</span></td>
+          <td class="nowrap">
+            <button class="b g sm" onclick="viewExitDetailModal('${esc(s.id)}')">${canMgr ? 'Manage / FnF' : 'Details'}</button>
+            ${s.status === 'Settled' && canMgr ? `<button class="b g sm" onclick="quickHrLetter('${esc(s.empId)}', 'relieving')">Letter</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('')}
+    </tbody></table></div>`}
+  </div>`;
+}
+
+function openExitModal() {
+  const co = curCo(), me = curEmp();
+  const canMgr = canManageExits(co);
+  const activeEmps = co.emps.filter(e => e.status !== 'Exited').sort((a, b) => a.name.localeCompare(b.name));
+  const defEmp = canMgr ? activeEmps[0] : me;
+  if (!defEmp) return toast('No active employee found', 'err');
+  const defLwd = addDaysLocal(todayLocal(), defEmp.noticePeriodDays ?? 30);
+  modal(`<div class="mhd"><h3>${canMgr ? 'Initiate Separation' : 'Submit Resignation'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      ${canMgr ? `<label class="f">Employee *<select id="exEmp">${activeEmps.map(e => `<option value="${esc(e.id)}">${esc(e.code)} — ${esc(e.name)} (${e.noticePeriodDays ?? 30}d notice)</option>`).join('')}</select></label>` : `<input type="hidden" id="exEmp" value="${esc(me.id)}">`}
+      ${canMgr ? `<label class="f">Separation Type<select id="exType">${EXIT_TYPES.map(t => `<option>${t}</option>`).join('')}</select></label>` : `<input type="hidden" id="exType" value="Resignation">`}
+      <label class="f">Request / Notice Date<input id="exDate" type="date" value="${todayLocal()}"></label>
+      <label class="f">Proposed Last Working Day<input id="exLwd" type="date" value="${defLwd}"></label>
+      <label class="f" style="grid-column:1/-1">Reason / Comments *<textarea id="exRsn" rows="3" placeholder="Provide reason for separation or handover notes..."></textarea></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b" onclick="submitExitRequest()">Submit</button></div>`, 'lg');
+}
+
+function submitExitRequest() {
+  const co = curCo(), me = curEmp();
+  const empId = document.getElementById('exEmp').value || me?.id;
+  const type = document.getElementById('exType').value || 'Resignation';
+  const resignDate = document.getElementById('exDate').value || todayLocal();
+  const lwd = document.getElementById('exLwd').value || resignDate;
+  const reason = document.getElementById('exRsn').value.trim();
+  if (!empId || !reason) return toast('Employee and reason are required', 'err');
+  const existing = (co.separations || []).find(s => s.empId === empId && !['Settled', 'Withdrawn', 'Rejected'].includes(s.status));
+  if (existing) return toast('An active separation request already exists for this employee', 'err');
+  const emp = getEmp(co, empId);
+  co.separations.unshift({
+    id: uid('sep'), empId, type, resignDate, lwd, reason,
+    status: canManageExits(co) ? 'Notice Period' : 'Pending Review',
+    waiveNotice: false, includeLeaveEncash: true, bonusGratuity: 0, otherRecovery: 0,
+    revokeLoginOnSettle: true, createdAt: todayLocal(), createdBy: currentActorName()
+  });
+  if (canManageExits(co) && emp && emp.status === 'Active') emp.status = 'Notice';
+  addCoAudit(co, 'Separation Initiated', `${emp?.code || empId} — ${type} (LWD ${lwd})`);
+  saveDB(); closeM(); toast('Separation request submitted', 'ok'); render();
+}
+
+function viewExitDetailModal(id) {
+  const co = curCo();
+  const sep = co.separations.find(x => x.id === id);
+  if (!sep) return;
+  const emp = getEmp(co, sep.empId);
+  const canMgr = canManageExits(co);
+  const fnf = calcFnfBreakdown(co, sep);
+  const locked = ['Settled', 'Withdrawn', 'Rejected'].includes(sep.status);
+
+  modal(`<div class="mhd"><h3>Separation &amp; FnF — ${esc(emp?.name || 'Employee')}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g3 mb12 xs">
+      <div><b>Employee ID:</b> <span class="mono">${esc(emp?.code || '')}</span></div>
+      <div><b>Type:</b> ${esc(sep.type)}</div>
+      <div><b>Status:</b> <span class="pill ${sep.status === 'Settled' ? 'ok' : locked ? 'bad' : 'warn'}">${esc(sep.status)}</span></div>
+      <div><b>Request Date:</b> ${esc(dateLabel(sep.resignDate))}</div>
+      <div><b>Last Working Day:</b> ${esc(dateLabel(sep.lwd))}</div>
+      <div><b>Notice Served:</b> ${fnf.noticeServed} / ${fnf.noticeReq} days</div>
+    </div>
+    <div class="note mb12"><b>Reason:</b> ${esc(sep.reason)}</div>
+    <div class="g2 mb12">
+      <div class="card" style="padding:12px">
+        <h4 style="margin:0 0 8px">Clearance Checklist</h4>
+        <div class="chk-row"><span>Assigned Assets</span><span class="${fnf.pendingAssets.length ? 'bad-t' : 'ok-t'}">${fnf.pendingAssets.length ? `${fnf.pendingAssets.length} pending return` : 'All returned'}</span></div>
+        <div class="chk-row"><span>Active Staff Loans</span><span class="${fnf.loanRecovery ? 'warn-t' : 'ok-t'}">${fnf.loanRecovery ? inr(fnf.loanRecovery) + ' recovered in FnF' : 'No dues'}</span></div>
+        <div class="chk-row"><span>Notice Shortfall</span><span class="${fnf.noticeShortfallDays && !sep.waiveNotice ? 'warn-t' : 'ok-t'}">${fnf.noticeShortfallDays} day(s)${sep.waiveNotice ? ' (waived)' : ''}</span></div>
+      </div>
+      <div class="card" style="padding:12px">
+        <h4 style="margin:0 0 8px">FnF Estimate</h4>
+        <div class="chk-row"><span>Pro-rata Salary (${fnf.workedDays}/${fnf.dim}d)</span><span class="mono">${inr(fnf.proRataPay)}</span></div>
+        <div class="chk-row"><span>Leave Encashment (${fnf.paidLeaveDays}d)</span><span class="mono">${inr(fnf.leaveEncash)}</span></div>
+        <div class="chk-row"><span>Bonus / Gratuity</span><span class="mono">${inr(fnf.bonusGratuity)}</span></div>
+        <div class="chk-row"><span>Less: Loan + Notice + Other</span><span class="mono bad-t">-${inr(fnf.totalDeductions)}</span></div>
+        <div class="chk-row" style="border-top:1px solid var(--bd);padding-top:6px;margin-top:4px"><b>Net Settlement</b><b class="mono">${fnf.netFnf < 0 ? '-' + inr(Math.abs(fnf.netFnf)) : inr(fnf.netFnf)}</b></div>
+      </div>
+    </div>
+    ${canMgr && !locked ? `
+    <div class="g2 mb12">
+      <label class="f">Last Working Day<input id="fnfLwd" type="date" value="${esc(sep.lwd)}"></label>
+      <label class="f">Status<select id="fnfStat">${['Pending Review', 'Notice Period', 'Clearance Pending', 'Rejected'].map(st => `<option ${sep.status === st ? 'selected' : ''}>${st}</option>`).join('')}</select></label>
+      <label class="f">Bonus / Gratuity (INR)<input id="fnfBon" type="number" min="0" value="${Number(sep.bonusGratuity || 0)}"></label>
+      <label class="f">Other Recovery (Damage / Adv.)<input id="fnfRec" type="number" min="0" value="${Number(sep.otherRecovery || 0)}"></label>
+      <label class="chk-box"><input id="fnfEnc" type="checkbox" ${sep.includeLeaveEncash !== false ? 'checked' : ''}> <span>Include Paid Leave Encashment</span></label>
+      <label class="chk-box"><input id="fnfWaive" type="checkbox" ${sep.waiveNotice ? 'checked' : ''}> <span>Waive Notice Shortfall Recovery</span></label>
+    </div>` : ''}
+    <div class="mft wrap g6">
+      <button class="b g" onclick="printFnfStatement('${esc(sep.id)}')">${ic('printer')} Print FnF Statement</button>
+      ${canMgr && !locked ? `<button class="b g" onclick="saveExitChanges('${esc(sep.id)}')">Save Draft</button><button class="b r" onclick="finalizeExitSettlement('${esc(sep.id)}')">Finalize &amp; Settle FnF</button>` : ''}
+      ${!canMgr && !locked ? `<button class="b g" onclick="withdrawExit('${esc(sep.id)}')">Withdraw Request</button>` : ''}
+      <button class="b g" onclick="closeM()">Close</button>
+    </div>`, 'xl');
+}
+
+function saveExitChanges(id) {
+  const co = curCo();
+  const sep = co.separations.find(x => x.id === id);
+  if (!sep) return;
+  sep.lwd = document.getElementById('fnfLwd').value || sep.lwd;
+  sep.status = document.getElementById('fnfStat').value;
+  sep.bonusGratuity = Math.max(0, Number(document.getElementById('fnfBon').value) || 0);
+  sep.otherRecovery = Math.max(0, Number(document.getElementById('fnfRec').value) || 0);
+  sep.includeLeaveEncash = document.getElementById('fnfEnc').checked;
+  sep.waiveNotice = document.getElementById('fnfWaive').checked;
+  const emp = getEmp(co, sep.empId);
+  if (emp && sep.status === 'Notice Period' && emp.status === 'Active') emp.status = 'Notice';
+  addCoAudit(co, 'Separation Updated', `${emp?.code || sep.empId} → ${sep.status}`);
+  saveDB(); closeM(); toast('Separation record updated', 'ok'); render();
+}
+
+function finalizeExitSettlement(id) {
+  saveExitChanges(id);
+  const co = curCo();
+  const sep = co.separations.find(x => x.id === id);
+  const emp = sep ? getEmp(co, sep.empId) : null;
+  if (!sep || !emp) return;
+  const fnf = calcFnfBreakdown(co, sep);
+  const warn = fnf.pendingAssets.length ? `Warning: ${fnf.pendingAssets.length} company asset(s) are still assigned. ` : '';
+  confirmDlg('Finalize Full & Final Settlement', `${warn}Mark ${emp.name} (${emp.code}) as Exited, close active loans as recovered in FnF (${inr(fnf.loanRecovery)}), and revoke portal login access?`, () => {
+    sep.status = 'Settled';
+    sep.settledAt = todayLocal();
+    sep.settledBy = currentActorName();
+    sep.snapshot = fnf;
+    emp.status = 'Exited';
+    emp.exitDate = sep.lwd;
+    emp.banned = true;
+    emp.banReason = `Separated (${sep.type}) on ${sep.lwd}`;
+    emp.hist = emp.hist || [];
+    emp.hist.push({ d: sep.lwd, t: 'Exited', n: `FnF settled (${inr(fnf.netFnf)}) — ${sep.type}` });
+    (co.loans || []).forEach(l => {
+      if (l.empId === emp.id && l.status === 'Disbursement Completed' && Number(l.remainingBalance) > 0) {
+        l.repayments = l.repayments || [];
+        l.repayments.push({ d: todayLocal(), ym: sep.lwd.slice(0, 7), amount: Number(l.remainingBalance), source: 'FnF Settlement', by: currentActorName() });
+        l.remainingBalance = 0;
+        l.status = 'Closed';
+      }
+    });
+    addCoAudit(co, 'FnF Settled & Exited', `${emp.code} (${emp.name}) Net FnF ${inr(fnf.netFnf)}`);
+    saveDB(); toast('Full & Final settled and employee marked Exited', 'ok'); render();
+  });
+}
+
+function withdrawExit(id) {
+  confirmDlg('Withdraw Resignation', 'Cancel this separation request?', () => {
+    const co = curCo();
+    const sep = co.separations.find(x => x.id === id);
+    if (!sep) return;
+    sep.status = 'Withdrawn';
+    saveDB(); closeM(); toast('Request withdrawn', 'ok'); render();
+  });
+}
+
+function printFnfStatement(id) {
+  const co = curCo();
+  const sep = co.separations.find(x => x.id === id);
+  const emp = sep ? getEmp(co, sep.empId) : null;
+  if (!sep || !emp) return;
+  const fnf = sep.snapshot || calcFnfBreakdown(co, sep);
+  const html = letterHeadHtml(co, 'FULL & FINAL SETTLEMENT STATEMENT', `${co.prefix}/FNF/${emp.code}`, sep.settledAt || todayLocal(), `
+    <table class="letter-tbl">
+      <tr><td><b>Employee Name</b></td><td>${esc(emp.name)}</td><td><b>Employee ID</b></td><td class="mono">${esc(emp.code)}</td></tr>
+      <tr><td><b>Department</b></td><td>${esc(empDeptName(co, emp))}</td><td><b>Designation</b></td><td>${esc(emp.des)}</td></tr>
+      <tr><td><b>Date of Joining</b></td><td>${esc(dateLabel(emp.doj))}</td><td><b>Last Working Day</b></td><td>${esc(dateLabel(sep.lwd))}</td></tr>
+      <tr><td><b>Separation Type</b></td><td>${esc(sep.type)}</td><td><b>Settlement Status</b></td><td>${esc(sep.status)}</td></tr>
+    </table>
+    <table class="letter-tbl">
+      <tr><th>Earnings / Payable</th><th style="text-align:right">Amount (INR)</th><th>Deductions / Recoveries</th><th style="text-align:right">Amount (INR)</th></tr>
+      <tr><td>Pro-rata Salary (${fnf.workedDays}/${fnf.dim} days)</td><td style="text-align:right" class="mono">${fmt(fnf.proRataPay)}</td><td>Staff Loan Recovery</td><td style="text-align:right" class="mono">${fmt(fnf.loanRecovery)}</td></tr>
+      <tr><td>Leave Encashment (${fnf.paidLeaveDays} days)</td><td style="text-align:right" class="mono">${fmt(fnf.leaveEncash)}</td><td>Notice Shortfall (${fnf.noticeShortfallDays} days)</td><td style="text-align:right" class="mono">${fmt(fnf.noticeRecovery)}</td></tr>
+      <tr><td>Bonus / Gratuity / Ex-Gratia</td><td style="text-align:right" class="mono">${fmt(fnf.bonusGratuity)}</td><td>Asset / Other Recovery</td><td style="text-align:right" class="mono">${fmt(fnf.otherRecovery)}</td></tr>
+      <tr><td><b>Total Payable</b></td><td style="text-align:right" class="mono"><b>${fmt(fnf.totalPayable)}</b></td><td><b>Total Recoveries</b></td><td style="text-align:right" class="mono"><b>${fmt(fnf.totalDeductions)}</b></td></tr>
+    </table>
+    <p style="margin-top:14px;font-size:14px"><b>Net Full &amp; Final ${fnf.netFnf >= 0 ? 'Payable' : 'Recoverable'}: ${inr(Math.abs(fnf.netFnf))}</b><br>
+    <span class="xs">(${esc(numWords(Math.abs(fnf.netFnf)))})</span></p>
+  `, { showLogo: true, showSig: false });
+  modal(`<div class="mhd"><h3>FnF Statement Preview</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="letter-stage">${html}</div>
+    <div class="mft"><button class="b g" onclick="closeM()">Close</button><button class="b" onclick="printElementById('printableLetter', 'FnF-${esc(emp.code)}')">${ic('printer')} Print / Save PDF</button></div>`, 'xl');
+}
+
+function exportExitsCSV() {
+  const co = curCo();
+  csvDownload(`${co.prefix}_separations_${todayLocal()}.csv`,
+    ['Employee ID', 'Name', 'Type', 'Request Date', 'Last Working Day', 'Status', 'Net FnF'],
+    (co.separations || []).map(s => {
+      const e = getEmp(co, s.empId);
+      const fnf = s.snapshot || calcFnfBreakdown(co, s);
+      return [e?.code || '', e?.name || '', s.type, s.resignDate, s.lwd, s.status, fnf ? fnf.netFnf : 0];
+    }));
+}
+
+function openAssetRequestModal() {
+  const co = curCo(), me = curEmp();
+  const canMgr = canManageAssets(co);
+  const emps = co.emps.filter(e => e.status !== 'Exited');
+  if (!me && !emps.length) return toast('No employees found', 'err');
+  modal(`<div class="mhd"><h3>Request Company Asset</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="g2">
+      ${me && !canMgr ? `<input type="hidden" id="ar_emp" value="${esc(me.id)}">` : `<label class="f">Employee<select id="ar_emp">${emps.map(e => `<option value="${esc(e.id)}" ${me?.id === e.id ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select></label>`}
+      <label class="f">Asset Category<select id="ar_cat">${ASSET_CATEGORIES.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <label class="f" style="grid-column:1/-1">Justification / Specification *<textarea id="ar_rsn" rows="3" placeholder="Explain why this asset is needed..."></textarea></label>
+    </div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" onclick="saveAssetRequest()">Submit Request</button></div>`);
+}
+function saveAssetRequest() {
+  const co = curCo(), me = curEmp();
+  const reason = document.getElementById('ar_rsn').value.trim();
+  if (!reason) return toast('Justification required', 'err');
+  co.assetRequests = co.assetRequests || [];
+  co.assetRequests.unshift({ id: uid('areq'), empId: document.getElementById('ar_emp').value || me?.id || '', category: document.getElementById('ar_cat').value, reason, date: todayLocal(), status: 'Pending' });
+  saveDB(); closeM(); toast('Asset request submitted', 'ok'); render();
+}
+function decideAssetRequest(id, st) {
+  const co = curCo(); const r = (co.assetRequests || []).find(x => x.id === id); if (!r) return;
+  r.status = st; r.decidedBy = currentActorName();
+  addCoAudit(co, `Asset Request ${st}`, `${getEmp(co, r.empId)?.code || ''} — ${r.category}`);
+  saveDB(); toast(`Asset request ${st}`, 'ok'); render();
+}

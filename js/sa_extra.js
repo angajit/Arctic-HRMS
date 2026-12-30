@@ -478,7 +478,7 @@ function crossOrgModulesMatrixHtml() {
       <div><h3>Cross-Organization Module Matrix</h3><div class="mu sm-t">Toggle modules ON/OFF live for any onboarded organization from a single screen.</div></div>
     </div>
     <div class="tw mt12"><table>
-      <thead><tr><th>Organization</th>${ALL_MODULES.filter(m => m.key !== 'dash').map(m => `<th class="ctr" title="${esc(m.label)}">${esc(m.label.split(' ')[0].slice(0, 5))}</th>`).join('')}</tr></thead>
+      <thead><tr><th>Organization</th>${ALL_MODULES.filter(m => m.key !== 'dash').map(m => `<th class="ctr" title="${esc(m.label)}">${esc(m.short || m.label.slice(0, 5))}</th>`).join('')}</tr></thead>
       <tbody>${DB.companies.map(c => `<tr>
         <td><b>${esc(c.name)}</b><br><span class="mu xs-t">${esc(c.prefix)}</span></td>
         ${ALL_MODULES.filter(m => m.key !== 'dash').map(m => `<td class="ctr"><input type="checkbox" ${c.modules[m.key] !== false ? 'checked' : ''} onchange="toggleMatrixMod('${c.id}','${m.key}',this.checked)" style="width:16px;height:16px;cursor:pointer;accent-color:var(--sa-accent)"></td>`).join('')}

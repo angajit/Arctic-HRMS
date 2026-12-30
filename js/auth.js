@@ -47,6 +47,14 @@ function currentRoleKey() {
 
 function validateSession() {
   if (!SESS) return false;
+  const maxIdleMin = Math.max(5, Number(DB?.platform?.settings?.sessionTimeoutMin) || 480);
+  if (SESS.lastActivity && (Date.now() - SESS.lastActivity) > maxIdleMin * 60000) {
+    SESS = null;
+    try { lsDel(SESS_KEY); } catch (_) {}
+    if (typeof toast === 'function') toast('Session expired due to inactivity. Please sign in again.', 'warn');
+    return false;
+  }
+  SESS.lastActivity = Date.now();
   if (SESS.type === 'sa') {
     const a = DB.platform.superAdmins.find(x => x.id === SESS.id);
     if (!a || a.banned) { SESS = null; return false; }
@@ -78,15 +86,22 @@ function canModule(modKey, co = curCo()) {
   if (u) {
     if (u.moduleAccess && typeof u.moduleAccess[modKey] === 'boolean') return u.moduleAccess[modKey];
     if (u.role === 'Company Admin') return true;
+    if (modKey === 'onboard') return canPerm('manageOnboard', co);
     if (modKey === 'emp') return canPerm('viewEmp', co) || canPerm('editEmp', co);
     if (modKey === 'org') return canPerm('viewOrg', co) || canPerm('editOrg', co);
+    if (modKey === 'docs') return canPerm('manageDocs', co);
     if (modKey === 'att') return canPerm('viewAtt', co) || canPerm('editAtt', co);
     if (modKey === 'shifts') return canPerm('manageShifts', co);
     if (modKey === 'lv') return canPerm('approveLv', co) || canPerm('adjustLv', co) || canPerm('manageLvPolicy', co);
-    if (modKey === 'appr') return canPerm('approveLv', co) || canPerm('approveReg', co) || canPerm('approveExp', co) || canPerm('manageLoans', co) || canPerm('recommendLoan', co) || canPerm('approvePayroll', co);
+    if (modKey === 'tasks') return canPerm('manageTasks', co);
+    if (modKey === 'appr') return canPerm('approveLv', co) || canPerm('approveReg', co) || canPerm('approveExp', co) || canPerm('manageLoans', co) || canPerm('recommendLoan', co) || canPerm('approvePayroll', co) || canPerm('manageExits', co) || canPerm('manageDocs', co);
+    if (modKey === 'perf') return canPerm('managePerf', co);
+    if (modKey === 'lms') return canPerm('manageLms', co);
     if (modKey === 'pay') return canPerm('viewSal', co) || canPerm('editPayroll', co) || canPerm('approvePayroll', co) || canPerm('disbursePayroll', co);
     if (modKey === 'exp') return canPerm('approveExp', co);
     if (modKey === 'loans') return canPerm('manageLoans', co) || canPerm('recommendLoan', co);
+    if (modKey === 'assets') return canPerm('manageAssets', co);
+    if (modKey === 'exit') return canPerm('manageExits', co);
     if (modKey === 'desk') return canPerm('resolveTix', co) || canPerm('postAnn', co);
     if (modKey === 'rep') return canPerm('viewReports', co);
     if (modKey === 'usr') return canPerm('manageUsers', co);
@@ -97,7 +112,7 @@ function canModule(modKey, co = curCo()) {
   const e = curEmp();
   if (!e) return false;
   if (e.moduleOverrides && typeof e.moduleOverrides[modKey] === 'boolean') return e.moduleOverrides[modKey];
-  if (['att', 'lv', 'pay', 'exp', 'loans', 'desk'].includes(modKey)) return true;
+  if (['att', 'lv', 'tasks', 'pay', 'exp', 'loans', 'docs', 'perf', 'lms', 'assets', 'exit', 'desk'].includes(modKey)) return true;
   if (e.role === 'Employee') return false;
   if (modKey === 'appr') return true;
   if (modKey === 'emp') return ['Manager', 'General Manager', 'Upper Authority', 'HR Admin', 'Finance / Payroll Admin', 'Company Admin'].includes(e.role);
@@ -538,7 +553,8 @@ function changePwModal(forced = false) {
       const old = m.querySelector('#cp_old').value;
       if (!verifyPw(old, target.pwHash)) { err.textContent = 'Current password is incorrect.'; return; }
     }
-    if (nw.length < 8) { err.textContent = 'New password must be at least 8 characters long.'; return; }
+    const minL = minPwLen();
+    if (nw.length < minL) { err.textContent = `New password must be at least ${minL} characters long.`; return; }
     if (nw !== cf) { err.textContent = 'Passwords do not match.'; return; }
     target.pwHash = hashPw(nw);
     target.mustChangePw = false;
@@ -558,16 +574,17 @@ function resetAccountPwModal(co, targetType, targetId) {
   else if (targetType === 'user') { obj = co?.users.find(u => u.id === targetId); label = obj?.name; }
   else { obj = getEmp(co, targetId); label = `${obj?.name} (${obj?.code})`; }
   if (!obj) return;
+  const minL = minPwLen();
 
   const m = modal(`<div class="mhd"><h3>Reset Password — ${esc(label)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg full">
-      <label class="lb">New Temporary Password (min 8 chars) *<input id="rp_pw" value="${esc(defPw)}"></label>
+      <label class="lb">New Temporary Password (min ${minL} chars) *<input id="rp_pw" value="${esc(defPw)}"></label>
       <label class="perm-item"><input type="checkbox" id="rp_force" checked><span>Force user to change password on next login</span></label>
     </div>
     <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="rp_ok">Reset Password</button></div>`);
   m.querySelector('#rp_ok').onclick = () => {
     const pw = m.querySelector('#rp_pw').value;
-    if (pw.length < 8) { toast('Password must be at least 8 characters', 'err'); return; }
+    if (pw.length < minL) { toast(`Password must be at least ${minL} characters`, 'err'); return; }
     obj.pwHash = hashPw(pw);
     obj.mustChangePw = !!m.querySelector('#rp_force').checked;
     if (targetType === 'sa') { obj.isDefaultCredential = false; addPlatformAudit('Password Reset', `Super Admin ${obj.id}`); }

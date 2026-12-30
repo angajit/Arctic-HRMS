@@ -174,9 +174,12 @@ function calcLoanAppraisal(co, emp, reqAmount, tenureMonths, interestPct, existi
   const dedStatus = emiToGrossPct > emiCapPct || totDedRatio > 60 ? 'bad' : (emiToGrossPct > emiCapPct * 0.75 || exposure.activeCount > 0) ? 'warn' : 'ok';
 
   // 4. Attendance & Discipline — Last 3 Months (20 pts)
-  let workDays = 0, presDays = 0, lopTotal = 0, lateTotal = 0;
+  let workDays = 0, presDays = 0, lopTotal = 0, lateTotal = 0, loggedDays = 0;
   for (let i = 0; i < 3; i++) {
     const mYm = shiftM(ym, -i);
+    Object.keys(co.att || {}).forEach(k => {
+      if (k.startsWith(`${emp.id}|${mYm}-`)) loggedDays++;
+    });
     const sm = monthlyMuster(co, emp.id, mYm);
     const mWork = sm.totalPresent + sm.L + sm.H + sm.A;
     workDays += mWork;
@@ -184,19 +187,20 @@ function calcLoanAppraisal(co, emp, reqAmount, tenureMonths, interestPct, existi
     lopTotal += sm.lopDays;
     lateTotal += sm.late;
   }
-  const attPct = workDays > 0 ? Math.round((presDays / workDays) * 100) : 100;
-  let attScore = 20;
-  if (workDays > 0) {
+  const hasAttLogs = loggedDays > 0;
+  const attPct = !hasAttLogs ? null : (workDays > 0 ? Math.round((presDays / workDays) * 100) : 100);
+  let attScore = hasAttLogs ? 20 : 14;
+  if (hasAttLogs && workDays > 0) {
     if (attPct < 75) attScore = 4;
     else if (attPct < 85) attScore = 10;
     else if (attPct < 92) attScore = 15;
     else attScore = 20;
+    if (lateTotal >= 10) attScore -= 4;
+    else if (lateTotal >= 5) attScore -= 2;
+    if (lopTotal >= 6) attScore -= 3;
   }
-  if (lateTotal >= 10) attScore -= 4;
-  else if (lateTotal >= 5) attScore -= 2;
-  if (lopTotal >= 6) attScore -= 3;
   attScore = Math.max(0, Math.min(20, attScore));
-  const attStatus = attPct < 80 || lopTotal >= 6 ? 'bad' : (attPct < 92 || lateTotal >= 5) ? 'warn' : 'ok';
+  const attStatus = !hasAttLogs ? 'warn' : ((attPct < 80 || lopTotal >= 6) ? 'bad' : (attPct < 92 || lateTotal >= 5) ? 'warn' : 'ok');
 
   // 5. General Manager (GM) Recommendation (15 pts)
   const gmRec = existingLoan?.gmRecommendation || null;
@@ -246,7 +250,7 @@ function calcLoanAppraisal(co, emp, reqAmount, tenureMonths, interestPct, existi
       { key: 'Employment History', val: `${emp.status} · ${tenureMo} mo service${warnCount ? ` · ${warnCount} warning(s)` : ''}`, earned: histScore, max: 20, status: histStatus },
       { key: 'Salary & Basic Pay', val: `Gross ${inr(fixedGross)} · Basic ${inr(fullBasic)} (${basicRatio}%)`, earned: salScore, max: 20, status: salStatus },
       { key: 'Deductions & FOIR', val: `Existing ${inr(baseStatDed + exposure.activeEmi)} · EMI/Gross ${emiToGrossPct}% (cap ${emiCapPct}%)`, earned: dedScore, max: 25, status: dedStatus },
-      { key: 'Attendance (3 Mo)', val: `${attPct}% avg · ${lopTotal} LOP · ${lateTotal} late`, earned: attScore, max: 20, status: attStatus },
+      { key: 'Attendance (3 Mo)', val: hasAttLogs ? `${attPct}% avg · ${lopTotal} LOP · ${lateTotal} late` : 'No attendance logs yet (neutral score)', earned: attScore, max: 20, status: attStatus },
       { key: 'GM Recommendation', val: gmLabel, earned: gmScore, max: 15, status: gmStatus }
     ]
   };

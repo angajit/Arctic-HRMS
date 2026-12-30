@@ -119,7 +119,8 @@ function editPlatformDefaults() {
     <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b sa" id="pd_ok">Save Defaults</button></div>`);
   m.querySelector('#pd_ok').onclick = () => {
     const pw = m.querySelector('#pd_pw').value.trim();
-    if (pw.length < 8) { toast('Default password must be at least 8 characters', 'err'); return; }
+    const minL = minPwLen();
+    if (pw.length < minL) { toast(`Default password must be at least ${minL} characters`, 'err'); return; }
     DB.platform.defaultPassword = pw;
     DB.platform.forceFirstLoginPwChange = !!m.querySelector('#pd_force').checked;
     addPlatformAudit('Platform Defaults Updated', `Default temp password policy updated`);
@@ -136,10 +137,10 @@ function saCompaniesV() {
   });
   return `
   <div class="top">
-    <div><h2>Companies Directory</h2><div class="sub">Onboard, inspect, edit, toggle modules, or suspend client organizations</div></div>
+    <div><h2>Organizations</h2><div class="sub">Onboard, inspect, edit, toggle modules, or suspend client organizations</div></div>
     <div class="row">
       <button class="b g" onclick="loadDemoCompanyAction()">${ic('plus')} Sample Client</button>
-      <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Company</button>
+      <button class="b sa" onclick="openOnboardWizard()">${ic('plus')} Onboard Organization</button>
     </div>
   </div>
   <div class="row mb16">
@@ -160,12 +161,12 @@ function saCompaniesV() {
           <td>${modOn}/${ALL_MODULES.length}</td>
           <td><span class="pill ${c.status}">${c.status}</span></td>
           <td class="n">
-            <button class="b g sm" onclick="openSACompanyDetail('${c.id}','overview')">Edit / Detail</button>
+            <button class="b g sm" onclick="openSACompanyDetail('${c.id}','overview')">Manage</button>
             <button class="b sa sm" onclick="enterCompanyWorkspace('${c.id}')">Open</button>
           </td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>No companies match</b><p>Click "Onboard Company" to register a client company.</p></div>`}
+    </table></div>` : `<div class="empty"><b>No organizations match</b><p>Click "Onboard Organization" to register a client organization.</p></div>`}
   </div>`;
 }
 
@@ -270,7 +271,7 @@ function renderOnboardWizard() {
     ${body}
     <div class="mft">
       ${w.step > 1 ? `<button class="b g" onclick="saveWizStep(${w.step - 1})">&larr; Back</button>` : `<button class="b g" onclick="closeM()">Cancel</button>`}
-      ${w.step < 3 ? `<button class="b sa" onclick="saveWizStep(${w.step + 1})">Next Step &rarr;</button>` : `<button class="b ok" onclick="finalizeOnboardCompany()">${ic('check')} Confirm & Onboard Company</button>`}
+      ${w.step < 3 ? `<button class="b sa" onclick="saveWizStep(${w.step + 1})">Next Step &rarr;</button>` : `<button class="b ok" onclick="finalizeOnboardCompany()">${ic('check')} Confirm & Onboard Organization</button>`}
     </div>`, 'lg');
 }
 
@@ -296,8 +297,9 @@ function saveWizStep(nextStep) {
     w.initDepts = g('wz_depts');
     document.querySelectorAll('.wz_mod').forEach(cb => { w.modules[cb.value] = cb.checked; });
     w.modules.dash = true;
-    if (nextStep > 2 && w.defaultPw.length < 8) {
-      toast('Default password must be at least 8 characters', 'err');
+    const minL = minPwLen();
+    if (nextStep > 2 && w.defaultPw.length < minL) {
+      toast(`Default password must be at least ${minL} characters`, 'err');
       return;
     }
   }
@@ -482,17 +484,18 @@ function saAdminsV() {
   </table></div></div>`;
 }
 function addSuperAdminModal() {
+  const minL = minPwLen();
   const m = modal(`<div class="mhd"><h3>Add Platform Super Admin</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg full">
       <label class="lb">Full Name *<input id="nsa_n"></label>
       <label class="lb">Login User ID *<input id="nsa_id"></label>
       <label class="lb">Email<input id="nsa_em" type="email"></label>
-      <label class="lb">Password (min 8 chars) *<input id="nsa_pw" type="password"></label>
+      <label class="lb">Password (min ${minL} chars) *<input id="nsa_pw" type="password"></label>
     </div>
     <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b sa" id="nsa_ok">Create Super Admin</button></div>`);
   m.querySelector('#nsa_ok').onclick = () => {
     const n = m.querySelector('#nsa_n').value.trim(), id = m.querySelector('#nsa_id').value.trim(), em = m.querySelector('#nsa_em').value.trim(), pw = m.querySelector('#nsa_pw').value;
-    if (!n || !id || pw.length < 8) { toast('Name, ID, and 8+ char password required', 'err'); return; }
+    if (!n || !id || pw.length < minL) { toast(`Name, ID, and ${minL}+ char password required`, 'err'); return; }
     if (isGlobalIdTaken(id)) { toast('That ID is already in use', 'err'); return; }
     DB.platform.superAdmins.push({ id, name: n, email: em, pwHash: hashPw(pw), isDefaultCredential: false, banned: false, lastLogin: '', createdAt: todayLocal() });
     addPlatformAudit('Super Admin Added', `${n} (${id})`);
