@@ -663,7 +663,7 @@ function buildOfficialPortraitCardHtml(co, emp, opts = {}) {
       <tr><td class="k">NAME</td><td class="c">:</td><td class="v">${esc(emp.name)}</td></tr>
       <tr><td class="k">D.O.B.</td><td class="c">:</td><td class="v">${esc(fmtDobSlash(emp.dob))}</td></tr>
       <tr><td class="k">GENDER</td><td class="c">:</td><td class="v">${esc(emp.gender || '—')}</td></tr>
-      <tr><td class="k">E-HRMS Code</td><td class="c">:</td><td class="v mono">${esc(emp.code)}</td></tr>
+      <tr><td class="k">EMPLOYEE ID</td><td class="c">:</td><td class="v mono">${esc(emp.code)}</td></tr>
       <tr><td class="k">DESIGNATION</td><td class="c">:</td><td class="v">${esc(emp.des)}</td></tr>
     </table>
     <div class="ido-sigs">
