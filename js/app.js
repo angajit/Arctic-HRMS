@@ -171,7 +171,9 @@ function dash() {
   // Quick actions
   const qa = [];
   if (me) {
-    qa.push({ ic: 'att', lbl: 'Mark Attendance', fn: 'punchModal()' });
+    const am = co.settings?.attMode || 'biometric_temp_manual';
+    if (am === 'biometric_temp_manual') qa.push({ ic: 'att', lbl: 'Manual Punch (Temp)', fn: 'punchModal()' });
+    else if (am === 'manual_allowed') qa.push({ ic: 'att', lbl: 'Mark Attendance', fn: 'punchModal()' });
     qa.push({ ic: 'lv', lbl: 'Apply Leave', fn: 'openApplyLeaveModal()' });
     if (canModule('loans', co)) qa.push({ ic: 'loan', lbl: 'My Loans', fn: "go('loans')" });
     else qa.push({ ic: 'exp', lbl: 'Submit Expense', fn: 'openNewExpenseModal()' });

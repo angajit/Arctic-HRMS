@@ -166,6 +166,8 @@ function createEmptyCompany(overrides = {}) {
       }),
       autoLopFromAtt: true,
       overtimeMultiplier: 1.5,
+      attMode: 'biometric_temp_manual',
+      biometricDeviceNote: 'Office biometric device not yet updated / synced — temporary manual punch enabled.',
       bgWatermark: false,
       docWatermark: true,
       watermarkOpacity: 6,
@@ -363,6 +365,8 @@ function ensureDB() {
       esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
       ptDefault: 200, ptThreshold: 15000, autoLopFromAtt: true,
       overtimeMultiplier: 1.5, payDayOfMonth: 1,
+      attMode: 'biometric_temp_manual',
+      biometricDeviceNote: 'Office biometric device not yet updated / synced — temporary manual punch enabled.',
       bgWatermark: false, docWatermark: true, watermarkOpacity: 6,
       ...(c.settings || {})
     };

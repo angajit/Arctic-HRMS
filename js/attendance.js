@@ -146,13 +146,28 @@ function calcWorkedMinutes(sh, inHM, outHM) {
   return calcShiftTimeVariance(sh, inHM, outHM).grossMin;
 }
 
+function getAttMode(co = curCo()) {
+  const m = co?.settings?.attMode;
+  return ['biometric_temp_manual', 'biometric_only', 'manual_allowed'].includes(m) ? m : 'biometric_temp_manual';
+}
+
 function punchModal() {
   const co = curCo(), me = curEmp();
-  if (!co || !me) { toast('Punch in/out is for employee accounts', 'err'); return; }
+  if (!co || !me) { toast('Manual punch in/out is for employee accounts', 'err'); return; }
+  const modeCfg = getAttMode(co);
+  if (modeCfg === 'biometric_only') {
+    toast('Attendance is recorded via office biometric device only. Use Request In/Out for missed punches.', 'warn');
+    return;
+  }
+  const isTempManual = modeCfg === 'biometric_temp_manual';
   const today = todayLocal();
   const key = `${me.id}|${today}`;
   const existing = co.att[key];
   const sh = empShiftForDate(co, me, today);
+  const srcLabel = isTempManual ? 'Manual (Temp)' : 'Punch';
+  const tempNotice = isTempManual
+    ? `<div class="callout warn mb12">${ic('warn')}<div><b>Temporary Manual Punch:</b> ${esc(co.settings?.biometricDeviceNote || 'Office biometric device is not yet updated or synced. Recorded temporarily as manual entry.')}</div></div>`
+    : '';
 
   if (existing && existing.out) {
     toast(`Already completed punch for today (${existing.in} → ${existing.out})`);
@@ -167,10 +182,11 @@ function punchModal() {
       : v.overtimeMin > 0
         ? `<span style="color:var(--ok)"><b>Stayed late / OT ${fmtSignedMin(v.overtimeMin)}</b></span>`
         : '<span style="color:var(--ok)">On shift end</span>';
-    const m = modal(`<div class="mhd"><h3>Punch Out — ${today}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    const m = modal(`<div class="mhd"><h3>${isTempManual ? 'Manual Punch Out (Temp)' : 'Punch Out'} — ${today}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+      ${tempNotice}
       <div class="callout info mb12">${ic('shift')}<div>Shift: <span class="code-tag">${esc(sh.code)}</span> ${esc(sh.name)} (${sh.start}–${sh.end})<br>Punched in at <b>${esc(existing.in)}</b> · Net Worked: <b>${minToHrsTxt(v.netMin)}</b> (Gross ${minToHrsTxt(v.grossMin)}) · ${varTxt}</div></div>
       <label class="lb">End-of-shift note (optional)<input id="po_note" placeholder="Completed tasks / early exit reason"></label>
-      <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="po_ok">Confirm Punch Out (${nowT})</button></div>`);
+      <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="po_ok">Confirm ${isTempManual ? 'Manual Punch Out' : 'Punch Out'} (${nowT})</button></div>`);
     m.querySelector('#po_ok').onclick = () => {
       existing.out = nowT;
       existing.workedMin = v.grossMin;
@@ -181,31 +197,33 @@ function punchModal() {
       existing.overtimeMin = v.overtimeMin;
       if (v.netMin < halfMin) existing.s = 'H';
       existing.note = [existing.note, m.querySelector('#po_note').value.trim()].filter(Boolean).join(' | ');
+      existing.source = existing.source || srcLabel;
       existing.updatedAt = nowStamp();
-      addCoAudit(co, 'Punch Out', `${me.name} at ${nowT} (Net ${minToHrsTxt(v.netMin)}${v.overtimeMin ? `, OT +${v.overtimeMin}m` : v.earlyOutMin ? `, Early -${v.earlyOutMin}m` : ''})`);
-      saveDB(); m.remove(); toast(`Punched out at ${nowT} (${minToHrsTxt(v.netMin)})`, 'ok'); render();
+      addCoAudit(co, isTempManual ? 'Temp Manual Punch Out' : 'Punch Out', `${me.name} at ${nowT} (Net ${minToHrsTxt(v.netMin)}${v.overtimeMin ? `, OT +${v.overtimeMin}m` : v.earlyOutMin ? `, Early -${v.earlyOutMin}m` : ''})`);
+      saveDB(); m.remove(); toast(`${isTempManual ? 'Manual punch out' : 'Punched out'} at ${nowT} (${minToHrsTxt(v.netMin)})`, 'ok'); render();
     };
     return;
   }
 
   const nowT = nowTimeHM();
   const lateMin = calcLateMinutes(sh, nowT);
-  const m = modal(`<div class="mhd"><h3>Punch In — ${today}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><h3>${isTempManual ? 'Manual Punch In (Temp)' : 'Punch In'} — ${today}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${tempNotice}
     <div class="callout ${lateMin ? 'warn' : 'ok'} mb12">${ic('shift')}<div>Shift: <span class="code-tag">${esc(sh.code)}</span> ${esc(sh.name)} (${sh.start}–${sh.end}, ${sh.grace}m grace)<br>Current time: <b>${nowT}</b> ${lateMin ? `· <b style="color:var(--warn)">Late by ${lateMin}m</b>` : '· On time'}</div></div>
     <div class="fg full">
       <label class="lb">Work Mode<select id="pi_mode"><option value="P">Office / On-Site</option><option value="WFH">Work From Home (WFH)</option><option value="OD">On Duty / Field Visit</option></select></label>
-      <label class="lb">Note (optional)<input id="pi_note" placeholder="Location or client visit note"></label>
+      <label class="lb">Note (optional)<input id="pi_note" placeholder="Biometric sync pending / office floor / visit note"></label>
     </div>
-    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b ok" id="pi_ok">Confirm Punch In (${nowT})</button></div>`);
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b ok" id="pi_ok">Confirm ${isTempManual ? 'Manual Punch In' : 'Punch In'} (${nowT})</button></div>`);
   m.querySelector('#pi_ok').onclick = () => {
     const mode = m.querySelector('#pi_mode').value;
     co.att[key] = {
       s: mode, in: nowT, out: '', shiftCode: sh.code,
       late: lateMin > 0, lateMin, workedMin: 0, earlyOut: false,
-      note: m.querySelector('#pi_note').value.trim(), source: 'Punch', updatedBy: me.name, updatedAt: nowStamp()
+      note: m.querySelector('#pi_note').value.trim(), source: srcLabel, updatedBy: me.name, updatedAt: nowStamp()
     };
-    addCoAudit(co, 'Punch In', `${me.name} (${mode}, ${sh.code}) at ${nowT}${lateMin ? ` [Late ${lateMin}m]` : ''}`);
-    saveDB(); m.remove(); toast(`Punched in at ${nowT}${lateMin ? ` (Late ${lateMin}m)` : ''}`, lateMin ? '' : 'ok'); render();
+    addCoAudit(co, isTempManual ? 'Temp Manual Punch In' : 'Punch In', `${me.name} (${mode}, ${sh.code}) at ${nowT}${lateMin ? ` [Late ${lateMin}m]` : ''}`);
+    saveDB(); m.remove(); toast(`${isTempManual ? 'Manual punch in' : 'Punched in'} at ${nowT}${lateMin ? ` (Late ${lateMin}m)` : ''}`, lateMin ? '' : 'ok'); render();
   };
 }
 
@@ -216,6 +234,9 @@ function attV() {
   const me = curEmp();
   const canBulk = canBulkManageAtt(co);
   const canHol = canPerm('manageHolidays', co);
+  const modeCfg = getAttMode(co);
+  const isTempManual = modeCfg === 'biometric_temp_manual';
+  const isBioOnly = modeCfg === 'biometric_only';
   if (!attEmpId || !ids.includes(attEmpId)) attEmpId = (me && ids.includes(me.id)) ? me.id : (ids[0] || null);
 
   const tabs = [
@@ -225,14 +246,24 @@ function attV() {
     ['hol', `Holidays (${co.holidays.length})`, 'doc']
   ];
 
+  const bioBanner = isTempManual
+    ? `<div class="callout warn mb12">${ic('warn')}<div><b>Biometric Device Not Synced (Temporary Manual Mode):</b> ${esc(co.settings?.biometricDeviceNote || 'Mobile attendance normally uses the office biometric device. Until device sync is updated, manual punch is temporarily enabled.')}</div></div>`
+    : isBioOnly
+      ? `<div class="callout info mb12">${ic('shield')}<div><b>Office Biometric Only:</b> Attendance is captured exclusively via the office biometric device. Mobile punch is disabled; use <b>In/Out &amp; Fixes</b> for missed-punch requests.</div></div>`
+      : '';
+
   const todayRec = me ? co.att[`${me.id}|${todayLocal()}`] : null;
-  const punchBanner = me ? `<div class="card sec"><div class="row sp">
-    <div class="row" style="gap:12px">
-      <span class="av sq" style="background:var(--blue-soft);color:var(--blue)">${ic('shift')}</span>
-      <div><b>Today · ${dateLabel(todayLocal())}</b><div class="mu sm-t">Shift: <span class="code-tag">${esc(empShiftForDate(co, me, todayLocal()).code)}</span> ${todayRec ? `In: <b>${esc(todayRec.in || '—')}</b>${todayRec.out ? ` · Out: <b>${esc(todayRec.out)}</b> (${minToHrsTxt(todayRec.netWorkedMin || todayRec.workedMin)})` : ' · Currently clocked in'}${todayRec.late ? ` · <span style="color:var(--bad)">Late ${todayRec.lateMin}m</span>` : ''}${todayRec.earlyOutMin > 0 ? ` · <span style="color:var(--warn)">Early -${todayRec.earlyOutMin}m</span>` : ''}${todayRec.overtimeMin > 0 ? ` · <span style="color:var(--ok)">OT +${todayRec.overtimeMin}m</span>` : ''}` : 'Not punched in yet'}</div></div>
+  const punchBtnLabel = todayRec?.out ? 'Shift Completed' : todayRec ? (isTempManual ? 'Manual Punch Out' : 'Punch Out') : (isTempManual ? 'Manual Punch In' : 'Punch In');
+  const punchBanner = me ? `<div class="card sec">
+    ${bioBanner}
+    <div class="row sp" style="gap:10px;flex-wrap:wrap">
+      <div class="row" style="gap:12px">
+        <span class="av sq" style="background:var(--blue-soft);color:var(--blue)">${ic('shift')}</span>
+        <div><b>Today · ${dateLabel(todayLocal())}</b> ${todayRec?.source === 'Manual (Temp)' ? '<span class="tag">TEMP MANUAL</span>' : ''}<div class="mu sm-t">Shift: <span class="code-tag">${esc(empShiftForDate(co, me, todayLocal()).code)}</span> ${todayRec ? `In: <b>${esc(todayRec.in || '—')}</b>${todayRec.out ? ` · Out: <b>${esc(todayRec.out)}</b> (${minToHrsTxt(todayRec.netWorkedMin || todayRec.workedMin)})` : ' · Currently clocked in'}${todayRec.late ? ` · <span style="color:var(--bad)">Late ${todayRec.lateMin}m</span>` : ''}${todayRec.earlyOutMin > 0 ? ` · <span style="color:var(--warn)">Early -${todayRec.earlyOutMin}m</span>` : ''}${todayRec.overtimeMin > 0 ? ` · <span style="color:var(--ok)">OT +${todayRec.overtimeMin}m</span>` : ''}` : 'Not punched in yet'}</div></div>
+      </div>
+      ${isBioOnly ? `<span class="pill info">${ic('shield', 'i sm')} Biometric Only</span>` : `<button class="b ${todayRec && !todayRec.out ? 'warn' : 'ok'}" onclick="punchModal()" ${todayRec?.out ? 'disabled' : ''}>${punchBtnLabel}</button>`}
     </div>
-    <button class="b ${todayRec && !todayRec.out ? 'warn' : 'ok'}" onclick="punchModal()" ${todayRec?.out ? 'disabled' : ''}>${todayRec?.out ? 'Shift Completed' : todayRec ? 'Punch Out' : 'Punch In'}</button>
-  </div></div>` : '';
+  </div>` : (bioBanner ? `<div class="sec">${bioBanner}</div>` : '');
 
   let body = '';
   if (attSubTab === 'cal') {
@@ -260,6 +291,7 @@ function attV() {
         if (rec?.late) tags.push(`<span style="color:var(--bad)">L+${rec.lateMin || ''}m</span>`);
         if ((Number(rec?.earlyOutMin) || 0) > 0) tags.push(`<span style="color:var(--warn)">E-${rec.earlyOutMin}m</span>`);
         if ((Number(rec?.overtimeMin) || 0) > 0) tags.push(`<span style="color:var(--ok)">OT+${rec.overtimeMin}m</span>`);
+        if (rec?.source === 'Manual (Temp)') tags.push(`<span style="color:var(--mu)">TEMP</span>`);
         cells += `<button class="cd${rCls}" style="${!inRange && info ? `border-left-color:${info.color};background:${info.color}14` : ''}${isToday && !inRange ? ';outline:2px solid var(--blue);outline-offset:-1px' : ''}" onclick="attDayClick('${iso}')">
           <div class="dn"><span>${day}</span><span class="sc">${esc(sh.code)}</span></div>
           <div><b style="color:${info?.color || 'var(--mu)'}">${info ? info.code : '—'}</b> ${hol ? `<span class="xs-t">${esc(hol.name.slice(0, 10))}</span>` : ''}</div>

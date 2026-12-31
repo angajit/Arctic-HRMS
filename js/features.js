@@ -739,6 +739,12 @@ function companySettingsFormHtml(co, canEdit = false) {
       <label class="lb">TAN<input id="cs_tan" value="${esc(co.tan)}" ${ro}></label>
       <label class="lb">PF Code<input id="cs_pf" value="${esc(co.pfCode)}" ${ro}></label>
       <label class="lb">ESIC Code<input id="cs_esic" value="${esc(co.esicCode)}" ${ro}></label>
+      <label class="lb">Attendance Capture Mode<select id="cs_attmode" ${canEdit ? '' : 'disabled'}>
+        <option value="biometric_temp_manual" ${(co.settings.attMode || 'biometric_temp_manual') === 'biometric_temp_manual' ? 'selected' : ''}>Biometric (Not Synced) — Temp Manual Punch</option>
+        <option value="biometric_only" ${co.settings.attMode === 'biometric_only' ? 'selected' : ''}>Biometric Device Only (Disable Mobile Punch)</option>
+        <option value="manual_allowed" ${co.settings.attMode === 'manual_allowed' ? 'selected' : ''}>Web / Mobile Manual Punch Allowed</option>
+      </select></label>
+      <label class="lb">Biometric Device Status Note<input id="cs_bionote" value="${esc(co.settings.biometricDeviceNote || '')}" placeholder="e.g. Device not updated / sync pending" ${ro}></label>
     </div>
     <div class="brand-upload-grid">
       <div class="brand-upload-box">
@@ -871,6 +877,10 @@ function saveCompanyProfile(coId) {
   if (docCb) co.settings.docWatermark = !!docCb.checked;
   const opEl = document.getElementById('cs_wmop');
   if (opEl) co.settings.watermarkOpacity = Math.min(18, Math.max(3, Number(opEl.value) || 6));
+  const amEl = document.getElementById('cs_attmode');
+  if (amEl) co.settings.attMode = amEl.value;
+  const bnEl = document.getElementById('cs_bionote');
+  if (bnEl) co.settings.biometricDeviceNote = bnEl.value.trim();
   addCoAudit(co, 'Company Profile Updated', co.name);
   saveDB(); toast('Company settings saved', 'ok'); render();
 }
