@@ -21,6 +21,71 @@ function exitCompanyWorkspace() {
   render();
 }
 
+function openSAMatrixDetailModal(key) {
+  const cos = DB.companies || [];
+  let title = 'Platform Details', subtitle = '', rows = [], footerBtns = '';
+  if (key === 'active_cos' || key === 'suspended_cos') {
+    const isSusp = key === 'suspended_cos';
+    const list = cos.filter(c => isSusp ? c.status !== 'Active' : c.status === 'Active');
+    title = isSusp ? 'Suspended Organizations' : 'Active Organizations';
+    subtitle = `${list.length} organization(s)`;
+    rows = list.map(c => `<div class="mx-row">
+      <button type="button" class="mx-row-main" onclick="closeM();openSACompanyDetail('${c.id}')">
+        <span class="code-tag">${esc(c.prefix)}</span>
+        <span class="mx-row-txt"><b>${esc(c.name)}</b><br><span class="mu xs-t">${c.users.length} admin(s) · ${c.emps.filter(e => e.status !== 'Exited').length} active staff</span></span>
+      </button>
+      <div class="mx-row-r"><span class="pill ${c.status === 'Active' ? 'ok' : 'bad'}">${esc(c.status)}</span></div>
+    </div>`);
+    footerBtns = `<button type="button" class="b pri" onclick="closeM();saCoStatus='${isSusp ? 'Suspended' : 'Active'}';go('sa_cos')">Open Organizations</button>`;
+  } else if (key === 'admins') {
+    const list = [];
+    cos.forEach(c => (c.users || []).forEach(u => list.push({ co: c, u })));
+    title = 'Company Admins';
+    subtitle = `${list.length} client admin login(s) across ${cos.length} org(s)`;
+    rows = list.map(({ co, u }) => `<div class="mx-row">
+      <button type="button" class="mx-row-main" onclick="closeM();openSACompanyDetail('${co.id}','admins')">
+        <span class="av sm">${esc(initials(u.name))}</span>
+        <span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.loginId || 'ADMIN')}</span><br><span class="mu xs-t">${esc(co.name)} · ${esc(u.role)}</span></span>
+      </button>
+      <div class="mx-row-r"><span class="pill ${u.banned ? 'bad' : 'ok'}">${u.banned ? 'Suspended' : 'Active'}</span></div>
+    </div>`);
+    footerBtns = `<button type="button" class="b pri" onclick="closeM();go('sa_users')">Manage Company Admins</button>`;
+  } else if (key === 'super_admins') {
+    const list = DB.platform.superAdmins || [];
+    title = 'Platform Super Admins';
+    subtitle = `${list.length} platform-level account(s)`;
+    rows = list.map(a => `<div class="mx-row">
+      <button type="button" class="mx-row-main" onclick="closeM();go('sa_admins')">
+        <span class="av sm">${esc(initials(a.name))}</span>
+        <span class="mx-row-txt"><b>${esc(a.name)}</b> <span class="code-tag">${esc(a.loginId || a.id)}</span><br><span class="mu xs-t">${esc(a.email || '')}</span></span>
+      </button>
+      <div class="mx-row-r"><span class="pill ok">Super Admin</span></div>
+    </div>`);
+    footerBtns = `<button type="button" class="b pri" onclick="closeM();go('sa_admins')">Manage Super Admins</button>`;
+  } else if (key === 'total_staff' || key === 'active_staff') {
+    const activeOnly = key === 'active_staff';
+    const tot = cos.reduce((s, c) => s + (activeOnly ? c.emps.filter(e => e.status !== 'Exited').length : c.emps.length), 0);
+    title = activeOnly ? 'Active Staff Across Orgs' : 'Total Staff Across Orgs';
+    subtitle = `${tot} employee record(s) across ${cos.length} organization(s)`;
+    rows = cos.map(c => {
+      const a = c.emps.filter(e => e.status !== 'Exited').length;
+      const t = c.emps.length;
+      return `<div class="mx-row">
+        <button type="button" class="mx-row-main" onclick="closeM();openSACompanyDetail('${c.id}')">
+          <span class="code-tag">${esc(c.prefix)}</span>
+          <span class="mx-row-txt"><b>${esc(c.name)}</b><br><span class="mu xs-t">${a} active · ${t - a} exited/inactive</span></span>
+        </button>
+        <div class="mx-row-r"><span class="pill navy">${activeOnly ? a : t} staff</span></div>
+      </div>`;
+    });
+    footerBtns = `<button type="button" class="b pri" onclick="closeM();go('sa_reports')">Open Platform Reports</button>`;
+  }
+
+  modal(`<div class="mhd"><div><h3>${title}</h3><div class="mu sm-t">${subtitle}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${rows.length ? `<div class="mx-list">${rows.join('')}</div>` : '<div class="empty" style="padding:24px 12px"><b>No records found</b></div>'}
+    <div class="mft"><button type="button" class="b g" onclick="closeM()">Close</button>${footerBtns}</div>`, 'lg');
+}
+
 function saDashV() {
   const cos = DB.companies;
   const activeCos = cos.filter(c => c.status === 'Active').length;
@@ -36,12 +101,12 @@ function saDashV() {
     <div class="mod-launch-grid">${SA_NAV.map(m => `<button type="button" class="mod-ltile sa" onclick="go('${m.key}')"><span class="mod-lic">${ic(m.icon, 'i lg')}</span><span class="mod-llbl">${esc(m.label)}</span></button>`).join('')}</div>
   </div>`;
   const saMatrix = `<div class="ent-matrix sec">
-    <div class="ent-mcell"><span>Active Organizations</span><b class="ent-mbadge ok">${activeCos}</b></div>
-    <div class="ent-mcell"><span>Suspended Orgs</span><b class="ent-mbadge ${suspendedCos > 0 ? 'bad' : 'navy'}">${suspendedCos}</b></div>
-    <div class="ent-mcell"><span>Company Admins</span><b class="ent-mbadge ok">${totAdmins}</b></div>
-    <div class="ent-mcell"><span>Super Admins</span><b class="ent-mbadge navy">${DB.platform.superAdmins.length}</b></div>
-    <div class="ent-mcell"><span>Total Staff Across Orgs</span><b class="ent-mbadge navy">${totEmps}</b></div>
-    <div class="ent-mcell"><span>Active Staff</span><b class="ent-mbadge ok">${activeEmps}</b></div>
+    <button type="button" class="ent-mcell" onclick="openSAMatrixDetailModal('active_cos')"><span>Active Organizations</span><span class="ent-mright"><b class="ent-mbadge ok">${activeCos}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>
+    <button type="button" class="ent-mcell" onclick="openSAMatrixDetailModal('suspended_cos')"><span>Suspended Orgs</span><span class="ent-mright"><b class="ent-mbadge ${suspendedCos > 0 ? 'bad' : 'navy'}">${suspendedCos}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>
+    <button type="button" class="ent-mcell" onclick="openSAMatrixDetailModal('admins')"><span>Company Admins</span><span class="ent-mright"><b class="ent-mbadge ok">${totAdmins}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>
+    <button type="button" class="ent-mcell" onclick="openSAMatrixDetailModal('super_admins')"><span>Super Admins</span><span class="ent-mright"><b class="ent-mbadge navy">${DB.platform.superAdmins.length}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>
+    <button type="button" class="ent-mcell" onclick="openSAMatrixDetailModal('total_staff')"><span>Total Staff Across Orgs</span><span class="ent-mright"><b class="ent-mbadge navy">${totEmps}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>
+    <button type="button" class="ent-mcell" onclick="openSAMatrixDetailModal('active_staff')"><span>Active Staff</span><span class="ent-mright"><b class="ent-mbadge ok">${activeEmps}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>
   </div>`;
 
   return `

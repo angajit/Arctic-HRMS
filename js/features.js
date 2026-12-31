@@ -1,7 +1,7 @@
 /* ===== Arctic HRMS — Employees, Users & Access, Expenses, Helpdesk, Reports, Settings & Audit ===== */
 'use strict';
 
-let empSearch = '', empDeptFilter = 'All', empStatusFilter = 'Active';
+let empSearch = '', empDeptFilter = 'All', empStatusFilter = 'Active', empRoleFilter = 'All';
 
 /* === EMPLOYEES === */
 function empV() {
@@ -107,7 +107,12 @@ function employeesTableHtml(co, canEdit = false) {
   const list = co.emps.filter(e => {
     if (!ids.includes(e.id) && !isSA()) return false;
     if (empDeptFilter !== 'All' && e.deptId !== empDeptFilter) return false;
-    if (empStatusFilter !== 'All' && e.status !== empStatusFilter) return false;
+    if (empStatusFilter === 'Inactive') {
+      if (e.status !== 'Exited' && !e.banned) return false;
+    } else if (empStatusFilter !== 'All' && e.status !== empStatusFilter) return false;
+    if (empRoleFilter === 'Managers') {
+      if (!['Manager', 'General Manager', 'Upper Authority'].includes(e.role)) return false;
+    } else if (empRoleFilter !== 'All' && e.role !== empRoleFilter) return false;
     if (q && !(e.name + e.code + e.email + e.des + empDeptName(co, e) + (e.workLocation || '')).toLowerCase().includes(q)) return false;
     return true;
   });
@@ -115,7 +120,8 @@ function employeesTableHtml(co, canEdit = false) {
   return `<div class="row mb12">
     <input id="emp_q_inp" style="min-width:220px" placeholder="Search name, ID, email, role..." value="${esc(empSearch)}" oninput="empSearch=this.value;renderKeepFocus('emp_q_inp')">
     <select onchange="empDeptFilter=this.value;render()"><option value="All">All Departments</option>${co.depts.filter(d => !d.archived).map(d => `<option value="${d.id}" ${empDeptFilter === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
-    <select onchange="empStatusFilter=this.value;render()"><option value="All" ${empStatusFilter === 'All' ? 'selected' : ''}>All Statuses</option><option value="Active" ${empStatusFilter === 'Active' ? 'selected' : ''}>Active</option><option value="Probation" ${empStatusFilter === 'Probation' ? 'selected' : ''}>Probation</option><option value="Notice" ${empStatusFilter === 'Notice' ? 'selected' : ''}>Notice</option><option value="Suspended" ${empStatusFilter === 'Suspended' ? 'selected' : ''}>Suspended</option><option value="Exited" ${empStatusFilter === 'Exited' ? 'selected' : ''}>Exited</option></select>
+    <select onchange="empRoleFilter=this.value;render()"><option value="All" ${empRoleFilter === 'All' ? 'selected' : ''}>All Roles</option><option value="Managers" ${empRoleFilter === 'Managers' ? 'selected' : ''}>Managers &amp; GMs</option>${ROLES.map(r => `<option value="${esc(r)}" ${empRoleFilter === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+    <select onchange="empStatusFilter=this.value;render()"><option value="All" ${empStatusFilter === 'All' ? 'selected' : ''}>All Statuses</option><option value="Active" ${empStatusFilter === 'Active' ? 'selected' : ''}>Active</option><option value="Probation" ${empStatusFilter === 'Probation' ? 'selected' : ''}>Probation</option><option value="Notice" ${empStatusFilter === 'Notice' ? 'selected' : ''}>Notice</option><option value="Suspended" ${empStatusFilter === 'Suspended' ? 'selected' : ''}>Suspended</option><option value="Exited" ${empStatusFilter === 'Exited' ? 'selected' : ''}>Exited</option><option value="Inactive" ${empStatusFilter === 'Inactive' ? 'selected' : ''}>Inactive / Exited</option></select>
     ${canEdit ? `<button class="b pri sm" style="margin-left:auto" onclick="openEmpFormModal('${co.id}')">${ic('plus')} Add Employee</button>` : ''}
   </div>
   <div class="card flush">
@@ -740,11 +746,11 @@ function companySettingsFormHtml(co, canEdit = false) {
       <label class="lb">PF Code<input id="cs_pf" value="${esc(co.pfCode)}" ${ro}></label>
       <label class="lb">ESIC Code<input id="cs_esic" value="${esc(co.esicCode)}" ${ro}></label>
       <label class="lb">Attendance Capture Mode<select id="cs_attmode" ${canEdit ? '' : 'disabled'}>
-        <option value="biometric_temp_manual" ${(co.settings.attMode || 'biometric_temp_manual') === 'biometric_temp_manual' ? 'selected' : ''}>Biometric (Not Synced) — Temp Manual Punch</option>
+        <option value="biometric_with_manual" ${(co.settings.attMode || 'biometric_with_manual') === 'biometric_with_manual' || co.settings.attMode === 'biometric_temp_manual' ? 'selected' : ''}>Office Biometric + Manual Punch Fallback</option>
         <option value="biometric_only" ${co.settings.attMode === 'biometric_only' ? 'selected' : ''}>Biometric Device Only (Disable Mobile Punch)</option>
         <option value="manual_allowed" ${co.settings.attMode === 'manual_allowed' ? 'selected' : ''}>Web / Mobile Manual Punch Allowed</option>
       </select></label>
-      <label class="lb">Biometric Device Status Note<input id="cs_bionote" value="${esc(co.settings.biometricDeviceNote || '')}" placeholder="e.g. Device not updated / sync pending" ${ro}></label>
+      <label class="lb">Attendance Notice Note<input id="cs_bionote" value="${esc(co.settings.biometricDeviceNote || '')}" placeholder="e.g. If not recorded on biometric, use Manual Punch or Bulk Entry" ${ro}></label>
     </div>
     <div class="brand-upload-grid">
       <div class="brand-upload-box">

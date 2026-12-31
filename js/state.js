@@ -166,8 +166,8 @@ function createEmptyCompany(overrides = {}) {
       }),
       autoLopFromAtt: true,
       overtimeMultiplier: 1.5,
-      attMode: 'biometric_temp_manual',
-      biometricDeviceNote: 'Office biometric device not yet updated / synced — temporary manual punch enabled.',
+      attMode: 'biometric_with_manual',
+      biometricDeviceNote: 'If attendance is not recorded on the office biometric device, use Manual Punch or Bulk Manual Entry (From Date to To Date).',
       bgWatermark: false,
       docWatermark: true,
       watermarkOpacity: 6,
@@ -365,11 +365,15 @@ function ensureDB() {
       esicEmpRate: 0.75, esicErRate: 3.25, esicThreshold: 21000,
       ptDefault: 200, ptThreshold: 15000, autoLopFromAtt: true,
       overtimeMultiplier: 1.5, payDayOfMonth: 1,
-      attMode: 'biometric_temp_manual',
-      biometricDeviceNote: 'Office biometric device not yet updated / synced — temporary manual punch enabled.',
+      attMode: 'biometric_with_manual',
+      biometricDeviceNote: 'If attendance is not recorded on the office biometric device, use Manual Punch or Bulk Manual Entry (From Date to To Date).',
       bgWatermark: false, docWatermark: true, watermarkOpacity: 6,
       ...(c.settings || {})
     };
+    if (c.settings.attMode === 'biometric_temp_manual') c.settings.attMode = 'biometric_with_manual';
+    if (!c.settings.biometricDeviceNote || /temporary manual punch enabled/i.test(c.settings.biometricDeviceNote)) {
+      c.settings.biometricDeviceNote = 'If attendance is not recorded on the office biometric device, use Manual Punch or Bulk Manual Entry (From Date to To Date).';
+    }
     c.subscription = {
       planId: DB.platform.plans[1]?.id || DB.platform.plans[0]?.id || 'plan_growth',
       status: 'Active',

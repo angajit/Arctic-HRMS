@@ -121,11 +121,17 @@ function dash() {
   let deptBlock = '';
   if (!me || me.role !== 'Employee') {
     const counts = {};
-    actEmps.forEach(e => { const dn = empDeptName(co, e); counts[dn] = (counts[dn] || 0) + 1; });
-    const entries = Object.entries(counts);
-    const mx = Math.max(...entries.map(x => x[1]), 1);
+    actEmps.forEach(e => {
+      const did = e.deptId || '';
+      const dn = empDeptName(co, e);
+      const k = did || dn;
+      if (!counts[k]) counts[k] = { id: did, name: dn, n: 0 };
+      counts[k].n++;
+    });
+    const entries = Object.values(counts).sort((a, b) => b.n - a.n);
+    const mx = Math.max(...entries.map(x => x.n), 1);
     deptBlock = `<div class="card"><div class="card-hd"><h3>Headcount by Department</h3>${canModule('org', co) ? `<button class="b g sm" onclick="go('org')">Org Chart &rarr;</button>` : ''}</div>
-      ${entries.length ? `<div style="display:grid;gap:11px">${entries.map(([k, n]) => `<div class="bar-row"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><div class="bar-bg"><div class="bar-fg" style="width:${Math.max(10, Math.round(n / mx * 100))}%"></div></div><b style="text-align:right">${n}</b></div>`).join('')}</div>` : '<div class="mu sm-t">No employees added yet. Add employees to view department analytics.</div>'}
+      ${entries.length ? `<div style="display:grid;gap:6px">${entries.map(d => `<button type="button" class="bar-row bar-row-btn" onclick="empDeptFilter='${esc(d.id || 'All')}';empRoleFilter='All';empStatusFilter='Active';go('emp')" title="View ${esc(d.name)} employees"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.name)}</span><div class="bar-bg"><div class="bar-fg" style="width:${Math.max(10, Math.round(d.n / mx * 100))}%"></div></div><b style="text-align:right">${d.n}</b></button>`).join('')}</div>` : '<div class="mu sm-t">No employees added yet. Add employees to view department analytics.</div>'}
     </div>`;
   }
 
@@ -171,17 +177,21 @@ function dash() {
   // Quick actions
   const qa = [];
   if (me) {
-    const am = co.settings?.attMode || 'biometric_temp_manual';
-    if (am === 'biometric_temp_manual') qa.push({ ic: 'att', lbl: 'Manual Punch (Temp)', fn: 'punchModal()' });
-    else if (am === 'manual_allowed') qa.push({ ic: 'att', lbl: 'Mark Attendance', fn: 'punchModal()' });
+    const am = typeof getAttMode === 'function' ? getAttMode(co) : 'biometric_with_manual';
+    if (am === 'biometric_with_manual') {
+      qa.push({ ic: 'att', lbl: 'Manual Punch', fn: 'punchModal()' });
+      if (canModule('att', co)) qa.push({ ic: 'shift', lbl: canBulkManageAtt(co) ? 'Bulk Manual Entry' : 'In/Out (From → To)', fn: `openBulkCalendarActionModal('att','${today}','${today}',['${me.id}'])` });
+    } else if (am === 'manual_allowed') {
+      qa.push({ ic: 'att', lbl: 'Mark Attendance', fn: 'punchModal()' });
+    }
     qa.push({ ic: 'lv', lbl: 'Apply Leave', fn: 'openApplyLeaveModal()' });
     if (canModule('loans', co)) qa.push({ ic: 'loan', lbl: 'My Loans', fn: "go('loans')" });
     else qa.push({ ic: 'exp', lbl: 'Submit Expense', fn: 'openNewExpenseModal()' });
-    qa.push({ ic: 'doc', lbl: 'View Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
+    if (qa.length < 4) qa.push({ ic: 'doc', lbl: 'View Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')` });
   } else {
     if (canModule('emp', co) && canPerm('editEmp', co)) qa.push({ ic: 'emp', lbl: 'Add Employee', fn: `openEmpFormModal('${co.id}')` });
+    if (canModule('att', co)) qa.push({ ic: 'att', lbl: 'Bulk Manual Punch', fn: `openBulkCalendarActionModal('att','${today}','${today}',[])` });
     if (canModule('docs', co)) qa.push({ ic: 'folder', lbl: 'Documents & Letters', fn: "go('docs')" });
-    if (canModule('shifts', co)) qa.push({ ic: 'shift', lbl: 'Shift Management', fn: "go('shifts')" });
     if (canModule('pay', co)) qa.push({ ic: 'pay', lbl: 'Payroll & Compliance', fn: "go('pay')" });
   }
 
@@ -198,10 +208,10 @@ function dash() {
       ? (co.loans || []).filter(l => ['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(l.status)).length
       : null;
     const pendChips = [
-      { lbl: 'Leave Approvals', cnt: pLeaves, fn: "go('appr')" },
-      { lbl: 'Attendance Reg.', cnt: pReg, fn: "go('appr')" },
-      { lbl: 'Expense Claims', cnt: pExp, fn: "go('appr')" },
-      { lbl: 'Salary Revisions', cnt: pSal, fn: "go('appr')" },
+      { lbl: 'Leave Approvals', cnt: pLeaves, fn: "openApprovalsFiltered('leave','inbox')" },
+      { lbl: 'Attendance Reg.', cnt: pReg, fn: "openApprovalsFiltered('regularization','inbox')" },
+      { lbl: 'Expense Claims', cnt: pExp, fn: "openApprovalsFiltered('expense','inbox')" },
+      { lbl: 'Salary Revisions', cnt: pSal, fn: "openApprovalsFiltered('salaryRevision','inbox')" },
       ...(pLoans !== null ? [{ lbl: 'Staff Loans', cnt: pLoans, fn: "go('loans')" }] : [])
     ];
     pendingFrameHtml = `<div class="ent-frame sec">
@@ -210,20 +220,20 @@ function dash() {
     </div>`;
   }
 
-  // Dense 3-column live workforce / leave matrix box
+  // Dense 3-column live workforce / leave matrix box (EVERY row clickable & detailed)
   let matrixHtml = '';
   if (isPureEmp) {
     const sm = monthlyMuster(co, me.id, ym);
     const balItems = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false).slice(0, 6).map(p => ({
-      lbl: p.name, val: getLeaveBalanceObj(co, me.id, p.code).available, cls: 'navy'
+      key: `emp_leave:${p.code}`, lbl: p.name, val: getLeaveBalanceObj(co, me.id, p.code).available, cls: 'navy'
     }));
     const mRows = [
       ...balItems,
-      { lbl: 'Days Present (Mo)', val: sm.totalPresent, cls: 'ok' },
-      { lbl: 'Late Marks (Mo)', val: sm.late, cls: sm.late > 0 ? 'warn' : 'ok' },
-      { lbl: 'LOP Days (Mo)', val: sm.lopDays, cls: sm.lopDays > 0 ? 'bad' : 'ok' }
+      { key: 'emp_present', lbl: 'Days Present (Mo)', val: sm.totalPresent, cls: 'ok' },
+      { key: 'emp_late', lbl: 'Late Marks (Mo)', val: sm.late, cls: sm.late > 0 ? 'warn' : 'ok' },
+      { key: 'emp_lop', lbl: 'LOP Days (Mo)', val: sm.lopDays, cls: sm.lopDays > 0 ? 'bad' : 'ok' }
     ];
-    matrixHtml = `<div class="ent-matrix sec">${mRows.map(r => `<div class="ent-mcell"><span>${esc(r.lbl)}</span><b class="ent-mbadge ${r.cls}">${r.val}</b></div>`).join('')}</div>`;
+    matrixHtml = `<div class="ent-matrix sec">${mRows.map(r => `<button type="button" class="ent-mcell" onclick="openMatrixDetailModal('${esc(r.key)}')"><span>${esc(r.lbl)}</span><span class="ent-mright"><b class="ent-mbadge ${r.cls}">${r.val}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>`).join('')}</div>`;
   } else {
     const allCoEmps = co.emps.filter(e => ids.includes(e.id));
     const inactiveCnt = allCoEmps.filter(e => e.status === 'Exited' || e.banned).length;
@@ -236,20 +246,20 @@ function dash() {
     const activeDepts = co.depts.filter(d => !d.archived).length;
     const activeShifts = co.shifts.length;
     const mRows = [
-      { lbl: 'Active Employees', val: actEmps.length, cls: 'ok' },
-      { lbl: 'Inactive / Exited', val: inactiveCnt, cls: inactiveCnt > 0 ? 'bad' : 'navy' },
-      { lbl: 'Managers & GMs', val: mgrCnt, cls: 'navy' },
-      { lbl: 'HR Admins', val: hrCnt, cls: 'ok' },
-      { lbl: 'Accounts / Finance', val: finCnt, cls: 'ok' },
-      { lbl: 'On Leave Today', val: onLeaveToday, cls: onLeaveToday > 0 ? 'warn' : 'ok' },
-      { lbl: 'Checked-In Today', val: presentToday, cls: 'ok' },
-      { lbl: 'Not Checked-In', val: notCheckedIn, cls: notCheckedIn > 0 ? 'bad' : 'ok' },
-      { lbl: 'On WFH / OD', val: onWfhOd, cls: 'navy' },
-      { lbl: 'Departments', val: activeDepts, cls: 'ok' },
-      { lbl: 'Active Shifts', val: activeShifts, cls: 'navy' },
-      { lbl: 'Open Tickets', val: openTix, cls: openTix > 0 ? 'bad' : 'ok' }
+      { key: 'active', lbl: 'Active Employees', val: actEmps.length, cls: 'ok' },
+      { key: 'inactive', lbl: 'Inactive / Exited', val: inactiveCnt, cls: inactiveCnt > 0 ? 'bad' : 'navy' },
+      { key: 'managers', lbl: 'Managers & GMs', val: mgrCnt, cls: 'navy' },
+      { key: 'hr', lbl: 'HR Admins', val: hrCnt, cls: 'ok' },
+      { key: 'finance', lbl: 'Accounts / Finance', val: finCnt, cls: 'ok' },
+      { key: 'leave_today', lbl: 'On Leave Today', val: onLeaveToday, cls: onLeaveToday > 0 ? 'warn' : 'ok' },
+      { key: 'checked_in', lbl: 'Checked-In Today', val: presentToday, cls: 'ok' },
+      { key: 'not_checked_in', lbl: 'Not Checked-In', val: notCheckedIn, cls: notCheckedIn > 0 ? 'bad' : 'ok' },
+      { key: 'wfh_od', lbl: 'On WFH / OD', val: onWfhOd, cls: 'navy' },
+      { key: 'depts', lbl: 'Departments', val: activeDepts, cls: 'ok' },
+      { key: 'shifts', lbl: 'Active Shifts', val: activeShifts, cls: 'navy' },
+      { key: 'tickets', lbl: 'Open Tickets', val: openTix, cls: openTix > 0 ? 'bad' : 'ok' }
     ];
-    matrixHtml = `<div class="ent-matrix sec">${mRows.map(r => `<div class="ent-mcell"><span>${esc(r.lbl)}</span><b class="ent-mbadge ${r.cls}">${r.val}</b></div>`).join('')}</div>`;
+    matrixHtml = `<div class="ent-matrix sec">${mRows.map(r => `<button type="button" class="ent-mcell" onclick="openMatrixDetailModal('${r.key}')"><span>${esc(r.lbl)}</span><span class="ent-mright"><b class="ent-mbadge ${r.cls}">${r.val}</b><span class="ent-mchev" aria-hidden="true">&rsaquo;</span></span></button>`).join('')}</div>`;
   }
 
   // Enterprise Vector Module Launcher Grid (clean corporate themed icons — zero pink)
@@ -271,6 +281,239 @@ function dash() {
   ${launcherHtml}
   <div class="${deptBlock ? 'grid-2' : ''} sec">${deptBlock}${annBlock}</div>
   ${qa.length ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
+}
+
+function openMatrixDetailModal(key) {
+  const co = curCo(); if (!co) return;
+  const ids = visibleEmpIds(co);
+  const me = curEmp();
+  const today = todayLocal();
+  const ym = monthLocal();
+  const allCoEmps = co.emps.filter(e => ids.includes(e.id));
+  const actEmps = allCoEmps.filter(e => e.status !== 'Exited');
+  const canBulk = canBulkManageAtt(co);
+
+  let title = 'Details', subtitle = '', bodyHtml = '', footerBtns = '';
+  let searchPlaceholder = '';
+  let rawRows = [];
+
+  const empRow = (e, metaHtml, badgeHtml, actionHtml = '') => ({
+    searchTxt: `${e.name} ${e.code} ${empDeptName(co, e)} ${e.des || ''} ${e.role || ''}`.toLowerCase(),
+    html: `<div class="mx-row">
+      <button type="button" class="mx-row-main" onclick="closeM();openEmpProfileModal('${co.id}','${e.id}')">
+        <span class="av sm">${esc(initials(e.name))}</span>
+        <span class="mx-row-txt"><b>${esc(e.name)}</b> <span class="code-tag">${esc(e.code)}</span><br><span class="mu xs-t">${metaHtml}</span></span>
+      </button>
+      <div class="mx-row-r">${badgeHtml}${actionHtml}</div>
+    </div>`
+  });
+
+  if (key.startsWith('emp_leave:') && me) {
+    const code = key.slice('emp_leave:'.length);
+    const pol = getLeavePolicy(co, code);
+    const b = getLeaveBalanceObj(co, me.id, code);
+    title = `${pol?.name || code} Balance`;
+    subtitle = `${esc(me.name)} (${esc(me.code)}) · Policy code ${esc(code)}`;
+    bodyHtml = `<div class="ent-matrix mb12">
+      <div class="ent-mcell"><span>Opening / Quota</span><b class="ent-mbadge navy">${b.opening ?? b.entitled ?? 0}</b></div>
+      <div class="ent-mcell"><span>Used (Approved)</span><b class="ent-mbadge warn">${b.used ?? 0}</b></div>
+      <div class="ent-mcell"><span>Pending Approval</span><b class="ent-mbadge ${b.pending > 0 ? 'bad' : 'navy'}">${b.pending ?? 0}</b></div>
+      <div class="ent-mcell"><span>Available Now</span><b class="ent-mbadge ok">${b.available ?? 0}</b></div>
+    </div>
+    <div class="mu sm-t">${pol?.paid === false ? 'Unpaid leave policy.' : 'Paid leave policy.'}${pol?.maxConsec ? ` Max consecutive: ${pol.maxConsec} day(s).` : ''}</div>`;
+    footerBtns = `<button type="button" class="b g" onclick="closeM();lvSubTab='bal';go('lv')">View Leave Ledger</button><button type="button" class="b pri" onclick="closeM();openApplyLeaveModal()">Apply Leave</button>`;
+  } else if ((key === 'emp_present' || key === 'emp_late' || key === 'emp_lop') && me) {
+    const sm = monthlyMuster(co, me.id, ym);
+    title = key === 'emp_present' ? 'Days Present This Month' : key === 'emp_late' ? 'Late Marks This Month' : 'LOP Days This Month';
+    subtitle = `${esc(me.name)} · ${monthLabel(ym)}`;
+    const dim = daysIn(ym);
+    for (let d = 1; d <= dim; d++) {
+      const iso = `${ym}-${pad2(d)}`;
+      if (iso > today && key !== 'emp_present') continue;
+      const st = attStatusFor(co, me, iso);
+      const rec = co.att[`${me.id}|${iso}`];
+      const match = key === 'emp_present'
+        ? ['P', 'WFH', 'OD', 'H'].includes(st)
+        : key === 'emp_late'
+          ? !!rec?.late
+          : st === 'A';
+      if (!match) continue;
+      const sh = empShiftForDate(co, me, iso);
+      rawRows.push({
+        searchTxt: `${iso} ${st} ${sh.code}`.toLowerCase(),
+        html: `<div class="mx-row">
+          <button type="button" class="mx-row-main" onclick="closeM();attEmpId='${me.id}';attMonth='${ym}';attSubTab='cal';go('att')">
+            <span class="code-tag">${esc(sh.code)}</span>
+            <span class="mx-row-txt"><b>${dateLabel(iso)}</b><br><span class="mu xs-t">${rec?.in ? `In ${esc(rec.in)}${rec.out ? ' · Out ' + esc(rec.out) : ''}` : 'No punch recorded'}${rec?.source ? ` · ${esc(rec.source)}` : ''}</span></span>
+          </button>
+          <div class="mx-row-r">${rec?.late ? `<span class="pill warn">Late ${rec.lateMin}m</span>` : `<span class="pill ${esc(st)}">${esc(ATT_MAP[st]?.code || st)}</span>`}</div>
+        </div>`
+      });
+    }
+    bodyHtml = `<div class="callout info mb12">${ic('att')}<div>Present: <b>${sm.totalPresent}d</b> &middot; Late: <b>${sm.late}</b> &middot; LOP: <b>${sm.lopDays}d</b> &middot; Leave: <b>${sm.L}d</b></div></div>`;
+    footerBtns = `<button type="button" class="b g" onclick="closeM();openBulkCalendarActionModal('att','${today}','${today}',['${me.id}'])">Manual In/Out (From &rarr; To)</button><button type="button" class="b pri" onclick="closeM();attEmpId='${me.id}';attMonth='${ym}';attSubTab='cal';go('att')">Open Calendar</button>`;
+  } else if (key === 'active') {
+    title = 'Active Employees';
+    subtitle = `${actEmps.length} active workforce record(s)`;
+    searchPlaceholder = 'Filter by name, ID, department, role...';
+    rawRows = actEmps.map(e => {
+      const st = attStatusFor(co, e, today);
+      return empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.des || e.role)}`, `<span class="pill ${esc(st || 'Active')}">${esc(ATT_MAP[st]?.code || e.status)}</span>`);
+    });
+    footerBtns = `${canModule('emp', co) && canPerm('editEmp', co) ? `<button type="button" class="b g" onclick="closeM();openEmpFormModal('${co.id}')">${ic('plus')} Add Employee</button>` : ''}<button type="button" class="b pri" onclick="closeM();empDeptFilter='All';empRoleFilter='All';empStatusFilter='Active';go('emp')">Open Directory</button>`;
+  } else if (key === 'inactive') {
+    const list = allCoEmps.filter(e => e.status === 'Exited' || e.banned);
+    title = 'Inactive / Exited Staff';
+    subtitle = `${list.length} record(s)`;
+    searchPlaceholder = 'Filter exited or suspended staff...';
+    rawRows = list.map(e => empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.des || '')}${e.exitDate ? ` · Exit ${dateLabel(e.exitDate)}` : ''}`, `<span class="pill ${e.banned ? 'Banned' : 'Exited'}">${e.banned ? 'Suspended' : 'Exited'}</span>`));
+    footerBtns = `${canModule('exit', co) ? `<button type="button" class="b g" onclick="closeM();go('exit')">Separations &amp; FnF</button>` : ''}<button type="button" class="b pri" onclick="closeM();empDeptFilter='All';empRoleFilter='All';empStatusFilter='Inactive';go('emp')">View in Directory</button>`;
+  } else if (key === 'managers') {
+    const list = actEmps.filter(e => ['Manager', 'General Manager', 'Upper Authority'].includes(e.role));
+    title = 'Managers, GMs &amp; Authorities';
+    subtitle = `${list.length} reporting leader(s)`;
+    searchPlaceholder = 'Filter managers...';
+    rawRows = list.map(e => {
+      const directs = actEmps.filter(x => x.mgrId === e.id).length;
+      return empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.des || '')} · ${directs} direct report(s)`, `<span class="tag">${esc(e.role)}</span>`);
+    });
+    footerBtns = `${canModule('org', co) ? `<button type="button" class="b g" onclick="closeM();orgSubTab='chart';go('org')">Open Org Chart</button>` : ''}<button type="button" class="b pri" onclick="closeM();empDeptFilter='All';empRoleFilter='Managers';empStatusFilter='Active';go('emp')">View in Directory</button>`;
+  } else if (key === 'hr') {
+    const hrEmps = actEmps.filter(e => e.role === 'HR Admin');
+    const hrUsers = (co.users || []).filter(u => u.role === 'HR Admin');
+    title = 'HR Admins';
+    subtitle = `${hrEmps.length + hrUsers.length} HR Admin account(s)`;
+    rawRows = [
+      ...hrEmps.map(e => empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.email)}`, `<span class="pill ok">Employee</span>`)),
+      ...hrUsers.map(u => ({
+        searchTxt: `${u.name} ${u.loginId || u.email} hr admin`.toLowerCase(),
+        html: `<div class="mx-row"><button type="button" class="mx-row-main" onclick="closeM();go('usr')"><span class="av sm">${esc(initials(u.name))}</span><span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.loginId || 'ADMIN')}</span><br><span class="mu xs-t">${esc(u.email || '')} · Company Login</span></span></button><div class="mx-row-r"><span class="tag">HR Admin</span></div></div>`
+      }))
+    ];
+    footerBtns = `${canModule('usr', co) ? `<button type="button" class="b g" onclick="closeM();go('usr')">Users &amp; Access</button>` : ''}<button type="button" class="b pri" onclick="closeM();empDeptFilter='All';empRoleFilter='HR Admin';empStatusFilter='Active';go('emp')">View in Directory</button>`;
+  } else if (key === 'finance') {
+    const finEmps = actEmps.filter(e => e.role === 'Finance / Payroll Admin');
+    const finUsers = (co.users || []).filter(u => u.role === 'Finance / Payroll Admin');
+    title = 'Accounts / Finance';
+    subtitle = `${finEmps.length + finUsers.length} Accounts &amp; Payroll account(s)`;
+    rawRows = [
+      ...finEmps.map(e => empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.email)}`, `<span class="pill ok">Employee</span>`)),
+      ...finUsers.map(u => ({
+        searchTxt: `${u.name} ${u.loginId || u.email} finance accounts`.toLowerCase(),
+        html: `<div class="mx-row"><button type="button" class="mx-row-main" onclick="closeM();go('usr')"><span class="av sm">${esc(initials(u.name))}</span><span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.loginId || 'FIN')}</span><br><span class="mu xs-t">${esc(u.email || '')} · Company Login</span></span></button><div class="mx-row-r"><span class="tag">Accounts</span></div></div>`
+      }))
+    ];
+    footerBtns = `${typeof canManageLoans === 'function' && canManageLoans(co) ? `<button type="button" class="b g" onclick="closeM();go('loans')">Staff Loans</button>` : ''}${canModule('pay', co) ? `<button type="button" class="b g" onclick="closeM();go('pay')">Payroll</button>` : ''}${canModule('usr', co) ? `<button type="button" class="b pri" onclick="closeM();go('usr')">Users &amp; Access</button>` : ''}`;
+  } else if (key === 'leave_today') {
+    const list = actEmps.filter(e => attStatusFor(co, e, today) === 'L');
+    title = 'On Leave Today';
+    subtitle = `${dateLabel(today)} · ${list.length} employee(s)`;
+    rawRows = list.map(e => {
+      const lv = (co.leaves || []).find(l => l.empId === e.id && l.status === 'Approved' && l.from <= today && l.to >= today);
+      return empRow(e, `${esc(empDeptName(co, e))}${lv ? ` · ${esc(lv.policyCode)} (${dateLabel(lv.from)}–${dateLabel(lv.to)})` : ''}`, `<span class="pill warn">On Leave</span>`, `<button type="button" class="b g sm" onclick="closeM();attEmpId='${e.id}';attSubTab='cal';go('att')">Calendar</button>`);
+    });
+    footerBtns = `${canModule('lv', co) ? `<button type="button" class="b g" onclick="closeM();lvSubTab='reqs';go('lv')">Leave Requests</button>` : ''}<button type="button" class="b pri" onclick="closeM();attSubTab='cal';go('att')">Open Attendance</button>`;
+  } else if (key === 'checked_in' || key === 'wfh_od') {
+    const list = actEmps.filter(e => (key === 'wfh_od' ? ['WFH', 'OD'] : ['P', 'WFH', 'OD', 'H']).includes(attStatusFor(co, e, today)));
+    title = key === 'wfh_od' ? 'On WFH / OD Today' : 'Checked-In Today';
+    subtitle = `${dateLabel(today)} · ${list.length} employee(s)`;
+    searchPlaceholder = 'Filter by name, shift, source...';
+    rawRows = list.map(e => {
+      const st = attStatusFor(co, e, today);
+      const rec = co.att[`${e.id}|${today}`] || {};
+      const sh = empShiftForDate(co, e, today);
+      return empRow(e, `${esc(empDeptName(co, e))} · Shift ${esc(sh.code)}${rec.in ? ` · In ${esc(rec.in)}${rec.out ? '–' + esc(rec.out) : ''}` : ''}${rec.source ? ` · ${esc(rec.source)}` : ''}`, `<span class="pill ${rec.late ? 'warn' : 'ok'}">${esc(st)}${rec.late ? ` L+${rec.lateMin}m` : ''}</span>`, `<button type="button" class="b g sm" onclick="closeM();attEmpId='${e.id}';attSubTab='cal';go('att')">Calendar</button>`);
+    });
+    footerBtns = `${canBulk && canModule('att', co) ? `<button type="button" class="b g" onclick="closeM();openBulkCalendarActionModal('att','${today}','${today}',[])">Bulk Manual Entry</button>` : ''}<button type="button" class="b pri" onclick="closeM();attSubTab='cal';go('att')">Open Attendance</button>`;
+  } else if (key === 'not_checked_in') {
+    const list = actEmps.filter(e => !['P', 'WFH', 'OD', 'H', 'L'].includes(attStatusFor(co, e, today)));
+    const missIds = JSON.stringify(list.map(e => e.id)).replace(/"/g, '&quot;');
+    title = 'Not Checked-In Today';
+    subtitle = `${dateLabel(today)} · ${list.length} employee(s) without biometric or manual punch`;
+    searchPlaceholder = 'Filter missing staff...';
+    rawRows = list.map(e => {
+      const sh = empShiftForDate(co, e, today);
+      const actBtn = canBulk && canModule('att', co)
+        ? `<button type="button" class="b pri sm" onclick="closeM();openBulkCalendarActionModal('att','${today}','${today}',['${e.id}'])">Manual Punch</button>`
+        : `<button type="button" class="b g sm" onclick="closeM();attEmpId='${e.id}';attSubTab='cal';go('att')">View</button>`;
+      return empRow(e, `${esc(empDeptName(co, e))} · Shift ${esc(sh.code)} (${esc(sh.start)}–${esc(sh.end)})`, `<span class="pill bad">Missing</span>`, actBtn);
+    });
+    footerBtns = `${canBulk && list.length && canModule('att', co) ? `<button type="button" class="b pri" onclick="closeM();openBulkCalendarActionModal('att','${today}','${today}',${missIds})">Bulk Manual Punch (From &rarr; To)</button>` : ''}<button type="button" class="b g" onclick="closeM();attSubTab='cal';go('att')">Open Attendance</button>`;
+  } else if (key === 'depts') {
+    const depts = co.depts.filter(d => !d.archived);
+    title = 'Departments';
+    subtitle = `${depts.length} active department(s)`;
+    searchPlaceholder = 'Filter departments...';
+    rawRows = depts.map(d => {
+      const cnt = actEmps.filter(e => e.deptId === d.id).length;
+      const gm = d.gmEmpId ? getEmp(co, d.gmEmpId) : null;
+      return {
+        searchTxt: `${d.name} ${d.code} ${gm?.name || ''}`.toLowerCase(),
+        html: `<div class="mx-row">
+          <button type="button" class="mx-row-main" onclick="closeM();empDeptFilter='${d.id}';empRoleFilter='All';empStatusFilter='Active';go('emp')">
+            <span class="code-tag">${esc(d.code)}</span>
+            <span class="mx-row-txt"><b>${esc(d.name)}</b><br><span class="mu xs-t">${gm ? `GM/HOD: ${esc(gm.name)}` : 'No GM assigned'} · ${(d.subs || []).length} sub-dept(s)</span></span>
+          </button>
+          <div class="mx-row-r"><span class="pill ok">${cnt} staff</span>${canPerm('manageOrg', co) ? `<button type="button" class="b g sm" onclick="closeM();openDeptModal('${co.id}','${d.id}')">Edit</button>` : ''}</div>
+        </div>`
+      };
+    });
+    footerBtns = `${canModule('org', co) ? `<button type="button" class="b pri" onclick="closeM();orgSubTab='depts';go('org')">Open Org Chart</button>` : ''}`;
+  } else if (key === 'shifts') {
+    const shifts = co.shifts || [];
+    title = 'Active Shift Codes';
+    subtitle = `${shifts.length} shift definition(s)`;
+    rawRows = shifts.map(s => {
+      const cnt = actEmps.filter(e => e.shiftId === s.id).length;
+      return {
+        searchTxt: `${s.code} ${s.name}`.toLowerCase(),
+        html: `<div class="mx-row">
+          <button type="button" class="mx-row-main" onclick="closeM();openShiftModal('${co.id}','${s.id}')">
+            <span class="code-tag" style="background:${s.color || '#2563EB'}18;color:${s.color || '#2563EB'}">${esc(s.code)}</span>
+            <span class="mx-row-txt"><b>${esc(s.name)}</b><br><span class="mu xs-t mono">${esc(s.start)}–${esc(s.end)}</span> <span class="mu xs-t">· ${s.grace || 0}m grace · ${s.breakMin || 0}m break</span></span>
+          </button>
+          <div class="mx-row-r"><span class="pill navy">${cnt} staff</span></div>
+        </div>`
+      };
+    });
+    footerBtns = `${canModule('shifts', co) ? `<button type="button" class="b pri" onclick="closeM();shiftSubTab='codes';go('shifts')">Open Shift Management</button>` : ''}`;
+  } else if (key === 'tickets') {
+    const tix = (co.tickets || []).filter(t => t.status === 'Open' && (canPerm('resolveTix', co) || ids.includes(t.empId)));
+    title = 'Open Helpdesk Tickets';
+    subtitle = `${tix.length} unresolved ticket(s)`;
+    rawRows = tix.map(t => {
+      const emp = getEmp(co, t.empId);
+      return {
+        searchTxt: `${t.subject || ''} ${t.category || ''} ${emp?.name || ''}`.toLowerCase(),
+        html: `<div class="mx-row">
+          <button type="button" class="mx-row-main" onclick="closeM();go('desk')">
+            <span class="code-tag">${esc(t.category || 'HR')}</span>
+            <span class="mx-row-txt"><b>${esc(t.subject || 'Ticket')}</b><br><span class="mu xs-t">${esc(emp?.name || '—')} · ${esc(t.createdAt || '')}</span></span>
+          </button>
+          <div class="mx-row-r"><span class="pill ${t.priority === 'High' ? 'bad' : 'warn'}">${esc(t.priority || 'Open')}</span></div>
+        </div>`
+      };
+    });
+    footerBtns = `${canModule('desk', co) ? `<button type="button" class="b pri" onclick="closeM();go('desk')">Open Helpdesk</button>` : ''}`;
+  }
+
+  const listHtml = rawRows.length
+    ? `${searchPlaceholder && rawRows.length > 4 ? `<input id="mx_q" class="mx-search mb8" placeholder="${esc(searchPlaceholder)}">` : ''}<div class="mx-list" id="mx_list">${rawRows.map(r => `<div class="mx-item" data-txt="${esc(r.searchTxt)}">${r.html}</div>`).join('')}</div>`
+    : (bodyHtml ? '' : `<div class="empty" style="padding:26px 12px"><b>No matching records right now</b><p class="mu sm-t">Use the button below to jump to the full section.</p></div>`);
+
+  const m = modal(`<div class="mhd"><div><h3>${title}</h3><div class="mu sm-t">${subtitle}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${bodyHtml}${listHtml}
+    <div class="mft"><button type="button" class="b g" onclick="closeM()">Close</button>${footerBtns}</div>`, 'lg');
+
+  const qInp = m.querySelector('#mx_q');
+  if (qInp) {
+    qInp.addEventListener('input', () => {
+      const q = qInp.value.trim().toLowerCase();
+      m.querySelectorAll('.mx-item').forEach(el => {
+        el.style.display = (!q || (el.dataset.txt || '').includes(q)) ? '' : 'none';
+      });
+    });
+  }
 }
 
 /* Navigation Definitions */

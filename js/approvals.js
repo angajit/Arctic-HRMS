@@ -1,7 +1,13 @@
 /* ===== Arctic HRMS — Universal Approvals Inbox, Review Detail & Workflow Matrix ===== */
 'use strict';
 
-let apprSubTab = 'inbox';
+let apprSubTab = 'inbox', apprKindFilter = 'ALL';
+
+function openApprovalsFiltered(kind = 'ALL', subTab = 'inbox') {
+  apprKindFilter = kind || 'ALL';
+  apprSubTab = subTab || 'inbox';
+  go('appr');
+}
 
 function collectAllApprovalItems(co) {
   if (!co) return [];
@@ -40,6 +46,7 @@ function apprV() {
   if (!co) return '';
   const all = collectAllApprovalItems(co);
   const me = curEmp();
+  const byKind = arr => apprKindFilter === 'ALL' ? arr : arr.filter(x => x.kind === apprKindFilter);
   const actionQueue = all.filter(x => {
     if (x.status !== 'Pending') return false;
     if (x.kind === 'loan') return typeof canManageLoans === 'function' && canManageLoans(co);
@@ -48,7 +55,12 @@ function apprV() {
   const mySubmitted = me ? all.filter(x => x.empId === me.id) : [];
   const history = all.filter(x => x.status !== 'Pending' && (isSA() || canPerm('viewAudit', co) || visibleEmpIds(co).includes(x.empId)));
 
-  const list = apprSubTab === 'inbox' ? actionQueue : apprSubTab === 'mine' ? mySubmitted : history;
+  const baseList = apprSubTab === 'inbox' ? actionQueue : apprSubTab === 'mine' ? mySubmitted : history;
+  const list = byKind(baseList);
+  const kindLabels = { leave: 'Leave', regularization: 'Attendance Fix', shiftChange: 'Shift Change', expense: 'Expense Claim', loan: 'Staff Loan', salaryRevision: 'Salary Revision' };
+  const filterBar = apprSubTab !== 'rules' ? `<div class="filter-pill-bar mb12">
+    ${[['ALL', 'All Types'], ['leave', 'Leave'], ['regularization', 'Attendance'], ['shiftChange', 'Shift'], ['expense', 'Expenses'], ['salaryRevision', 'Salary'], ...(typeof canManageLoans === 'function' && canManageLoans(co) ? [['loan', 'Loans']] : [])].map(([k, l]) => `<button type="button" class="fp-chip ${apprKindFilter === k ? 'on' : ''}" onclick="apprKindFilter='${k}';render()">${esc(l)}</button>`).join('')}
+  </div>` : '';
 
   return `<div class="top">
     <div><h2>Approvals Inbox</h2><div class="sub">Central review & decision queue wired to your company's reporting hierarchy</div></div>
@@ -59,6 +71,7 @@ function apprV() {
     <button class="${apprSubTab === 'hist' ? 'on' : ''}" onclick="apprSubTab='hist';render()">${ic('log')} Completed (${history.length})</button>
     ${canPerm('editCompany', co) || isSA() ? `<button class="${apprSubTab === 'rules' ? 'on' : ''}" onclick="apprSubTab='rules';render()">${ic('settings')} Workflow Matrix</button>` : ''}
   </div>
+  ${filterBar}
   ${apprSubTab === 'rules' ? approvalRulesHtml(co) : `<div class="card flush">
     ${list.length ? `<div class="tw"><table>
       <thead><tr><th>Type</th><th>Employee</th><th>Details</th><th>Current Stage</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
@@ -75,7 +88,7 @@ function apprV() {
           <td class="n"><button class="b ${apprSubTab === 'inbox' ? 'pri' : 'g'} sm" onclick="openApprovalDetail('${x.kind}','${x.id}')">${apprSubTab === 'inbox' ? 'Review & Act' : 'View Details'}</button></td>
         </tr>`;
       }).join('')}</tbody>
-    </table></div>` : `<div class="empty"><b>${apprSubTab === 'inbox' ? 'No pending approvals.' : 'No records yet'}</b><p>${apprSubTab === 'inbox' ? 'No pending requests are currently waiting for your approval.' : 'Submitted requests and decisions will appear here.'}</p></div>`}
+    </table></div>` : `<div class="empty"><b>${apprKindFilter !== 'ALL' ? `No ${esc(kindLabels[apprKindFilter] || '')} requests here` : (apprSubTab === 'inbox' ? 'No pending approvals.' : 'No records yet')}</b><p>${apprKindFilter !== 'ALL' ? 'Try switching to "All Types" above to view other queues.' : (apprSubTab === 'inbox' ? 'No pending requests are currently waiting for your approval.' : 'Submitted requests and decisions will appear here.')}</p></div>`}
   </div>`}`;
 }
 
