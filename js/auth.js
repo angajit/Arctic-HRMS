@@ -295,6 +295,9 @@ function canActOnStep(co, req, kind) {
   if (meEmp && step.assigneeIds.includes(meEmp.id)) return true;
   if (meUser && step.assigneeIds.includes('u:' + meUser.id)) return true;
 
+  // Loans are strictly handled by Accounts / Finance Department
+  if (kind === 'loan') return typeof canManageLoans === 'function' && canManageLoans(co);
+
   // Fallback by permission/role matching the step level
   const rk = currentRoleKey();
   if (rk === 'coAdmin') return true;

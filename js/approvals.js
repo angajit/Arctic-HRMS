@@ -47,19 +47,24 @@ function apprV() {
   const all = collectAllApprovalItems(co);
   const me = curEmp();
   const byKind = arr => apprKindFilter === 'ALL' ? arr : arr.filter(x => x.kind === apprKindFilter);
+  const isAcct = typeof canManageLoans === 'function' && canManageLoans(co);
   const actionQueue = all.filter(x => {
     if (x.status !== 'Pending') return false;
-    if (x.kind === 'loan') return typeof canManageLoans === 'function' && canManageLoans(co);
+    if (x.kind === 'loan') return isAcct;
     return canActOnStep(co, x.req, x.kind);
   });
   const mySubmitted = me ? all.filter(x => x.empId === me.id) : [];
-  const history = all.filter(x => x.status !== 'Pending' && (isSA() || canPerm('viewAudit', co) || visibleEmpIds(co).includes(x.empId)));
+  const history = all.filter(x => {
+    if (x.status === 'Pending') return false;
+    if (x.kind === 'loan') return isAcct || (me && x.empId === me.id);
+    return isSA() || canPerm('viewAudit', co) || visibleEmpIds(co).includes(x.empId);
+  });
 
   const baseList = apprSubTab === 'inbox' ? actionQueue : apprSubTab === 'mine' ? mySubmitted : history;
   const list = byKind(baseList);
   const kindLabels = { leave: 'Leave', regularization: 'Attendance Fix', shiftChange: 'Shift Change', expense: 'Expense Claim', loan: 'Staff Loan', salaryRevision: 'Salary Revision' };
   const filterBar = apprSubTab !== 'rules' ? `<div class="filter-pill-bar mb12">
-    ${[['ALL', 'All Types'], ['leave', 'Leave'], ['regularization', 'Attendance'], ['shiftChange', 'Shift'], ['expense', 'Expenses'], ['salaryRevision', 'Salary'], ...(typeof canManageLoans === 'function' && canManageLoans(co) ? [['loan', 'Loans']] : [])].map(([k, l]) => `<button type="button" class="fp-chip ${apprKindFilter === k ? 'on' : ''}" onclick="apprKindFilter='${k}';render()">${esc(l)}</button>`).join('')}
+    ${[['ALL', 'All Types'], ['leave', 'Leave'], ['regularization', 'Attendance'], ['shiftChange', 'Shift'], ['expense', 'Expenses'], ['salaryRevision', 'Salary'], ...(isAcct ? [['loan', 'Loans']] : [])].map(([k, l]) => `<button type="button" class="fp-chip ${apprKindFilter === k ? 'on' : ''}" onclick="apprKindFilter='${k}';render()">${esc(l)}</button>`).join('')}
   </div>` : '';
 
   return `<div class="top">

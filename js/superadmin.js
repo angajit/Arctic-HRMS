@@ -45,7 +45,7 @@ function openSAMatrixDetailModal(key) {
     rows = list.map(({ co, u }) => `<div class="mx-row">
       <button type="button" class="mx-row-main" onclick="closeM();openSACompanyDetail('${co.id}','admins')">
         <span class="av sm">${esc(initials(u.name))}</span>
-        <span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.loginId || 'ADMIN')}</span><br><span class="mu xs-t">${esc(co.name)} · ${esc(u.role)}</span></span>
+        <span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.username || u.loginId || 'ADMIN')}</span><br><span class="mu xs-t">${esc(co.name)} · ${esc(u.role)}</span></span>
       </button>
       <div class="mx-row-r"><span class="pill ${u.banned ? 'bad' : 'ok'}">${u.banned ? 'Suspended' : 'Active'}</span></div>
     </div>`);

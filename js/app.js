@@ -204,24 +204,28 @@ function dash() {
     const pReg = allApprItems.filter(x => x.kind === 'regularization' && x.status === 'Pending' && canActOnStep(co, x.req, 'regularization')).length;
     const pExp = allApprItems.filter(x => x.kind === 'expense' && x.status === 'Pending' && canActOnStep(co, x.req, 'expense')).length;
     const pSal = allApprItems.filter(x => x.kind === 'salaryRevision' && x.status === 'Pending' && canActOnStep(co, x.req, 'salaryRevision')).length;
-    const pLoans = (typeof canManageLoans === 'function' && canManageLoans(co))
+    const isAcctLoans = typeof canManageLoans === 'function' && canManageLoans(co);
+    const pLoans = isAcctLoans
       ? (co.loans || []).filter(l => ['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(l.status)).length
       : null;
     const pendChips = [
-      { lbl: 'Leave Approvals', cnt: pLeaves, fn: "openApprovalsFiltered('leave','inbox')" },
-      { lbl: 'Attendance Reg.', cnt: pReg, fn: "openApprovalsFiltered('regularization','inbox')" },
-      { lbl: 'Expense Claims', cnt: pExp, fn: "openApprovalsFiltered('expense','inbox')" },
-      { lbl: 'Salary Revisions', cnt: pSal, fn: "openApprovalsFiltered('salaryRevision','inbox')" },
+      ...((canPerm('approveLv', co) || pLeaves > 0) ? [{ lbl: 'Leave Approvals', cnt: pLeaves, fn: "openApprovalsFiltered('leave','inbox')" }] : []),
+      ...((canPerm('approveReg', co) || pReg > 0) ? [{ lbl: 'Attendance Reg.', cnt: pReg, fn: "openApprovalsFiltered('regularization','inbox')" }] : []),
+      ...((canPerm('approveExp', co) || pExp > 0) ? [{ lbl: 'Expense Claims', cnt: pExp, fn: "openApprovalsFiltered('expense','inbox')" }] : []),
+      ...((canPerm('approvePayroll', co) || canPerm('viewSal', co) || pSal > 0) ? [{ lbl: 'Salary Revisions', cnt: pSal, fn: "openApprovalsFiltered('salaryRevision','inbox')" }] : []),
       ...(pLoans !== null ? [{ lbl: 'Staff Loans', cnt: pLoans, fn: "go('loans')" }] : [])
     ];
-    pendingFrameHtml = `<div class="ent-frame sec">
-      <div class="ent-frame-title">PENDING FOR APPROVAL</div>
-      <div class="ent-frame-row">${pendChips.map(ch => `<button type="button" class="ent-pchip" onclick="${ch.fn}"><span>${esc(ch.lbl)}</span><span class="ent-chev">&raquo;</span><span class="ent-cnt ${ch.cnt > 0 ? 'bad' : 'ok'}">${ch.cnt}</span></button>`).join('')}</div>
-    </div>`;
+    if (pendChips.length) {
+      pendingFrameHtml = `<div class="ent-frame sec">
+        <div class="ent-frame-title">PENDING FOR APPROVAL</div>
+        <div class="ent-frame-row">${pendChips.map(ch => `<button type="button" class="ent-pchip" onclick="${ch.fn}"><span>${esc(ch.lbl)}</span><span class="ent-chev">&raquo;</span><span class="ent-cnt ${ch.cnt > 0 ? 'bad' : 'ok'}">${ch.cnt}</span></button>`).join('')}</div>
+      </div>`;
+    }
   }
 
   // Dense 3-column live workforce / leave matrix box (EVERY row clickable & detailed)
   let matrixHtml = '';
+  const isOrgWide = isSA() || ['coAdmin', 'hr', 'fin', 'upper'].includes(currentRoleKey());
   if (isPureEmp) {
     const sm = monthlyMuster(co, me.id, ym);
     const balItems = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false).slice(0, 6).map(p => ({
@@ -246,11 +250,13 @@ function dash() {
     const activeDepts = co.depts.filter(d => !d.archived).length;
     const activeShifts = co.shifts.length;
     const mRows = [
-      { key: 'active', lbl: 'Active Employees', val: actEmps.length, cls: 'ok' },
+      { key: 'active', lbl: isOrgWide ? 'Active Employees' : 'My Team (Active)', val: actEmps.length, cls: 'ok' },
       { key: 'inactive', lbl: 'Inactive / Exited', val: inactiveCnt, cls: inactiveCnt > 0 ? 'bad' : 'navy' },
-      { key: 'managers', lbl: 'Managers & GMs', val: mgrCnt, cls: 'navy' },
-      { key: 'hr', lbl: 'HR Admins', val: hrCnt, cls: 'ok' },
-      { key: 'finance', lbl: 'Accounts / Finance', val: finCnt, cls: 'ok' },
+      ...(isOrgWide ? [
+        { key: 'managers', lbl: 'Managers & GMs', val: mgrCnt, cls: 'navy' },
+        { key: 'hr', lbl: 'HR Admins', val: hrCnt, cls: 'ok' },
+        { key: 'finance', lbl: 'Accounts / Finance', val: finCnt, cls: 'ok' }
+      ] : []),
       { key: 'leave_today', lbl: 'On Leave Today', val: onLeaveToday, cls: onLeaveToday > 0 ? 'warn' : 'ok' },
       { key: 'checked_in', lbl: 'Checked-In Today', val: presentToday, cls: 'ok' },
       { key: 'not_checked_in', lbl: 'Not Checked-In', val: notCheckedIn, cls: notCheckedIn > 0 ? 'bad' : 'ok' },
@@ -387,7 +393,7 @@ function openMatrixDetailModal(key) {
       ...hrEmps.map(e => empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.email)}`, `<span class="pill ok">Employee</span>`)),
       ...hrUsers.map(u => ({
         searchTxt: `${u.name} ${u.loginId || u.email} hr admin`.toLowerCase(),
-        html: `<div class="mx-row"><button type="button" class="mx-row-main" onclick="closeM();go('usr')"><span class="av sm">${esc(initials(u.name))}</span><span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.loginId || 'ADMIN')}</span><br><span class="mu xs-t">${esc(u.email || '')} · Company Login</span></span></button><div class="mx-row-r"><span class="tag">HR Admin</span></div></div>`
+        html: `<div class="mx-row"><button type="button" class="mx-row-main" onclick="closeM();go('usr')"><span class="av sm">${esc(initials(u.name))}</span><span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.username || u.loginId || 'ADMIN')}</span><br><span class="mu xs-t">${esc(u.email || '')} · Company Login</span></span></button><div class="mx-row-r"><span class="tag">HR Admin</span></div></div>`
       }))
     ];
     footerBtns = `${canModule('usr', co) ? `<button type="button" class="b g" onclick="closeM();go('usr')">Users &amp; Access</button>` : ''}<button type="button" class="b pri" onclick="closeM();empDeptFilter='All';empRoleFilter='HR Admin';empStatusFilter='Active';go('emp')">View in Directory</button>`;
@@ -399,8 +405,8 @@ function openMatrixDetailModal(key) {
     rawRows = [
       ...finEmps.map(e => empRow(e, `${esc(empDeptName(co, e))} · ${esc(e.email)}`, `<span class="pill ok">Employee</span>`)),
       ...finUsers.map(u => ({
-        searchTxt: `${u.name} ${u.loginId || u.email} finance accounts`.toLowerCase(),
-        html: `<div class="mx-row"><button type="button" class="mx-row-main" onclick="closeM();go('usr')"><span class="av sm">${esc(initials(u.name))}</span><span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.loginId || 'FIN')}</span><br><span class="mu xs-t">${esc(u.email || '')} · Company Login</span></span></button><div class="mx-row-r"><span class="tag">Accounts</span></div></div>`
+        searchTxt: `${u.name} ${u.username || u.loginId || u.email} finance accounts`.toLowerCase(),
+        html: `<div class="mx-row"><button type="button" class="mx-row-main" onclick="closeM();go('usr')"><span class="av sm">${esc(initials(u.name))}</span><span class="mx-row-txt"><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.username || u.loginId || 'FIN')}</span><br><span class="mu xs-t">${esc(u.email || '')} · Company Login</span></span></button><div class="mx-row-r"><span class="tag">Accounts</span></div></div>`
       }))
     ];
     footerBtns = `${typeof canManageLoans === 'function' && canManageLoans(co) ? `<button type="button" class="b g" onclick="closeM();go('loans')">Staff Loans</button>` : ''}${canModule('pay', co) ? `<button type="button" class="b g" onclick="closeM();go('pay')">Payroll</button>` : ''}${canModule('usr', co) ? `<button type="button" class="b pri" onclick="closeM();go('usr')">Users &amp; Access</button>` : ''}`;
@@ -446,7 +452,7 @@ function openMatrixDetailModal(key) {
     searchPlaceholder = 'Filter departments...';
     rawRows = depts.map(d => {
       const cnt = actEmps.filter(e => e.deptId === d.id).length;
-      const gm = d.gmEmpId ? getEmp(co, d.gmEmpId) : null;
+      const gm = d.gmId ? getEmp(co, d.gmId) : null;
       return {
         searchTxt: `${d.name} ${d.code} ${gm?.name || ''}`.toLowerCase(),
         html: `<div class="mx-row">
@@ -454,7 +460,7 @@ function openMatrixDetailModal(key) {
             <span class="code-tag">${esc(d.code)}</span>
             <span class="mx-row-txt"><b>${esc(d.name)}</b><br><span class="mu xs-t">${gm ? `GM/HOD: ${esc(gm.name)}` : 'No GM assigned'} · ${(d.subs || []).length} sub-dept(s)</span></span>
           </button>
-          <div class="mx-row-r"><span class="pill ok">${cnt} staff</span>${canPerm('manageOrg', co) ? `<button type="button" class="b g sm" onclick="closeM();openDeptModal('${co.id}','${d.id}')">Edit</button>` : ''}</div>
+          <div class="mx-row-r"><span class="pill ok">${cnt} staff</span>${canPerm('editOrg', co) ? `<button type="button" class="b g sm" onclick="closeM();openDeptModal('${co.id}','${d.id}')">Edit</button>` : ''}</div>
         </div>`
       };
     });

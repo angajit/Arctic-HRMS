@@ -309,17 +309,42 @@ function openEmpProfileModal(coId, empId) {
 }
 
 /* === USERS, ROLES & GRANULAR MODULE/PERMISSION ASSIGNMENT === */
+function roleVisibilitySummaryHtml() {
+  const rows = [
+    ['Super Admin', 'Separate Platform Console only (Orgs, Plans, Company Admins, Modules, Global Policies, Backups, Audit).', 'No client employee payroll/loan internals unless explicitly entered for support.'],
+    ['Company Admin', 'Full company setup, Org Chart, Access Control, Employees, Attendance, Shifts, Leaves, Payroll, Reports, Audit.', 'Staff Loan management & approvals (strictly Accounts / Finance department).'],
+    ['HR Admin', 'Onboarding, Employees, Org Chart, Documents/Letters/ID Cards, Attendance, Shifts, Leaves, Exits, Payroll edits, Notices.', 'Staff Loan review/sanction/disbursement (sees only own My Loans if employee).'],
+    ['Finance / Payroll Admin', 'Payroll Run/Approve/Disburse, NEFT, TDS, Reimbursements, FnF Payouts, Staff Loans (Full Queue, Limits, Disbursement, Rules).', 'Cannot edit company users/roles, org chart, or shift/leave policies.'],
+    ['Upper Authority', 'Org-wide oversight, Level-2/3 Approvals, Payroll Approval, Reports, Performance, Exits, Audit.', 'No user-role editing; Staff Loans restricted to Accounts (own My Loans only).'],
+    ['General Manager (GM)', 'Department-scoped staff, Attendance & Bulk Entry, Shifts, Leave/Reg/Expense Approvals, Performance, LMS, Dept Reports.', 'Other departments, Company Settings, Access Control, Staff Loans queue (own only).'],
+    ['Manager', 'Direct reportees & sub-dept team, Leave/Reg/Expense Approvals, Tasks, Goals.', 'Other teams, Company Payroll, HR/Finance admin lists, Access Control, Loan queue.'],
+    ['Employee', 'Self-service only: Own Attendance/Manual Punch, Leave, My Payslips & Tax, My Loans (with 6-mo rule), My Letters/ID, Expenses, Desk.', 'All other employees, Bulk Entry for staff, Approvals Inbox, Company Payroll, Admin Settings.']
+  ];
+  return `<div class="card flush sec">
+    <div class="card-hd" style="padding:14px 18px 0"><div><h3>Role Visibility Matrix</h3><div class="mu sm-t">Quick audit of what each user type can see vs what stays restricted by default.</div></div></div>
+    <div class="tw mt12"><table class="compact">
+      <thead><tr><th style="width:18%">User Type</th><th style="width:42%">Can See / Manage</th><th style="width:40%">Hidden / Restricted</th></tr></thead>
+      <tbody>${rows.map(([role, canSee, hidden]) => `<tr>
+        <td><b>${esc(role)}</b></td>
+        <td class="wrap sm-t">${esc(canSee)}</td>
+        <td class="wrap sm-t mu">${esc(hidden)}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+  </div>`;
+}
+
 function usrV() {
   const co = curCo(); if (!co) return '';
   return `<div class="top">
     <div><h2>Access Control</h2><div class="sub">Assign company admins, departmental users, and exact module/action permissions per user</div></div>
     <button class="b pri" onclick="openCoUserModal('${co.id}')">${ic('plus')} Add Company / Dept User</button>
   </div>
-  ${usersAccessHtml(co, canPerm('manageUsers', co) || isSA())}`;
+  ${usersAccessHtml(co, canPerm('manageUsers', co) || isSA())}
+  ${roleVisibilitySummaryHtml()}`;
 }
 
 function defaultModCheckedForRole(role, modKey) {
-  if (role === 'Company Admin') return true;
+  if (role === 'Company Admin') return modKey !== 'loans';
   if (modKey === 'dash') return true;
   if (role === 'Employee') return ['att', 'lv', 'tasks', 'pay', 'exp', 'loans', 'docs', 'perf', 'lms', 'assets', 'exit', 'desk'].includes(modKey);
   const rp = defaultRolePerms(role);
@@ -328,10 +353,10 @@ function defaultModCheckedForRole(role, modKey) {
     emp: rp.viewEmp || rp.editEmp, org: rp.viewOrg || rp.editOrg, docs: rp.manageDocs,
     att: rp.viewAtt || rp.editAtt, shifts: rp.manageShifts,
     lv: rp.approveLv || rp.adjustLv || rp.manageLvPolicy, tasks: rp.manageTasks,
-    appr: rp.approveLv || rp.approveReg || rp.approveExp || rp.manageLoans || rp.recommendLoan || rp.approvePayroll || rp.manageExits,
+    appr: rp.approveLv || rp.approveReg || rp.approveExp || rp.manageLoans || rp.approvePayroll || rp.manageExits,
     perf: rp.managePerf, lms: rp.manageLms,
     pay: rp.viewSal || rp.editPayroll || rp.approvePayroll || rp.disbursePayroll,
-    exp: rp.approveExp, loans: rp.manageLoans || rp.recommendLoan,
+    exp: rp.approveExp, loans: rp.manageLoans,
     assets: rp.manageAssets, exit: rp.manageExits,
     desk: rp.resolveTix || rp.postAnn, rep: rp.viewReports,
     usr: rp.manageUsers, co: rp.editCompany, log: rp.viewAudit

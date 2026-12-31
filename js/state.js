@@ -66,20 +66,32 @@ function minPwLen() {
   return Math.max(6, Math.min(20, Number(DB?.platform?.settings?.minPasswordLength) || 8));
 }
 
+function defaultLoanGradeRules() {
+  return [
+    { id: 'lr_l1', code: 'L1', post: 'Executive / Junior Staff / Associate', minGross: 0, maxGross: 20000, maxGrossMultiple: 2, maxSanctionPct: 75, maxTenureMonths: 12, maxEmiPct: 35, minServiceMonths: 6 },
+    { id: 'lr_l2', code: 'L2', post: 'Senior Executive / Officer', minGross: 20001, maxGross: 35000, maxGrossMultiple: 2.5, maxSanctionPct: 80, maxTenureMonths: 18, maxEmiPct: 35, minServiceMonths: 6 },
+    { id: 'lr_l3', code: 'L3', post: 'Supervisor / Team Lead / Coordinator', minGross: 35001, maxGross: 60000, maxGrossMultiple: 3, maxSanctionPct: 85, maxTenureMonths: 24, maxEmiPct: 40, minServiceMonths: 6 },
+    { id: 'lr_l4', code: 'L4', post: 'Manager / Senior Manager', minGross: 60001, maxGross: 100000, maxGrossMultiple: 4, maxSanctionPct: 85, maxTenureMonths: 36, maxEmiPct: 40, minServiceMonths: 6 },
+    { id: 'lr_l5', code: 'L5', post: 'General Manager / HOD / Upper Authority', minGross: 100001, maxGross: 99999999, maxGrossMultiple: 5, maxSanctionPct: 90, maxTenureMonths: 48, maxEmiPct: 45, minServiceMonths: 6 }
+  ];
+}
+
 function defaultLoanConfig() {
   return {
     enabled: true,
     defaultInterestPct: 0,
-    maxTenureMonths: 36,
-    maxSalaryMultiple: 6,
+    maxTenureMonths: 48,
+    maxSalaryMultiple: 5,
     maxEmiPctOfNet: 40,
-    minServiceMonths: 3,
+    minServiceMonths: 6,
+    blockProbation: true,
+    gradeRules: defaultLoanGradeRules(),
     preRejectReasons: [
-      'Insufficient service tenure / currently in probation',
+      'Provisional / Probation period — below 6 months minimum service',
+      'Requested amount exceeds post / pay scale sanctioned limit',
       'Proposed EMI exceeds safe salary deduction limit',
       'High absenteeism or recent LOP days observed',
       'Existing active loan / pending recovery balance',
-      'General Manager recommendation pending or declined',
       'Incomplete purpose or supporting justification',
       'Monthly loan disbursement budget exhausted'
     ]
@@ -92,7 +104,7 @@ function defaultApprovalsConfig() {
     regularization: { levels: ['mgr', 'gm'], allowSkipMissing: true, requireRemarksOnReject: true },
     shiftChange: { levels: ['mgr', 'gm', 'hr'], allowSkipMissing: true, requireRemarksOnReject: true },
     expense: { levels: ['mgr', 'gm', 'fin'], allowSkipMissing: true, requireRemarksOnReject: true },
-    loan: { levels: ['gm', 'fin'], allowSkipMissing: true, requireRemarksOnReject: true },
+    loan: { levels: ['fin'], allowSkipMissing: true, requireRemarksOnReject: true },
     payroll: { levels: ['fin', 'upper'], allowSkipMissing: true, requireRemarksOnReject: true },
     salaryRevision: { levels: ['hr', 'upper'], allowSkipMissing: true, requireRemarksOnReject: true }
   };
@@ -403,8 +415,16 @@ function ensureDB() {
     c.expenses = c.expenses || [];
     c.loans = c.loans || [];
     c.loanConfig = { ...defaultLoanConfig(), ...(c.loanConfig || {}) };
+    if (!Array.isArray(c.loanConfig.gradeRules) || !c.loanConfig.gradeRules.length) {
+      c.loanConfig.gradeRules = defaultLoanGradeRules();
+    }
+    if (typeof c.loanConfig.blockProbation !== 'boolean') c.loanConfig.blockProbation = true;
+    if (c.loanConfig.minServiceMonths === 3) c.loanConfig.minServiceMonths = 6;
     if (!Array.isArray(c.loanConfig.preRejectReasons) || !c.loanConfig.preRejectReasons.length) {
       c.loanConfig.preRejectReasons = defaultLoanConfig().preRejectReasons;
+    }
+    if (c.approvals?.loan && Array.isArray(c.approvals.loan.levels) && c.approvals.loan.levels.length === 2 && c.approvals.loan.levels[0] === 'gm' && c.approvals.loan.levels[1] === 'fin') {
+      c.approvals.loan.levels = ['fin'];
     }
     c.assetSeq = Number(c.assetSeq) || 0;
     c.letterSeq = Number(c.letterSeq) || 0;
