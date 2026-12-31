@@ -85,7 +85,10 @@ function canModule(modKey, co = curCo()) {
   const u = curUser();
   if (u) {
     if (u.moduleAccess && typeof u.moduleAccess[modKey] === 'boolean') return u.moduleAccess[modKey];
-    if (u.role === 'Company Admin') return true;
+    if (u.role === 'Company Admin') {
+      if (modKey === 'loans') return typeof canManageLoans === 'function' ? canManageLoans(co) : false;
+      return true;
+    }
     if (modKey === 'onboard') return canPerm('manageOnboard', co);
     if (modKey === 'emp') return canPerm('viewEmp', co) || canPerm('editEmp', co);
     if (modKey === 'org') return canPerm('viewOrg', co) || canPerm('editOrg', co);
@@ -94,12 +97,12 @@ function canModule(modKey, co = curCo()) {
     if (modKey === 'shifts') return canPerm('manageShifts', co);
     if (modKey === 'lv') return canPerm('approveLv', co) || canPerm('adjustLv', co) || canPerm('manageLvPolicy', co);
     if (modKey === 'tasks') return canPerm('manageTasks', co);
-    if (modKey === 'appr') return canPerm('approveLv', co) || canPerm('approveReg', co) || canPerm('approveExp', co) || canPerm('manageLoans', co) || canPerm('recommendLoan', co) || canPerm('approvePayroll', co) || canPerm('manageExits', co) || canPerm('manageDocs', co);
+    if (modKey === 'appr') return canPerm('approveLv', co) || canPerm('approveReg', co) || canPerm('approveExp', co) || (typeof canManageLoans === 'function' && canManageLoans(co)) || canPerm('approvePayroll', co) || canPerm('manageExits', co) || canPerm('manageDocs', co);
     if (modKey === 'perf') return canPerm('managePerf', co);
     if (modKey === 'lms') return canPerm('manageLms', co);
     if (modKey === 'pay') return canPerm('viewSal', co) || canPerm('editPayroll', co) || canPerm('approvePayroll', co) || canPerm('disbursePayroll', co);
     if (modKey === 'exp') return canPerm('approveExp', co);
-    if (modKey === 'loans') return canPerm('manageLoans', co) || canPerm('recommendLoan', co);
+    if (modKey === 'loans') return typeof canManageLoans === 'function' ? canManageLoans(co) : canPerm('manageLoans', co);
     if (modKey === 'assets') return canPerm('manageAssets', co);
     if (modKey === 'exit') return canPerm('manageExits', co);
     if (modKey === 'desk') return canPerm('resolveTix', co) || canPerm('postAnn', co);

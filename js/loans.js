@@ -1,4 +1,4 @@
-/* ===== Arctic HRMS — Company Staff Loans, Auto Credit Appraisal & Payroll EMI Sync ===== */
+/* ===== Arctic HRMS — Company Staff Loans (Accounts Department) & Payroll EMI Sync ===== */
 'use strict';
 
 let loanSubTab = 'my', loanStatusFilter = 'ALL', loanSearchQ = '';
@@ -41,20 +41,35 @@ function loanStatusIcon(st) {
   return ic('clock');
 }
 
-function canManageLoans(co = curCo()) {
+function isAccountsDeptMember(co = curCo()) {
   if (!co) return false;
-  if (isSA()) return true;
-  const rk = currentRoleKey();
-  if (['coAdmin', 'fin', 'upper'].includes(rk)) return true;
-  return !!canPerm('manageLoans', co);
+  const u = curUser();
+  if (u && u.deptId) {
+    const d = getDept(co, u.deptId);
+    if (d && /\b(account|accounts|finance|payroll|treasury)\b/i.test(`${d.name} ${d.code}`)) return true;
+  }
+  const e = curEmp();
+  if (e && e.deptId) {
+    const d = getDept(co, e.deptId);
+    if (d && /\b(account|accounts|finance|payroll|treasury)\b/i.test(`${d.name} ${d.code}`)) return true;
+  }
+  return false;
 }
 
-function canRecommendLoan(co = curCo()) {
+function canManageLoans(co = curCo()) {
   if (!co) return false;
-  if (isSA()) return true;
   const rk = currentRoleKey();
-  if (['coAdmin', 'gm', 'hr', 'upper'].includes(rk)) return true;
-  return !!canPerm('recommendLoan', co);
+  if (rk === 'fin') return true;
+  if (isAccountsDeptMember(co)) return true;
+  const u = curUser();
+  if (u && u.permOverrides && typeof u.permOverrides.manageLoans === 'boolean') return u.permOverrides.manageLoans;
+  const e = curEmp();
+  if (e && e.permOverrides && typeof e.permOverrides.manageLoans === 'boolean') return e.permOverrides.manageLoans;
+  return false;
+}
+
+function canRecommendLoan() {
+  return false;
 }
 
 function getLoanById(co, loanId) {
@@ -111,202 +126,31 @@ function getActiveLoanEmiForEmp(co, empId, ym) {
   }, 0);
 }
 
-/* Auto Credit Appraisal Engine — Uses Real Employment, Salary, Deductions, Attendance & GM Data */
-function calcLoanAppraisal(co, emp, reqAmount, tenureMonths, interestPct, existingLoan = null) {
-  const cfg = co.loanConfig || defaultLoanConfig();
-  const amt = Math.max(0, Number(reqAmount) || 0);
-  const ten = Math.max(1, Math.min(Number(cfg.maxTenureMonths || 36), Math.round(Number(tenureMonths) || 1)));
-  const rate = interestPct !== undefined && interestPct !== '' ? Math.max(0, Number(interestPct)) : Number(cfg.defaultInterestPct || 0);
-  const { emi, totalInterest, totalPayable } = calcLoanEmi(amt, rate, ten);
-  const exposure = getEmpLoanExposure(co, emp.id, existingLoan?.id || null);
+/* Simple professional loan queue — visible strictly to Accounts Department */
 
-  // 1. Employment History & Tenure (20 pts)
-  const tenureMo = monthsBetween(emp.doj || todayLocal());
-  const minMo = Number(cfg.minServiceMonths || 3);
-  const warnCount = (emp.hist || []).filter(h => /warn|suspend|notice|penalty|disciplinary|absent/i.test(`${h.t} ${h.n}`)).length;
-  const promoCount = (emp.hist || []).filter(h => /promot|revis|increment|award|confirm/i.test(`${h.t} ${h.n}`)).length;
-  let histScore = 0;
-  if (emp.status === 'Active') histScore += 10;
-  else if (emp.status === 'Probation') histScore += 4;
-  else histScore += 0;
-  if (tenureMo >= 24) histScore += 10;
-  else if (tenureMo >= 12) histScore += 8;
-  else if (tenureMo >= 6) histScore += 6;
-  else if (tenureMo >= minMo) histScore += 4;
-  histScore = Math.max(0, Math.min(20, histScore + Math.min(2, promoCount) - warnCount * 4));
-  const histStatus = emp.status === 'Suspended' || emp.status === 'Exited' || emp.status === 'Notice' ? 'bad' : (tenureMo < minMo || emp.status === 'Probation') ? 'warn' : 'ok';
-
-  // 2. Salary & Basic Structure (20 pts)
-  const ym = monthLocal();
-  const s = emp.salary || { basic: 0 };
-  const fullBasic = Number(s.basic || 0);
-  const fullDa = Math.round(s.daMode === 'flat' ? Number(s.daFlat || 0) : fullBasic * ((Number(s.daPct) || 0) / 100));
-  const fullHra = Math.round(s.hraMode === 'flat' ? Number(s.hraFlat || 0) : fullBasic * ((Number(s.hraPct) || 0) / 100));
-  const fixedGross = fullBasic + fullDa + fullHra + Number(s.conv || 0) + Number(s.spec || 0) + Number(s.medical || 0) + Number(s.hostel || 0) + Number(s.otherAllow || 0);
-  const basicRatio = fixedGross > 0 ? Math.round((fullBasic / fixedGross) * 100) : 0;
-  const curPay = calcEmployeePayroll(co, emp, ym);
-  const netBeforeLoan = Math.max(0, (curPay.net || 0) + (curPay.loanEmi || 0)); // add back active EMI so we measure cleanly once
-  const baseStatDed = (curPay.pf || 0) + (curPay.esic || 0) + (curPay.pt || 0) + (curPay.tds || 0) + (curPay.customDed || 0);
-  let salScore = 0;
-  if (fixedGross >= 50000) salScore = 16;
-  else if (fixedGross >= 30000) salScore = 14;
-  else if (fixedGross >= 18000) salScore = 11;
-  else if (fixedGross > 0) salScore = 8;
-  if (basicRatio >= 40) salScore += 4;
-  else if (basicRatio >= 25) salScore += 2;
-  salScore = Math.min(20, salScore);
-  const salStatus = fixedGross <= 0 ? 'bad' : fixedGross < 12000 ? 'warn' : 'ok';
-
-  // 3. Company Deductions & Repayment Capacity / FOIR (25 pts)
-  const totalDedWithLoan = baseStatDed + exposure.activeEmi + emi;
-  const emiCapPct = Number(cfg.maxEmiPctOfNet || 40);
-  const emiToGrossPct = fixedGross > 0 ? Math.round(((exposure.activeEmi + emi) / fixedGross) * 100) : 100;
-  const totDedRatio = fixedGross > 0 ? Math.round((totalDedWithLoan / fixedGross) * 100) : 100;
-  const netAfterLoan = Math.max(0, fixedGross - totalDedWithLoan);
-  let dedScore = 25;
-  if (emiToGrossPct > emiCapPct + 15) dedScore = 3;
-  else if (emiToGrossPct > emiCapPct) dedScore = 10;
-  else if (emiToGrossPct > emiCapPct * 0.75) dedScore = 18;
-  if (totDedRatio > 60) dedScore -= 6;
-  else if (totDedRatio > 50) dedScore -= 3;
-  if (exposure.activeCount > 0) dedScore -= Math.min(6, exposure.activeCount * 3);
-  dedScore = Math.max(0, Math.min(25, dedScore));
-  const dedStatus = emiToGrossPct > emiCapPct || totDedRatio > 60 ? 'bad' : (emiToGrossPct > emiCapPct * 0.75 || exposure.activeCount > 0) ? 'warn' : 'ok';
-
-  // 4. Attendance & Discipline — Last 3 Months (20 pts)
-  let workDays = 0, presDays = 0, lopTotal = 0, lateTotal = 0, loggedDays = 0;
-  for (let i = 0; i < 3; i++) {
-    const mYm = shiftM(ym, -i);
-    Object.keys(co.att || {}).forEach(k => {
-      if (k.startsWith(`${emp.id}|${mYm}-`)) loggedDays++;
-    });
-    const sm = monthlyMuster(co, emp.id, mYm);
-    const mWork = sm.totalPresent + sm.L + sm.H + sm.A;
-    workDays += mWork;
-    presDays += sm.totalPresent + sm.L + sm.H * 0.5;
-    lopTotal += sm.lopDays;
-    lateTotal += sm.late;
-  }
-  const hasAttLogs = loggedDays > 0;
-  const attPct = !hasAttLogs ? null : (workDays > 0 ? Math.round((presDays / workDays) * 100) : 100);
-  let attScore = hasAttLogs ? 20 : 14;
-  if (hasAttLogs && workDays > 0) {
-    if (attPct < 75) attScore = 4;
-    else if (attPct < 85) attScore = 10;
-    else if (attPct < 92) attScore = 15;
-    else attScore = 20;
-    if (lateTotal >= 10) attScore -= 4;
-    else if (lateTotal >= 5) attScore -= 2;
-    if (lopTotal >= 6) attScore -= 3;
-  }
-  attScore = Math.max(0, Math.min(20, attScore));
-  const attStatus = !hasAttLogs ? 'warn' : ((attPct < 80 || lopTotal >= 6) ? 'bad' : (attPct < 92 || lateTotal >= 5) ? 'warn' : 'ok');
-
-  // 5. General Manager (GM) Recommendation (15 pts)
-  const gmRec = existingLoan?.gmRecommendation || null;
-  let gmScore = 6, gmLabel = 'Pending GM Review', gmStatus = 'warn';
-  if (gmRec?.decision === 'Recommended') {
-    gmScore = 15; gmLabel = `Recommended by ${gmRec.by}`; gmStatus = 'ok';
-  } else if (gmRec?.decision === 'Not Recommended') {
-    gmScore = 0; gmLabel = `Not Recommended by ${gmRec.by}`; gmStatus = 'bad';
-  }
-
-  const score = Math.max(0, Math.min(100, histScore + salScore + dedScore + attScore + gmScore));
-  const grade = score >= 80 ? 'A' : score >= 65 ? 'B' : score >= 50 ? 'C' : 'D';
-  const gradeLabel = grade === 'A' ? 'Strong Eligibility' : grade === 'B' ? 'Good Eligibility' : grade === 'C' ? 'Moderate / Caution' : 'High Risk';
-
-  // Auto-calculated safe sanctioned limit (min of salary multiple and EMI-cap capacity, minus existing balance)
-  const capByMultiple = fixedGross * Number(cfg.maxSalaryMultiple || 6);
-  const availEmiBudget = Math.max(0, Math.round(fixedGross * (emiCapPct / 100)) - exposure.activeEmi);
-  let capByEmi = 0;
-  if (availEmiBudget > 0) {
-    if (rate === 0) capByEmi = availEmiBudget * ten;
-    else {
-      const r = rate / 12 / 100;
-      capByEmi = Math.round(availEmiBudget * ((1 - Math.pow(1 + r, -ten)) / r));
-    }
-  }
-  const rawLimit = Math.max(0, Math.min(capByMultiple, capByEmi) - exposure.outstanding);
-  // Adjust down for risk grade
-  const riskFactor = ['Notice', 'Suspended', 'Exited'].includes(emp.status) ? 0 : (gmRec?.decision === 'Not Recommended' ? 0.25 : grade === 'A' ? 1 : grade === 'B' ? 0.9 : grade === 'C' ? 0.65 : 0.35);
-  const suggestedLimit = Math.max(0, Math.floor((rawLimit * riskFactor) / 1000) * 1000);
-
-  let recommendation = 'Eligible for Full Sanction';
-  if (['Notice', 'Suspended', 'Exited'].includes(emp.status) || fixedGross <= 0) recommendation = 'Ineligible — Reject';
-  else if (gmRec?.decision === 'Not Recommended') recommendation = 'GM Declined — Review / Reject';
-  else if (suggestedLimit <= 0) recommendation = 'Limit Exhausted — Reject / Reduce Tenure';
-  else if (amt > suggestedLimit) recommendation = `Sanction Partial Limit (up to ${inr(suggestedLimit)})`;
-  else if (!gmRec) recommendation = 'Await GM Recommendation';
-  else if (score < 50) recommendation = 'High Risk — Hold or Reject';
-
-  return {
-    score, grade, gradeLabel, recommendation,
-    suggestedLimit, emi, totalInterest, totalPayable, rate, tenureMonths: ten,
-    fixedGross, fullBasic, basicRatio, netBeforeLoan, netAfterLoan,
-    baseStatDed, activeEmi: exposure.activeEmi, existingOutstanding: exposure.outstanding, activeLoanCount: exposure.activeCount,
-    emiToGrossPct, totDedRatio, emiCapPct,
-    tenureMo, attPct, lopTotal, lateTotal,
-    factors: [
-      { key: 'Employment History', val: `${emp.status} · ${tenureMo} mo service${warnCount ? ` · ${warnCount} warning(s)` : ''}`, earned: histScore, max: 20, status: histStatus },
-      { key: 'Salary & Basic Pay', val: `Gross ${inr(fixedGross)} · Basic ${inr(fullBasic)} (${basicRatio}%)`, earned: salScore, max: 20, status: salStatus },
-      { key: 'Deductions & FOIR', val: `Existing ${inr(baseStatDed + exposure.activeEmi)} · EMI/Gross ${emiToGrossPct}% (cap ${emiCapPct}%)`, earned: dedScore, max: 25, status: dedStatus },
-      { key: 'Attendance (3 Mo)', val: hasAttLogs ? `${attPct}% avg · ${lopTotal} LOP · ${lateTotal} late` : 'No attendance logs yet (neutral score)', earned: attScore, max: 20, status: attStatus },
-      { key: 'GM Recommendation', val: gmLabel, earned: gmScore, max: 15, status: gmStatus }
-    ]
-  };
-}
-
-function appraisalCardHtml(a) {
-  const col = a.score >= 80 ? 'ok' : a.score >= 65 ? 'info' : a.score >= 50 ? 'warn' : 'bad';
-  const fillCol = a.score >= 80 ? 'var(--ok)' : a.score >= 65 ? 'var(--blue)' : a.score >= 50 ? 'var(--warn)' : 'var(--bad)';
-  return `<div class="appraisal-card mb12">
-    <div class="appraisal-top">
-      <div>
-        <div class="row" style="gap:8px">${ic('scale')} <b>Auto Credit Appraisal</b> <span class="pill ${col}">Grade ${a.grade} · ${esc(a.gradeLabel)}</span></div>
-        <div class="mu xs-t mt4">${esc(a.recommendation)}</div>
-      </div>
-      <div class="appraisal-score">
-        <b style="color:${fillCol}">${a.score}</b><span>/100</span>
-      </div>
-    </div>
-    <div class="bar-bg mt8 mb12" style="height:8px"><div class="bar-fg" style="width:${a.score}%;background:${fillCol}"></div></div>
-    <div class="appraisal-metrics mb12">
-      <div><span class="mu xs-t">Suggested Safe Limit</span><b>${inr(a.suggestedLimit)}</b></div>
-      <div><span class="mu xs-t">Proposed EMI</span><b>${inr(a.emi)}/mo</b></div>
-      <div><span class="mu xs-t">Net Pay After EMI</span><b>${inr(a.netAfterLoan)}</b></div>
-      <div><span class="mu xs-t">Total Ded. Ratio</span><b style="color:${a.totDedRatio > 55 ? 'var(--bad)' : 'inherit'}">${a.totDedRatio}%</b></div>
-    </div>
-    <div class="tw"><table class="compact">
-      <thead><tr><th>Appraisal Factor</th><th>Employee Record Snapshot</th><th class="n">Score</th></tr></thead>
-      <tbody>${a.factors.map(f => `<tr>
-        <td><b>${esc(f.key)}</b></td>
-        <td class="wrap sm-t">${esc(f.val)}</td>
-        <td class="n"><span class="pill ${f.status}">${f.earned}/${f.max}</span></td>
-      </tr>`).join('')}</tbody>
-    </table></div>
-  </div>`;
-}
-
-/* Main View Router — Clean "My Loans" vs Accounts/GM Management */
+/* Main View Router — Clean "My Loans" vs Accounts Department Management */
 function loansV() {
   const co = curCo(); if (!co) return '';
   co.loans = co.loans || [];
   co.loanConfig = { ...defaultLoanConfig(), ...(co.loanConfig || {}) };
   const me = curEmp();
   const isAcct = canManageLoans(co);
-  const isGM = canRecommendLoan(co);
-  const canOps = isAcct || isGM;
+
+  // Non-Accounts department user with no linked employee profile: strictly restricted
+  if (!isAcct && !me) {
+    return `<div class="top"><div><h2>Staff Loans</h2><div class="sub">Restricted module</div></div></div>
+    <div class="card"><div class="empty">${ic('shield', 'i lg')}<div><b>Restricted to Accounts Department</b><p>Staff loan review, sanction, disbursement, and ledger access are visible only to Accounts / Finance department users.</p></div></div></div>`;
+  }
 
   // Validate active subtab
   const validTabs = [
     ...(me ? ['my'] : []),
-    ...(canOps ? ['queue', 'ledger'] : []),
-    ...(isAcct || isSA() ? ['policy'] : [])
+    ...(isAcct ? ['queue', 'ledger', 'policy'] : [])
   ];
-  if (!validTabs.includes(loanSubTab)) loanSubTab = me ? 'my' : 'queue';
+  if (!validTabs.includes(loanSubTab)) loanSubTab = isAcct && !me ? 'queue' : (me ? 'my' : 'queue');
 
-  // Simple pure Employee portal (no tabs, no appraisal, no reject-reasons, single employee only!)
-  if (me && !canOps) {
+  // Simple pure Employee portal (no tabs, single employee only!)
+  if (me && !isAcct) {
     return `<div class="top">
       <div><h2>My Loans</h2><div class="sub">Apply for a staff loan and track your application status</div></div>
       <button class="b pri" onclick="openApplyLoanModal('${co.id}','${me.id}',true)">${ic('plus')} Apply for Loan</button>
@@ -314,11 +158,9 @@ function loansV() {
     ${myLoansHtml(co, me)}`;
   }
 
-  // Accounts / Finance / GM / HR / Upper Authority / Super Admin Portal
-  const visIds = visibleEmpIds(co);
-  const scopedLoans = isAcct || isSA() ? co.loans : co.loans.filter(l => visIds.includes(l.empId));
-  const pendGM = scopedLoans.filter(l => l.status === 'Pending GM Review').length;
-  const pendSanc = scopedLoans.filter(l => ['Pending Sanction', 'Accepted'].includes(l.status)).length;
+  // Accounts / Finance Department Portal
+  const scopedLoans = co.loans;
+  const pendSanc = scopedLoans.filter(l => ['Pending GM Review', 'Pending Sanction', 'Accepted'].includes(l.status)).length;
   const pendDisb = scopedLoans.filter(l => ['Limit Sanctioned', 'Pending Disbursement'].includes(l.status)).length;
   const activeLoans = scopedLoans.filter(l => l.status === 'Disbursement Completed' && (Number(l.remainingBalance) || 0) > 0);
   const totDisbursed = scopedLoans.filter(l => ['Disbursement Completed', 'Closed'].includes(l.status)).reduce((s, l) => s + (Number(l.disbursedAmount || l.sanctionedAmount) || 0), 0);
@@ -326,9 +168,9 @@ function loansV() {
 
   const tabs = [
     ...(me ? [['my', 'My Loans', 'usr']] : []),
-    ['queue', `Review Queue (${pendGM + pendSanc + pendDisb})`, 'loan'],
+    ['queue', `Loan Requests (${pendSanc + pendDisb})`, 'loan'],
     ['ledger', `EMI Ledger (${activeLoans.length})`, 'bank'],
-    ...(isAcct || isSA() ? [['policy', 'Settings', 'sliders']] : [])
+    ['policy', 'Settings', 'sliders']
   ];
 
   let body = '';
@@ -344,7 +186,7 @@ function loansV() {
     }).slice().reverse();
 
     body = `<div class="grid mb16">
-      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Review</span><span class="kic warn">${ic('clock')}</span></div><div class="kval">${pendGM + pendSanc}</div><div class="ksub">${pendGM} GM · ${pendSanc} Accounts</div></div>
+      <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Review</span><span class="kic warn">${ic('clock')}</span></div><div class="kval">${pendSanc}</div><div class="ksub">Accounts review</div></div>
       <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Payout</span><span class="kic info">${ic('bank')}</span></div><div class="kval">${pendDisb}</div><div class="ksub">Sanctioned loans</div></div>
       <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Total Disbursed</span><span class="kic ok">${ic('loan')}</span></div><div class="kval">${inr(totDisbursed)}</div><div class="ksub">Completed payouts</div></div>
       <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Outstanding</span><span class="kic">${ic('scale')}</span></div><div class="kval">${inr(totOutstanding)}</div><div class="ksub">${activeLoans.length} active EMI(s)</div></div>
@@ -355,26 +197,24 @@ function loansV() {
         <option value="ALL" ${loanStatusFilter === 'ALL' ? 'selected' : ''}>All Statuses (${scopedLoans.length})</option>
         ${LOAN_STATUSES.map(st => `<option value="${st}" ${loanStatusFilter === st ? 'selected' : ''}>${st} (${scopedLoans.filter(l => l.status === st).length})</option>`).join('')}
       </select>
-      ${isAcct || isSA() ? `<button class="b g sm" style="margin-left:auto" onclick="exportLoansCsv('${co.id}')">${ic('dl')} CSV</button>` : ''}
+      <button class="b g sm" style="margin-left:auto" onclick="exportLoansCsv('${co.id}')">${ic('dl')} CSV</button>
     </div>
     <div class="card flush">
       ${list.length ? `<div class="tw"><table>
-        <thead><tr><th>Ref / Date</th><th>Employee</th><th>Type</th><th class="n">Req / Sanctioned</th><th>Score &amp; GM</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Ref / Date</th><th>Employee</th><th>Type</th><th class="n">Requested</th><th class="n">Sanctioned</th><th>Status</th><th></th></tr></thead>
         <tbody>${list.map(l => {
           const e = getEmp(co, l.empId);
-          const ap = e ? calcLoanAppraisal(co, e, l.sanctionedAmount || l.requestedAmount, l.sanctionedTenure || l.tenureMonths, l.sanctionedInterestPct ?? l.interestPct, l) : null;
-          const gmTxt = l.gmRecommendation ? l.gmRecommendation.decision : 'Pending';
           return `<tr>
             <td><span class="mono">${esc(l.refNo || l.id)}</span><br><span class="mu xs-t">${dateLabel(l.createdAt)}</span></td>
             <td><b>${esc(e?.name || '—')}</b><br><span class="mu xs-t">${esc(e?.code || '')} · ${esc(empDeptName(co, e))}</span></td>
             <td><b>${esc(l.type)}</b><br><span class="mu xs-t">${l.tenureMonths} mo</span></td>
-            <td class="n">${inr(l.requestedAmount)}${l.sanctionedAmount ? `<br><b style="color:var(--ok)">Sanc: ${inr(l.sanctionedAmount)}</b>` : ''}</td>
-            <td>${ap ? `<span class="pill ${ap.score >= 65 ? 'ok' : ap.score >= 50 ? 'warn' : 'bad'}">${ap.score}/100 (${ap.grade})</span>` : '—'}<br><span class="mu xs-t">GM: ${esc(gmTxt)}</span></td>
+            <td class="n">${inr(l.requestedAmount)}</td>
+            <td class="n">${l.sanctionedAmount ? `<b style="color:var(--ok)">${inr(l.sanctionedAmount)}</b>` : '—'}</td>
             <td><span class="pill ${loanPillClass(l.status)}">${esc(l.status)}</span></td>
             <td class="n"><button class="b ${['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(l.status) ? 'pri' : 'g'} sm" onclick="openLoanDetailModal('${l.id}')">Review</button></td>
           </tr>`;
         }).join('')}</tbody>
-      </table></div>` : `<div class="empty"><b>No loan applications yet</b><p>Submitted employee loan requests appear here for GM recommendation, credit appraisal, sanction, and disbursement.</p></div>`}
+      </table></div>` : `<div class="empty"><b>No loan applications yet</b><p>Submitted employee loan requests appear here for Accounts review, sanction, and disbursement.</p></div>`}
     </div>`;
   } else if (loanSubTab === 'ledger') {
     body = `<div class="card flush">
@@ -469,14 +309,14 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
   const co = getCo(coId || curCo()?.id); if (!co) return;
   const me = curEmp();
   // Always lock to the logged-in employee when selfOnly or when no headless admin is acting
-  const allowPickOther = !selfOnly && !me && (canManageLoans(co) || isSA());
+  const allowPickOther = !selfOnly && !me && canManageLoans(co);
   const emps = allowPickOther ? co.emps.filter(e => e.status !== 'Exited') : (me ? [me] : []);
   if (!emps.length) { toast('No active employee found to apply for loan', 'err'); return; }
   const cfg = co.loanConfig || defaultLoanConfig();
   const initEmpId = (!allowPickOther && me) ? me.id : (presetEmpId && emps.some(e => e.id === presetEmpId) ? presetEmpId : emps[0].id);
   const initEmp = getEmp(co, initEmpId);
 
-  const m = modal(`<div class="mhd"><div><h3>Apply for Loan</h3><div class="mu sm-t">Simple request form — sent to GM &amp; Accounts for review</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><div><h3>Apply for Loan</h3><div class="mu sm-t">Simple request form — sent directly to the Accounts department for review</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     ${allowPickOther
       ? `<label class="lb mb12">Employee *<select id="ln_emp">${emps.map(e => `<option value="${e.id}" ${e.id === initEmpId ? 'selected' : ''}>${esc(e.name)} (${esc(e.code)})</option>`).join('')}</select></label>`
       : `<input type="hidden" id="ln_emp" value="${initEmpId}"><div class="callout info mb12">${ic('usr')}<div><b>${esc(initEmp.name)}</b> (${esc(initEmp.code)}) &middot; ${esc(empDeptName(co, initEmp))}</div></div>`}
@@ -512,17 +352,16 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
     if (!(amt >= 500)) { toast('Enter amount of at least ₹500', 'err'); return; }
     if (!purpose) { toast('Please provide a short purpose', 'err'); return; }
 
-    const ap = calcLoanAppraisal(co, emp, amt, ten, cfg.defaultInterestPct || 0);
-    const dept = getDept(co, emp.deptId);
-    const hasGM = !!(dept?.gmId && dept.gmId !== emp.id) || co.emps.some(x => x.role === 'General Manager' && x.id !== emp.id && x.status !== 'Exited');
-    const initStatus = hasGM ? 'Pending GM Review' : 'Pending Sanction';
+    const rate = Number(cfg.defaultInterestPct || 0);
+    const calc = calcLoanEmi(amt, rate, ten);
+    const initStatus = 'Pending Sanction';
 
     reviewSubmitModal('Confirm Loan Request', [
       ['Applicant', `${esc(emp.name)} (${esc(emp.code)})`],
       ['Loan Type', esc(type)],
-      ['Amount', `<b>${inr(amt)}</b> (${ten} months${ap.rate > 0 ? ` @ ${ap.rate}% p.a.` : ', 0% interest'})`],
-      ['Estimated EMI', `${inr(ap.emi)} / month (starts ${startMonth})`],
-      ['Sent To', esc(initStatus)],
+      ['Amount', `<b>${inr(amt)}</b> (${ten} months${rate > 0 ? ` @ ${rate}% p.a.` : ', 0% interest'})`],
+      ['Estimated EMI', `${inr(calc.emi)} / month (starts ${startMonth})`],
+      ['Sent To', 'Accounts Department (Pending Sanction)'],
       ['Purpose', esc(purpose)]
     ], '', 'Submit Request', () => {
       co.loans = co.loans || [];
@@ -534,15 +373,15 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
         type,
         requestedAmount: amt,
         tenureMonths: ten,
-        interestPct: Number(cfg.defaultInterestPct || 0),
+        interestPct: rate,
         purpose,
         status: initStatus,
         gmRecommendation: null,
         sanctionedAmount: 0,
         sanctionedTenure: ten,
-        sanctionedInterestPct: Number(cfg.defaultInterestPct || 0),
-        emi: ap.emi,
-        totalPayable: ap.totalPayable,
+        sanctionedInterestPct: rate,
+        emi: calc.emi,
+        totalPayable: calc.totalPayable,
         disbursedAmount: 0,
         disbursedDate: '',
         disburseMode: '',
@@ -553,13 +392,12 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
         repayments: [],
         rejectReasons: [],
         rejectNote: '',
-        appraisalSnapshot: ap,
-        history: [{ at: nowStamp(), by: currentActorName(), action: 'Application Submitted', note: `${type} · ${inr(amt)} for ${ten} mo — routed to ${initStatus}` }],
+        history: [{ at: nowStamp(), by: currentActorName(), action: 'Application Submitted', note: `${type} · ${inr(amt)} for ${ten} mo — routed to Accounts` }],
         createdAt: todayLocal()
       };
       co.loans.push(loan);
       addCoAudit(co, 'Loan Applied', `${loan.refNo} · ${emp.code} · ${inr(amt)} (${initStatus})`);
-      saveDB(); m.remove(); toast(`Loan ${loan.refNo} submitted (${initStatus})`, 'ok'); render();
+      saveDB(); m.remove(); toast(`Loan ${loan.refNo} submitted to Accounts`, 'ok'); render();
     });
   };
 }
@@ -570,31 +408,27 @@ function openLoanDetailModal(loanId, coOverride = null) {
   const emp = getEmp(co, loan.empId); if (!emp) return;
   const me = curEmp();
   const isAcct = canManageLoans(co);
-  const isGM = canRecommendLoan(co) && (!me || me.id !== loan.empId || isSA());
   const isSelf = me && me.id === loan.empId;
+  if (!isAcct && !isSelf) { toast('Restricted to Accounts Department', 'err'); return; }
 
-  const evalAmt = loan.sanctionedAmount || loan.requestedAmount;
-  const evalTen = loan.sanctionedTenure || loan.tenureMonths;
-  const evalRate = loan.sanctionedInterestPct ?? loan.interestPct ?? 0;
-  const ap = calcLoanAppraisal(co, emp, evalAmt, evalTen, evalRate, loan);
-
-  const canGmAct = isGM && ['Pending GM Review', 'Pending Sanction'].includes(loan.status) && !loan.gmRecommendation;
   const canAccept = isAcct && ['Pending GM Review', 'Pending Sanction'].includes(loan.status);
   const canSanction = isAcct && ['Pending GM Review', 'Pending Sanction', 'Accepted'].includes(loan.status);
   const canMoveDisb = isAcct && ['Accepted', 'Limit Sanctioned'].includes(loan.status);
   const canDisburse = isAcct && ['Limit Sanctioned', 'Pending Disbursement', 'Accepted'].includes(loan.status);
-  const canReject = (isAcct || isSA()) && ['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(loan.status);
+  const canReject = isAcct && ['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(loan.status);
   const canWithdraw = isSelf && ['Pending GM Review', 'Pending Sanction'].includes(loan.status);
 
+  const exposure = getEmpLoanExposure(co, emp.id, loan.id);
   const infoRows = [
     ['Applicant', `<b>${esc(emp.name)}</b> (${esc(emp.code)}) · ${esc(empDeptName(co, emp))}`],
     ['Designation / Status', `${esc(emp.des)} · <span class="pill ${emp.status}">${esc(emp.status)}</span>`],
     ['Loan Type', esc(loan.type)],
     ['Requested', `<b>${inr(loan.requestedAmount)}</b> · ${loan.tenureMonths} months @ ${loan.interestPct}% p.a.`],
     ['Purpose', esc(loan.purpose)],
+    ...(isAcct ? [['Basic Pay / Existing Loans', `${inr(emp.salary?.basic || 0)}/mo · ${exposure.activeCount} active loan(s)${exposure.outstanding ? ` (Bal ${inr(exposure.outstanding)})` : ''}`]] : []),
     ['Bank A/C for Payout', emp.bank ? `${esc(emp.bankName || 'Bank')} · <span class="mono">${esc(emp.bank)}</span> / <span class="mono">${esc(emp.ifsc || '—')}</span>` : '<span style="color:var(--warn)">Not updated</span>'],
-    ...(loan.gmRecommendation ? [['GM Recommendation', `<span class="pill ${loan.gmRecommendation.decision === 'Recommended' ? 'ok' : 'bad'}">${esc(loan.gmRecommendation.decision)}</span> by ${esc(loan.gmRecommendation.by)} (${esc(loan.gmRecommendation.at)})${loan.gmRecommendation.note ? `<br><span class="xs-t mu">${esc(loan.gmRecommendation.note)}</span>` : ''}`]] : []),
-    ...(loan.sanctionedAmount ? [['Sanctioned Limit', `<b style="color:var(--ok)">${inr(loan.sanctionedAmount)}</b> · ${loan.sanctionedTenure} mo @ ${loan.sanctionedInterestPct}% · EMI <b>${inr(loan.emi)}/mo</b> (Total ${inr(loan.totalPayable)})`]] : []),
+    ...(loan.gmRecommendation ? [['GM Note', `<span class="pill ${loan.gmRecommendation.decision === 'Recommended' ? 'ok' : 'bad'}">${esc(loan.gmRecommendation.decision)}</span> by ${esc(loan.gmRecommendation.by)} (${esc(loan.gmRecommendation.at)})${loan.gmRecommendation.note ? `<br><span class="xs-t mu">${esc(loan.gmRecommendation.note)}</span>` : ''}`]] : []),
+    ...(loan.sanctionedAmount ? [['Sanctioned Amount', `<b style="color:var(--ok)">${inr(loan.sanctionedAmount)}</b> · ${loan.sanctionedTenure} mo @ ${loan.sanctionedInterestPct}% · EMI <b>${inr(loan.emi)}/mo</b> (Total ${inr(loan.totalPayable)})`]] : []),
     ...(loan.status === 'Disbursement Completed' || loan.status === 'Closed' ? [['Disbursement', `<b style="color:var(--ok)">${inr(loan.disbursedAmount)}</b> on ${dateLabel(loan.disbursedDate)} via ${esc(loan.disburseMode)} · Ref: <span class="mono">${esc(loan.utr || '—')}</span> · Remaining: <b>${inr(loan.remainingBalance)}</b>`]] : []),
     ...(loan.status === 'Rejected' ? [['Rejection Reason(s)', `<div style="color:var(--bad)"><b>${(loan.rejectReasons || []).map(esc).join('; ') || 'Declined'}</b>${loan.rejectNote ? `<br>${esc(loan.rejectNote)}` : ''}</div>`]] : [])
   ];
@@ -609,20 +443,18 @@ function openLoanDetailModal(loanId, coOverride = null) {
   const histHtml = `<div class="timeline mt8">${(loan.history || []).map(h => `<div class="tl-item"><span class="tl-dot ${/Approved|Accepted|Sanctioned|Completed|Recommended|Repayment/i.test(h.action) ? 'ok' : /Rejected|Withdrawn|Not Recommended/i.test(h.action) ? 'bad' : ''}"></span><div><b>${esc(h.action)}</b> by ${esc(h.by)}<div class="mu xs-t">${esc(h.at)}${h.note ? ' — ' + esc(h.note) : ''}</div></div></div>`).join('')}</div>`;
 
   const m = modal(`<div class="mhd"><div><h3>Loan ${esc(loan.refNo || loan.id)} <span class="pill ${loanPillClass(loan.status)}">${loanStatusIcon(loan.status)} ${esc(loan.status)}</span></h3><div class="mu sm-t">${esc(co.name)} · Submitted ${dateLabel(loan.createdAt)}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-    ${(isAcct || isGM || isSA()) ? appraisalCardHtml(ap) : ''}
     <div class="card flush mb12"><div class="tw"><table class="compact">${infoRows.map(([k, v]) => `<tr><td class="mu" style="width:32%">${esc(k)}</td><td class="wrap">${v}</td></tr>`).join('')}</table></div></div>
     ${repayHtml}
     <div class="mt12"><b class="sm-t">Activity Timeline</b>${histHtml}</div>
     <div class="mft" style="flex-wrap:wrap">
       ${canWithdraw ? `<button class="b bad-g" id="ld_wd">Withdraw</button>` : ''}
       ${canReject ? `<button class="b bad" id="ld_rej">${ic('xCircle')} Reject</button>` : ''}
-      ${canGmAct ? `<button class="b warn" id="ld_gm">${ic('award')} GM Recommend / Decline</button>` : ''}
       ${canAccept ? `<button class="b g" id="ld_acc">Mark Accepted</button>` : ''}
-      ${canSanction ? `<button class="b pri" id="ld_sanc">${ic('scale')} Sanction Limit</button>` : ''}
+      ${canSanction ? `<button class="b pri" id="ld_sanc">${ic('scale')} Sanction Loan</button>` : ''}
       ${canMoveDisb ? `<button class="b g" id="ld_pdisb">Pending Disbursement</button>` : ''}
       ${canDisburse ? `<button class="b ok" id="ld_disb">${ic('bank')} Complete Disbursement</button>` : ''}
       <button class="b g" onclick="closeM()">Close</button>
-    </div>`, 'xl');
+    </div>`, 'lg');
 
   m.querySelector('#ld_wd')?.addEventListener('click', () => {
     confirmDlg('Withdraw Loan Application?', `Withdraw <b>${esc(loan.refNo)}</b>?`, () => {
@@ -631,24 +463,6 @@ function openLoanDetailModal(loanId, coOverride = null) {
       addCoAudit(co, 'Loan Withdrawn', loan.refNo);
       saveDB(); m.remove(); toast('Loan withdrawn', 'ok'); render();
     }, 'Withdraw', 'bad');
-  });
-
-  m.querySelector('#ld_gm')?.addEventListener('click', () => {
-    const gmM = modal(`<div class="mhd"><h3>GM Recommendation — ${esc(loan.refNo)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-      <p class="sm-t mu" style="margin-top:0">Provide your recommendation based on employee conduct, reliability, and department standing.</p>
-      <label class="lb mb12">Recommendation Decision<select id="gm_dec"><option value="Recommended">Recommended — Support Loan Request</option><option value="Not Recommended">Not Recommended — Advise Caution / Reject</option></select></label>
-      <label class="lb">Remarks / Feedback *<textarea id="gm_note" placeholder="e.g. Reliable performer, consistent attendance, recommend sanctioning limit"></textarea></label>
-      <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="gm_ok">Save Recommendation</button></div>`);
-    gmM.querySelector('#gm_ok').onclick = () => {
-      const dec = gmM.querySelector('#gm_dec').value;
-      const note = gmM.querySelector('#gm_note').value.trim();
-      if (!note) { toast('Please add recommendation remarks', 'err'); return; }
-      loan.gmRecommendation = { decision: dec, by: currentActorName(), at: nowStamp(), note };
-      if (loan.status === 'Pending GM Review') loan.status = 'Pending Sanction';
-      loan.history.push({ at: nowStamp(), by: currentActorName(), action: `GM ${dec}`, note });
-      addCoAudit(co, `Loan GM ${dec}`, `${loan.refNo}: ${note}`);
-      saveDB(); gmM.remove(); m.remove(); toast(`GM feedback recorded (${dec})`, 'ok'); render();
-    };
   });
 
   m.querySelector('#ld_acc')?.addEventListener('click', () => {
@@ -664,10 +478,10 @@ function openLoanDetailModal(loanId, coOverride = null) {
   });
 
   m.querySelector('#ld_sanc')?.addEventListener('click', () => {
-    const sm = modal(`<div class="mhd"><h3>Sanction Loan Limit — ${esc(loan.refNo)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-      <div class="callout info mb12">${ic('scale')}<div>Requested: <b>${inr(loan.requestedAmount)}</b> &middot; Auto-Suggested Safe Limit: <b>${inr(ap.suggestedLimit)}</b> (Score ${ap.score}/100, Grade ${ap.grade})</div></div>
+    const sm = modal(`<div class="mhd"><h3>Sanction Loan Amount — ${esc(loan.refNo)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+      <div class="callout info mb12">${ic('loan')}<div>Applicant: <b>${esc(emp.name)}</b> (${esc(emp.code)}) &middot; Requested: <b>${inr(loan.requestedAmount)}</b> for ${loan.tenureMonths} mo</div></div>
       <div class="fg">
-        <label class="lb">Sanctioned Limit (₹) *<input id="sl_amt" type="number" min="500" value="${ap.suggestedLimit > 0 ? Math.min(loan.requestedAmount, ap.suggestedLimit) : loan.requestedAmount}"></label>
+        <label class="lb">Sanctioned Amount (₹) *<input id="sl_amt" type="number" min="500" value="${loan.sanctionedAmount || loan.requestedAmount}"></label>
         <label class="lb">Tenure (months) *<input id="sl_ten" type="number" min="1" max="120" value="${loan.sanctionedTenure || loan.tenureMonths}"></label>
         <label class="lb">Annual Interest (%)<input id="sl_int" type="number" step="0.25" min="0" value="${loan.sanctionedInterestPct ?? loan.interestPct ?? 0}"></label>
         <label class="lb">EMI Start Month<input id="sl_sm" type="month" value="${loan.emiStartMonth || shiftM(monthLocal(), 1)}"></label>

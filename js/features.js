@@ -684,7 +684,7 @@ function repV() {
       [`Bank Payout NEFT (${payMonth})`, 'Beneficiary bank account, IFSC and net transfer amounts', () => exportNeftPayoutCsv(co.id, payMonth)]
     ] : []),
     ['Reimbursement Claims', 'All submitted, approved, rejected & reimbursed claims', () => csvDownload(`${co.prefix}-expenses.csv`, ['ID', 'Employee', 'Date', 'Category', 'BillNo', 'Amount', 'Status', 'PaidMonth', 'Note'], co.expenses.map(x => [x.id, getEmp(co, x.empId)?.code || '', x.date, x.category, x.billNo, x.amount, x.status, x.paidMonth || '', x.note]))],
-    ...(canLoans ? [['Staff Loans Register', 'Loan applications, credit scores, sanctioned limits, disbursements & EMI balances', () => exportLoansCsv(co.id)]] : []),
+    ...(canLoans ? [['Staff Loans Register', 'Loan applications, sanctioned limits, disbursements & EMI balances', () => exportLoansCsv(co.id)]] : []),
     ['Employee Document Vault', 'KYC documents, categories, verification status & expiry dates', exportDocsCSV],
     ['Asset Register', 'Company hardware, asset tags, serial numbers, warranty & assignees', exportAssetsCSV],
     ['Performance Appraisals', 'Goal cycles, self ratings, manager ratings & recommendations', exportPerfCSV],

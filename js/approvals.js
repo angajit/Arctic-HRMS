@@ -30,7 +30,7 @@ function pendingApprovalsForMeCount(co = curCo()) {
   if (!co) return 0;
   return collectAllApprovalItems(co).filter(x => {
     if (x.status !== 'Pending') return false;
-    if (x.kind === 'loan') return (typeof canManageLoans === 'function' && canManageLoans(co)) || (typeof canRecommendLoan === 'function' && canRecommendLoan(co));
+    if (x.kind === 'loan') return typeof canManageLoans === 'function' && canManageLoans(co);
     return canActOnStep(co, x.req, x.kind);
   }).length;
 }
@@ -42,7 +42,7 @@ function apprV() {
   const me = curEmp();
   const actionQueue = all.filter(x => {
     if (x.status !== 'Pending') return false;
-    if (x.kind === 'loan') return (typeof canManageLoans === 'function' && canManageLoans(co)) || (typeof canRecommendLoan === 'function' && canRecommendLoan(co));
+    if (x.kind === 'loan') return typeof canManageLoans === 'function' && canManageLoans(co);
     return canActOnStep(co, x.req, x.kind);
   });
   const mySubmitted = me ? all.filter(x => x.empId === me.id) : [];

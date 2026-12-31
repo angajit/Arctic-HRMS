@@ -2392,12 +2392,13 @@ tbody tr:hover td { background: var(--blue-soft) !important; }
   --id-accent: #A91D22;
   position: relative;
   width: 286px;
-  height: 446px;
+  min-height: 452px;
+  height: auto;
   background: #FFFFFF;
   color: #111827;
   border: 1px solid #CBD5E1;
   border-radius: 12px;
-  padding: 18px 18px 14px;
+  padding: 20px 18px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2445,7 +2446,8 @@ tbody tr:hover td { background: var(--blue-soft) !important; }
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 6px;
+  margin: 2px 0 8px;
+  flex-shrink: 0;
 }
 .ido-logo { max-height: 52px; max-width: 160px; object-fit: contain; }
 .ido-logo-txt {

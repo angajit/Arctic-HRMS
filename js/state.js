@@ -10,14 +10,14 @@ let SESS = null; // { type: 'sa'|'user'|'emp', id, companyId, viewingCompanyId? 
 
 function defaultRolePerms(role) {
   const allFalse = Object.fromEntries(GRANULAR_PERMS.map(([k]) => [k, false]));
-  if (role === 'Company Admin') return Object.fromEntries(GRANULAR_PERMS.map(([k]) => [k, true]));
+  if (role === 'Company Admin') return { ...Object.fromEntries(GRANULAR_PERMS.map(([k]) => [k, true])), manageLoans: false, recommendLoan: false };
   if (role === 'HR Admin') {
     return {
       ...allFalse,
       manageOnboard: true, viewEmp: true, editEmp: true, viewOrg: true, editOrg: true, manageDocs: true,
       viewAtt: true, editAtt: true, manageShifts: true, manageHolidays: true,
       approveLv: true, adjustLv: true, manageLvPolicy: true, approveReg: true, manageTasks: true,
-      managePerf: true, manageLms: true, approveExp: true, recommendLoan: true,
+      managePerf: true, manageLms: true, approveExp: true,
       viewSal: true, editPayroll: true,
       manageAssets: true, manageExits: true,
       resolveTix: true, postAnn: true, viewReports: true, manageUsers: true,
@@ -38,7 +38,7 @@ function defaultRolePerms(role) {
       ...allFalse,
       manageOnboard: true, viewEmp: true, viewOrg: true, viewAtt: true, manageDocs: true,
       approveLv: true, approveReg: true, manageTasks: true, managePerf: true, manageLms: true, approveExp: true,
-      recommendLoan: true, manageLoans: true, manageExits: true,
+      manageExits: true,
       viewSal: true, approvePayroll: true, resolveTix: true,
       postAnn: true, viewReports: true, viewAudit: true
     };
@@ -48,7 +48,7 @@ function defaultRolePerms(role) {
       ...allFalse,
       viewEmp: true, editEmp: true, viewOrg: true,
       viewAtt: true, editAtt: true, manageShifts: true,
-      approveLv: true, approveReg: true, manageTasks: true, managePerf: true, manageLms: true, approveExp: true, recommendLoan: true,
+      approveLv: true, approveReg: true, manageTasks: true, managePerf: true, manageLms: true, approveExp: true,
       viewSal: true, resolveTix: true, postAnn: true, viewReports: true
     };
   }

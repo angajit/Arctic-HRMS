@@ -888,6 +888,59 @@ function triggerGenerateIdCard(coId, empId, targetStageId = 'idCardPrintArea', r
   }, 950);
 }
 
+function getMissingIdFields(emp) {
+  if (!emp) return [];
+  const miss = [];
+  if (!emp.dob) miss.push('D.O.B.');
+  if (!emp.gender) miss.push('Gender');
+  if (!emp.bloodGroup) miss.push('Blood Group');
+  if (!emp.emg && !emp.phone) miss.push('Emergency Contact');
+  if (!emp.workLocation) miss.push('Work Location');
+  if (!emp.photo) miss.push('Photo');
+  return miss;
+}
+
+function openEditIdDetailsModal(coId, empId, reopenIdModal = false) {
+  const co = getCo(coId); const emp = getEmp(co, empId); if (!co || !emp) return;
+  const canHrEdit = canManageDocs(co) || canPerm('editEmp', co);
+  const isSelf = curEmp()?.id === emp.id;
+  if (!canHrEdit && !isSelf) { toast('Not allowed to edit these details', 'err'); return; }
+  const m = modal(`<div class="mhd"><div><h3>Update ID Card Details — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · Missing fields filled here sync straight to the employee profile &amp; ID card.</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    <div class="fg">
+      ${canHrEdit ? `<label class="lb">Full Name *<input id="idd_name" value="${esc(emp.name || '')}"></label>` : `<div class="lb">Full Name<span style="color:var(--tx);font-weight:600">${esc(emp.name)}</span></div>`}
+      ${canHrEdit ? `<label class="lb">Designation *<input id="idd_des" value="${esc(emp.des || '')}"></label>` : `<div class="lb">Designation<span style="color:var(--tx);font-weight:600">${esc(emp.des)}</span></div>`}
+      <label class="lb">Date of Birth (D.O.B.)<input id="idd_dob" type="date" value="${esc(emp.dob || '')}"></label>
+      <label class="lb">Gender<select id="idd_gen"><option value="">— Select —</option>${['Male', 'Female', 'Other', 'Prefer not to say'].map(g => `<option ${emp.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label class="lb">Blood Group<select id="idd_bg"><option value="">— Select —</option>${['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(b => `<option ${emp.bloodGroup === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+      <label class="lb">Emergency Contact<input id="idd_emg" value="${esc(emp.emg || '')}" placeholder="Name & phone"></label>
+      <label class="lb">Phone Number<input id="idd_ph" value="${esc(emp.phone || '')}" placeholder="Employee contact"></label>
+      <label class="lb">Work Location<input id="idd_loc" value="${esc(emp.workLocation || '')}" placeholder="${esc(co.city || 'Branch / Office')}"></label>
+      ${canHrEdit ? `<label class="lb">Date of Joining<input id="idd_doj" type="date" value="${esc(emp.doj || '')}"></label>` : ''}
+    </div>
+    <div class="callout info mt12">${ic('shield')}<div>After saving, click <b>Regenerate ID Card</b> (HR) so the issued card snapshot updates with the new fields.</div></div>
+    <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="idd_ok">Save ID Details</button></div>`, 'lg');
+  m.querySelector('#idd_ok').onclick = () => {
+    const g = id => (m.querySelector('#' + id)?.value || '').trim();
+    if (canHrEdit) {
+      if (g('idd_name')) emp.name = g('idd_name');
+      if (g('idd_des')) emp.des = g('idd_des');
+      if (g('idd_doj')) emp.doj = g('idd_doj');
+    }
+    emp.dob = g('idd_dob');
+    emp.gender = g('idd_gen');
+    emp.bloodGroup = g('idd_bg');
+    emp.emg = g('idd_emg');
+    emp.phone = g('idd_ph');
+    emp.workLocation = g('idd_loc');
+    addCoAudit(co, 'ID Card Details Updated', `${emp.code} ${emp.name}`);
+    saveDB();
+    m.remove();
+    toast('ID card details saved to employee profile', 'ok');
+    if (reopenIdModal) openIdCardModal(coId, empId);
+    else render();
+  };
+}
+
 function idCardsTabHtml(co, me, canMgr) {
   const activeEmps = co.emps.filter(e => e.status !== 'Exited').sort((a, b) => a.name.localeCompare(b.name));
   const allCards = (co.issuedIdCards || []).slice().reverse();
@@ -895,15 +948,18 @@ function idCardsTabHtml(co, me, canMgr) {
   if (!canMgr) {
     if (!me) return '<div class="empty">No employee profile linked to this account.</div>';
     const myCard = allCards.find(c => c.empId === me.id && c.status === 'Active');
+    const missMe = getMissingIdFields(me);
     return `<div class="card">
       <div class="row-b mb12 wrap g8">
         <div><h3 style="margin:0">My Official ID Card</h3><div class="xs mut">Identity card generated &amp; issued by ${esc(co.name)} HR.</div></div>
         <div class="row g6">
+          <button class="b g sm" onclick="openEditIdDetailsModal('${co.id}','${me.id}',false)">${ic('edit')} Update Details</button>
           <label class="b g sm">${ic('up')} ${me.photo ? 'Update Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${me.id}',this)"></label>
           ${myCard ? `<button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(me.code)}')">${ic('printer')} Print ID Card</button>` : ''}
         </div>
       </div>
-      <div class="id-stage" id="idCardPrintArea">${myCard ? myCard.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>Upload your photo if needed — once HR generates your ID card, it will appear here automatically.</p></div></div>`}</div>
+      ${missMe.length ? `<div class="callout warn mb12">${ic('warn')}<div>Missing profile fields for your ID card: <b>${esc(missMe.join(', '))}</b>. <button type="button" class="b g sm" style="margin-left:8px" onclick="openEditIdDetailsModal('${co.id}','${me.id}',false)">Fill Missing Fields</button></div></div>` : ''}
+      <div class="id-stage" id="idCardPrintArea">${myCard ? myCard.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>Fill your details and upload your photo — once HR generates your ID card, it will appear here automatically.</p></div></div>`}</div>
     </div>`;
   }
 
@@ -912,16 +968,18 @@ function idCardsTabHtml(co, me, canMgr) {
   const selEmp = getEmp(co, idCardEmpIdState);
   const shownCard = allCards.find(c => c.id === idCardLastGeneratedId && c.empId === selEmp.id)
     || allCards.find(c => c.empId === selEmp.id && c.status === 'Active');
+  const missSel = getMissingIdFields(selEmp);
 
   return `<div class="card sec">
     <div class="row-b mb12 wrap g8">
-      <div><h3 style="margin:0">Official ID Card Generator</h3><div class="xs mut">Configure layout &amp; branding, then click <b>Generate ID Card</b> to run verification, animate creation, and auto-sync to the employee's portal.</div></div>
+      <div><h3 style="margin:0">Official ID Card Generator</h3><div class="xs mut">Configure layout &amp; branding, update any missing employee fields, then click <b>Generate ID Card</b>.</div></div>
       <div class="row g6">
         <button class="b g sm" onclick="printAllIdCards('${co.id}')">${ic('printer')} Bulk Print All (${activeEmps.length})</button>
         ${shownCard ? `<button class="b g sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(selEmp.code)}')">${ic('printer')} Print Card</button>` : ''}
         <button class="b pri sm" onclick="triggerGenerateIdCard('${co.id}','${selEmp.id}','idCardPrintArea',false)">${ic('shield')} ${shownCard ? 'Regenerate ID Card' : 'Generate ID Card'}</button>
       </div>
     </div>
+    ${missSel.length ? `<div class="callout warn mb12">${ic('warn')}<div>Missing ID card fields for <b>${esc(selEmp.name)}</b>: <b>${esc(missSel.join(', '))}</b>. <button type="button" class="b pri sm" style="margin-left:8px" onclick="openEditIdDetailsModal('${co.id}','${selEmp.id}',false)">${ic('edit')} Update Missing Fields</button></div></div>` : ''}
     <div class="g4 mb12">
       <label class="f">Employee
         <select onchange="idCardEmpIdState=this.value;idCardLastGeneratedId='';render()">${activeEmps.map(e => `<option value="${esc(e.id)}" ${e.id === idCardEmpIdState ? 'selected' : ''}>${esc(e.code)} — ${esc(e.name)}</option>`).join('')}</select>
@@ -949,6 +1007,7 @@ function idCardsTabHtml(co, me, canMgr) {
         <input value="${esc(idCardDeptLine)}" placeholder="Auto: DEPARTMENT OF ${esc((empDeptName(co, selEmp) || 'OPERATIONS').toUpperCase())}" oninput="idCardDeptLine=this.value">
       </label>
       <div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap">
+        <button type="button" class="b g sm" onclick="openEditIdDetailsModal('${co.id}','${selEmp.id}',false)">${ic('edit')} Edit DOB / Gender / Details</button>
         <label class="b g sm">${ic('up')} ${selEmp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${selEmp.id}',this)"></label>
         ${selEmp.photo ? `<button class="b bad-g sm" onclick="removeEmpPhoto('${co.id}','${selEmp.id}')">${ic('trash', 'i sm')} Remove Photo</button>` : ''}
       </div>
@@ -987,6 +1046,7 @@ function viewIssuedIdCard(cardId) {
   modal(`<div class="mhd"><div><h3>Issued ID Card — ${esc(c.empName)} <span class="pill ${c.status === 'Active' ? 'ok' : 'mu'}">${esc(c.status)}</span></h3><div class="mu sm-t mono">${esc(c.cardNo)} · Issued ${esc(c.issuedAt)} · Valid thru ${esc(fmtDobSlash(c.validThru))}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="id-stage" id="idViewModalArea">${c.htmlSnapshot}</div>
     <div class="mft">
+      ${(canManageDocs(co) || canPerm('editEmp', co)) ? `<button class="b g sm" onclick="closeM();openEditIdDetailsModal('${co.id}','${c.empId}',true)">${ic('edit')} Edit Details</button>` : ''}
       <button class="b pri sm" onclick="printIdCardById('idViewModalArea','ID-${esc(c.empCode)}')">${ic('printer')} Print / Save PDF</button>
       <button class="b g sm" onclick="closeM()">Close</button>
     </div>`, 'lg');
@@ -997,9 +1057,12 @@ function openIdCardModal(coId, empId) {
   const canGen = canManageDocs(co) || canPerm('editEmp', co);
   const canPhoto = canGen || curEmp()?.id === emp.id;
   const existing = (co.issuedIdCards || []).slice().reverse().find(c => c.empId === emp.id && c.status === 'Active');
+  const miss = getMissingIdFields(emp);
   modal(`<div class="mhd"><div><h3>Employee ID Card — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · ${esc(emp.des)} · Official Identity Card</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${miss.length && canPhoto ? `<div class="callout warn mb12">${ic('warn')}<div>Missing fields: <b>${esc(miss.join(', '))}</b>. <button type="button" class="b g sm" style="margin-left:8px" onclick="closeM();openEditIdDetailsModal('${co.id}','${emp.id}',true)">${ic('edit')} Fill Missing Fields</button></div></div>` : ''}
     <div class="id-stage" id="idModalPrintArea">${existing ? existing.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>${canGen ? 'Click <b>Generate ID Card</b> below to run verification, create the card, and sync it automatically.' : 'Ask HR to generate your official ID card.'}</p></div></div>`}</div>
     <div class="mft">
+      ${canPhoto ? `<button class="b g sm" onclick="closeM();openEditIdDetailsModal('${co.id}','${emp.id}',true)">${ic('edit')} Edit Details</button>` : ''}
       ${canPhoto ? `<label class="b g sm">${ic('up')} ${emp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${emp.id}',this,true)"></label>` : ''}
       ${canGen ? `<button class="b pri sm" onclick="triggerGenerateIdCard('${co.id}','${emp.id}','idModalPrintArea',true)">${ic('shield')} ${existing ? 'Regenerate ID Card' : 'Generate ID Card'}</button>` : ''}
       <button class="b g sm" onclick="printIdCardById('idModalPrintArea','ID-${esc(emp.code)}')">${ic('printer')} Print / Save PDF</button>
