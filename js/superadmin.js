@@ -29,6 +29,21 @@ function saDashV() {
   const cloud = DB.platform.cloudConfig;
   const me = curSA();
 
+  const totAdmins = cos.reduce((s, c) => s + c.users.length, 0);
+  const suspendedCos = cos.length - activeCos;
+  const saModGrid = `<div class="card sec">
+    <div class="card-hd"><h3>Platform Console Modules</h3><span class="xs-t mu">${SA_NAV.length} controls</span></div>
+    <div class="mod-launch-grid">${SA_NAV.map(m => `<button type="button" class="mod-ltile sa" onclick="go('${m.key}')"><span class="mod-lic">${ic(m.icon, 'i lg')}</span><span class="mod-llbl">${esc(m.label)}</span></button>`).join('')}</div>
+  </div>`;
+  const saMatrix = `<div class="ent-matrix sec">
+    <div class="ent-mcell"><span>Active Organizations</span><b class="ent-mbadge ok">${activeCos}</b></div>
+    <div class="ent-mcell"><span>Suspended Orgs</span><b class="ent-mbadge ${suspendedCos > 0 ? 'bad' : 'navy'}">${suspendedCos}</b></div>
+    <div class="ent-mcell"><span>Company Admins</span><b class="ent-mbadge ok">${totAdmins}</b></div>
+    <div class="ent-mcell"><span>Super Admins</span><b class="ent-mbadge navy">${DB.platform.superAdmins.length}</b></div>
+    <div class="ent-mcell"><span>Total Staff Across Orgs</span><b class="ent-mbadge navy">${totEmps}</b></div>
+    <div class="ent-mcell"><span>Active Staff</span><b class="ent-mbadge ok">${activeEmps}</b></div>
+  </div>`;
+
   return `
   <div class="top">
     <div>
@@ -40,12 +55,14 @@ function saDashV() {
     </div>
   </div>
   ${me?.isDefaultCredential ? `<div class="callout warn mb16">${ic('warn')}<div><b>Security Notice:</b> Your account is using the initial default password. Update it under your profile menu &rarr; <b>Change Password</b> before going live.</div></div>` : ''}
+  ${saMatrix}
   <div class="grid">
-    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Organizations</span><span class="kic sa">${ic('co')}</span></div><div class="kval">${cos.length}</div><div class="ksub">${activeCos} active &middot; ${cos.length - activeCos} suspended</div></button>
-    <button class="kpi-tile" onclick="go('sa_users')"><div class="kh"><span class="klbl">Company Admins</span><span class="kic">${ic('emp')}</span></div><div class="kval">${cos.reduce((s, c) => s + c.users.length, 0)}</div><div class="ksub">Client admin accounts created</div></button>
+    <button class="kpi-tile" onclick="go('sa_cos')"><div class="kh"><span class="klbl">Organizations</span><span class="kic sa">${ic('co')}</span></div><div class="kval">${cos.length}</div><div class="ksub">${activeCos} active &middot; ${suspendedCos} suspended</div></button>
+    <button class="kpi-tile" onclick="go('sa_users')"><div class="kh"><span class="klbl">Company Admins</span><span class="kic">${ic('emp')}</span></div><div class="kval">${totAdmins}</div><div class="ksub">Client admin accounts created</div></button>
     <button class="kpi-tile" onclick="go('sa_admins')"><div class="kh"><span class="klbl">Super Admins</span><span class="kic ok">${ic('shield')}</span></div><div class="kval">${DB.platform.superAdmins.length}</div><div class="ksub">Platform-level accounts</div></button>
     <button class="kpi-tile" onclick="go('sa_cloud')"><div class="kh"><span class="klbl">Data Storage</span><span class="kic ${cloud.provider !== 'none' ? 'ok' : 'warn'}">${ic('cloud')}</span></div><div class="kval" style="font-size:18px">${cloud.provider === 'none' ? 'Local' : cloud.provider.toUpperCase()}</div><div class="ksub">${cloud.lastSync ? 'Synced ' + cloud.lastSync : 'Configure database sync'}</div></button>
   </div>
+  ${saModGrid}
 
   <div class="card sec">
     <div class="card-hd">

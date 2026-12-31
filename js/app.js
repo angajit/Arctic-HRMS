@@ -183,13 +183,90 @@ function dash() {
     if (canModule('pay', co)) qa.push({ ic: 'pay', lbl: 'Payroll & Compliance', fn: "go('pay')" });
   }
 
+  // Framed PENDING FOR APPROVAL box (exact enterprise box pattern, theme colors — no pink)
+  const isPureEmp = !!(me && me.role === 'Employee');
+  let pendingFrameHtml = '';
+  if (!isPureEmp || pendAppr > 0) {
+    const allApprItems = collectAllApprovalItems(co);
+    const pLeaves = allApprItems.filter(x => x.kind === 'leave' && x.status === 'Pending' && canActOnStep(co, x.req, 'leave')).length;
+    const pReg = allApprItems.filter(x => x.kind === 'regularization' && x.status === 'Pending' && canActOnStep(co, x.req, 'regularization')).length;
+    const pExp = allApprItems.filter(x => x.kind === 'expense' && x.status === 'Pending' && canActOnStep(co, x.req, 'expense')).length;
+    const pSal = allApprItems.filter(x => x.kind === 'salaryRevision' && x.status === 'Pending' && canActOnStep(co, x.req, 'salaryRevision')).length;
+    const pLoans = (typeof canManageLoans === 'function' && canManageLoans(co))
+      ? (co.loans || []).filter(l => ['Pending GM Review', 'Pending Sanction', 'Accepted', 'Limit Sanctioned', 'Pending Disbursement'].includes(l.status)).length
+      : null;
+    const pendChips = [
+      { lbl: 'Leave Approvals', cnt: pLeaves, fn: "go('appr')" },
+      { lbl: 'Attendance Reg.', cnt: pReg, fn: "go('appr')" },
+      { lbl: 'Expense Claims', cnt: pExp, fn: "go('appr')" },
+      { lbl: 'Salary Revisions', cnt: pSal, fn: "go('appr')" },
+      ...(pLoans !== null ? [{ lbl: 'Staff Loans', cnt: pLoans, fn: "go('loans')" }] : [])
+    ];
+    pendingFrameHtml = `<div class="ent-frame sec">
+      <div class="ent-frame-title">PENDING FOR APPROVAL</div>
+      <div class="ent-frame-row">${pendChips.map(ch => `<button type="button" class="ent-pchip" onclick="${ch.fn}"><span>${esc(ch.lbl)}</span><span class="ent-chev">&raquo;</span><span class="ent-cnt ${ch.cnt > 0 ? 'bad' : 'ok'}">${ch.cnt}</span></button>`).join('')}</div>
+    </div>`;
+  }
+
+  // Dense 3-column live workforce / leave matrix box
+  let matrixHtml = '';
+  if (isPureEmp) {
+    const sm = monthlyMuster(co, me.id, ym);
+    const balItems = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false).slice(0, 6).map(p => ({
+      lbl: p.name, val: getLeaveBalanceObj(co, me.id, p.code).available, cls: 'navy'
+    }));
+    const mRows = [
+      ...balItems,
+      { lbl: 'Days Present (Mo)', val: sm.totalPresent, cls: 'ok' },
+      { lbl: 'Late Marks (Mo)', val: sm.late, cls: sm.late > 0 ? 'warn' : 'ok' },
+      { lbl: 'LOP Days (Mo)', val: sm.lopDays, cls: sm.lopDays > 0 ? 'bad' : 'ok' }
+    ];
+    matrixHtml = `<div class="ent-matrix sec">${mRows.map(r => `<div class="ent-mcell"><span>${esc(r.lbl)}</span><b class="ent-mbadge ${r.cls}">${r.val}</b></div>`).join('')}</div>`;
+  } else {
+    const allCoEmps = co.emps.filter(e => ids.includes(e.id));
+    const inactiveCnt = allCoEmps.filter(e => e.status === 'Exited' || e.banned).length;
+    const mgrCnt = actEmps.filter(e => ['Manager', 'General Manager', 'Upper Authority'].includes(e.role)).length;
+    const hrCnt = actEmps.filter(e => e.role === 'HR Admin').length + (co.users || []).filter(u => u.role === 'HR Admin').length;
+    const finCnt = actEmps.filter(e => e.role === 'Finance / Payroll Admin').length + (co.users || []).filter(u => u.role === 'Finance / Payroll Admin').length;
+    const onLeaveToday = actEmps.filter(e => attStatusFor(co, e, today) === 'L').length;
+    const onWfhOd = actEmps.filter(e => ['WFH', 'OD'].includes(attStatusFor(co, e, today))).length;
+    const notCheckedIn = Math.max(0, actEmps.length - presentToday - onLeaveToday);
+    const activeDepts = co.depts.filter(d => !d.archived).length;
+    const activeShifts = co.shifts.length;
+    const mRows = [
+      { lbl: 'Active Employees', val: actEmps.length, cls: 'ok' },
+      { lbl: 'Inactive / Exited', val: inactiveCnt, cls: inactiveCnt > 0 ? 'bad' : 'navy' },
+      { lbl: 'Managers & GMs', val: mgrCnt, cls: 'navy' },
+      { lbl: 'HR Admins', val: hrCnt, cls: 'ok' },
+      { lbl: 'Accounts / Finance', val: finCnt, cls: 'ok' },
+      { lbl: 'On Leave Today', val: onLeaveToday, cls: onLeaveToday > 0 ? 'warn' : 'ok' },
+      { lbl: 'Checked-In Today', val: presentToday, cls: 'ok' },
+      { lbl: 'Not Checked-In', val: notCheckedIn, cls: notCheckedIn > 0 ? 'bad' : 'ok' },
+      { lbl: 'On WFH / OD', val: onWfhOd, cls: 'navy' },
+      { lbl: 'Departments', val: activeDepts, cls: 'ok' },
+      { lbl: 'Active Shifts', val: activeShifts, cls: 'navy' },
+      { lbl: 'Open Tickets', val: openTix, cls: openTix > 0 ? 'bad' : 'ok' }
+    ];
+    matrixHtml = `<div class="ent-matrix sec">${mRows.map(r => `<div class="ent-mcell"><span>${esc(r.lbl)}</span><b class="ent-mbadge ${r.cls}">${r.val}</b></div>`).join('')}</div>`;
+  }
+
+  // Enterprise Vector Module Launcher Grid (clean corporate themed icons — zero pink)
+  const modItems = ALL_MODULES.filter(m => canModule(m.key, co));
+  const launcherHtml = `<div class="card sec">
+    <div class="card-hd"><h3>Workspace Modules</h3><span class="xs-t mu">${modItems.length} enabled</span></div>
+    <div class="mod-launch-grid">${modItems.map(m => `<button type="button" class="mod-ltile" onclick="go('${m.key}')"><span class="mod-lic">${ic(m.icon, 'i lg')}</span><span class="mod-llbl">${esc(m.label)}</span></button>`).join('')}</div>
+  </div>`;
+
   const firstName = currentActorName().split(' ')[0];
   return `<div class="top">
     <div><h2>${greetWord()}, ${esc(firstName)}</h2><div class="sub">${esc(co.name)} &middot; ${dateLabel(today)}</div></div>
     <div class="row"><span class="tag">${esc(currentRoleLabel())}</span></div>
   </div>
   ${alertsHtml}
+  ${pendingFrameHtml}
+  ${matrixHtml}
   <div class="grid">${kpis.map(k => `<button class="kpi-tile" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
+  ${launcherHtml}
   <div class="${deptBlock ? 'grid-2' : ''} sec">${deptBlock}${annBlock}</div>
   ${qa.length ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
 }
