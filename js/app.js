@@ -2,6 +2,7 @@
 'use strict';
 
 let tab = 'dash';
+let _initialTabPicked = false;
 
 function go(nextTab) {
   flashTopLoader(220);
@@ -714,6 +715,10 @@ function render() {
     }
 
     // Company Tenant Workspace
+    if (!_initialTabPicked && typeof landingTabForCo === 'function') {
+      tab = landingTabForCo(co);
+      _initialTabPicked = true;
+    }
     if (!canModule(tab, co)) tab = 'dash';
     const allowedMods = ALL_MODULES.filter(m => canModule(m.key, co));
     const pendAppr = pendingApprovalsForMeCount(co);
@@ -734,7 +739,8 @@ function render() {
     const mntBanner = DB.platform.settings?.maintenanceMode ? `<div class="sa-banner" style="background:#92400E"><div>${ic('warn')} <b>Maintenance Notice:</b> ${esc(DB.platform.settings.maintenanceMsg || 'Scheduled maintenance in progress.')}</div></div>` : '';
 
     const empAlertHtml = (me && typeof empAlertsBannerHtml === 'function') ? empAlertsBannerHtml(co, me) : '';
-    const primaryMob = ['dash', 'att', 'lv', 'pay'].filter(k => canModule(k, co));
+    const feedFirst = co.feedConfig?.enabled !== false && co.feedConfig?.openAsHome !== false;
+    const primaryMob = (feedFirst ? ['feed', 'dash', 'att', 'lv'] : ['dash', 'feed', 'att', 'lv']).filter(k => canModule(k, co));
     main.innerHTML = `${mntBanner}
       <header class="appbar">
         <div class="appbar-l">
@@ -746,6 +752,7 @@ function render() {
         </div>
         <div class="appbar-r">
           <span class="clock-chip hide-md mono" id="live_clock">${liveClockStr()}</span>
+          ${canModule('feed', co) ? `<button class="icon-btn" title="News Feed" onclick="go('feed')">${ic('newspaper')}${pendFeedNav ? '<span class="dot"></span>' : ''}</button>` : ''}
           ${canModule('appr', co) ? `<button class="icon-btn" title="Approvals Inbox" onclick="go('appr')">${ic('appr')}${pendAppr ? '<span class="dot"></span>' : ''}</button>` : ''}
           <button class="icon-btn" title="Choose Theme" onclick="openThemeModal()">${ic('palette')}</button>
           <button class="icon-btn" title="Toggle Dark Mode" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>

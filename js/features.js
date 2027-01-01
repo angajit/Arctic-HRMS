@@ -825,7 +825,8 @@ function companySettingsFormHtml(co, canEdit = false) {
       </div>
     </div>
     ${canEdit ? `<label class="perm-item mt12"><input type="checkbox" id="cs_fpw" ${co.settings.forcePwChange ? 'checked' : ''}><span>Force password change on first login for newly created accounts</span></label>` : ''}
-  </div>`;
+  </div>
+  ${typeof feedAdminSettingsHtml === 'function' ? feedAdminSettingsHtml(co) : ''}`;
 }
 
 function uploadCoLogo(coId, inp) {

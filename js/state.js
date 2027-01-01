@@ -455,7 +455,9 @@ function ensureDB() {
     c.empAlerts = Array.isArray(c.empAlerts) ? c.empAlerts : [];
     c.dutyRosters = (c.dutyRosters && typeof c.dutyRosters === 'object' && !Array.isArray(c.dutyRosters)) ? c.dutyRosters : {};
     c.feedPosts = Array.isArray(c.feedPosts) ? c.feedPosts : [];
-    c.feedConfig = (c.feedConfig && typeof c.feedConfig === 'object' && !Array.isArray(c.feedConfig)) ? c.feedConfig : { directPostEmpIds: [], requireApprovalEmpIds: [] };
+    c.feedConfig = (c.feedConfig && typeof c.feedConfig === 'object' && !Array.isArray(c.feedConfig)) ? c.feedConfig : { enabled: true, openAsHome: true, directPostEmpIds: [], requireApprovalEmpIds: [] };
+    if (typeof c.feedConfig.enabled !== 'boolean') c.feedConfig.enabled = true;
+    if (typeof c.feedConfig.openAsHome !== 'boolean') c.feedConfig.openAsHome = true;
     if (!Array.isArray(c.feedConfig.directPostEmpIds)) c.feedConfig.directPostEmpIds = [];
     if (!Array.isArray(c.feedConfig.requireApprovalEmpIds)) c.feedConfig.requireApprovalEmpIds = [];
     c.tasks = Array.isArray(c.tasks) ? c.tasks : [];

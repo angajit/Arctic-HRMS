@@ -91,10 +91,19 @@ function isManagingDirectorActor() {
   return /\b(managing director|m\.?d\.?)\b/i.test(e.des || '') && e.role !== 'Employee';
 }
 
+function landingTabForCo(co = curCo()) {
+  if (!co || co.modules?.feed === false || co.feedConfig?.enabled === false) return 'dash';
+  return co.feedConfig?.openAsHome === false ? 'dash' : 'feed';
+}
+
 function canModule(modKey, co = curCo()) {
-  if (isSA()) return !co ? true : Boolean(co.modules[modKey] !== false || modKey === 'dash' || modKey === 'co');
+  if (isSA()) {
+    if (modKey === 'feed' && co && co.feedConfig?.enabled === false) return false;
+    return !co ? true : Boolean(co.modules[modKey] !== false || modKey === 'dash' || modKey === 'co');
+  }
   if (!co || co.modules[modKey] === false) return false;
-  if (modKey === 'dash' || modKey === 'feed') return true;
+  if (modKey === 'feed') return co.feedConfig?.enabled !== false;
+  if (modKey === 'dash') return true;
   if (isManagingDirectorActor() && ADMIN_ONLY_MODS.includes(modKey)) return false;
   const u = curUser();
   if (u) {
@@ -642,7 +651,7 @@ function handleLogin(ev) {
       SESS = { type: 'user', id: u.id, companyId: co.id, viewingCompanyId: null };
       lsSet(PORTAL_CO_KEY, co.id);
       lsSet(PORTAL_DOM_KEY, co.domain || '');
-      tab = 'dash';
+      tab = landingTabForCo(co);
       addCoAudit(co, 'User Signed In', `${u.name} (${u.username})`);
       saveDB();
       withBuffer(`Loading ${co.name}...`, () => {
@@ -665,7 +674,7 @@ function handleLogin(ev) {
       SESS = { type: 'emp', id: e.id, companyId: co.id, viewingCompanyId: null };
       lsSet(PORTAL_CO_KEY, co.id);
       lsSet(PORTAL_DOM_KEY, co.domain || '');
-      tab = 'dash';
+      tab = landingTabForCo(co);
       addCoAudit(co, 'Employee Signed In', `${e.name} (${e.code})`);
       saveDB();
       withBuffer(`Loading ${co.name}...`, () => {
