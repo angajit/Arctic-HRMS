@@ -129,7 +129,7 @@ function employeesTableHtml(co, canEdit = false) {
       <thead><tr><th>Employee ID</th><th>Name & Email</th><th>Dept / Sub-Dept</th><th>Designation & Role</th><th>Shift</th><th class="n">Basic</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map(e => `<tr>
         <td><span class="code-tag">${esc(e.code)}</span></td>
-        <td><span class="nm">${av(e.name, null, e.photo)}<span><span class="name-ver"><b>${esc(e.name)}</b>${verifiedBadge(e.verified)}</span><br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
+        <td><span class="nm">${av(e.name, null, e.photo)}<span><span class="name-ver"><b>${esc(e.name)}</b>${verifiedBadge(effectiveVerifiedTier(co, e))}</span><br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
         <td>${esc(empDeptName(co, e))}<br><span class="mu xs-t">${esc(empSubDeptName(co, e))}</span></td>
         <td>${esc(e.des)}<br><span class="tag">${esc(e.role)}</span></td>
         <td><span class="code-tag" style="background:${getShift(co, e.shiftId)?.color || '#2563EB'}20;color:${getShift(co, e.shiftId)?.color || '#2563EB'}">${esc(getShift(co, e.shiftId)?.code || '—')}</span></td>
@@ -277,16 +277,12 @@ function openEmpProfileModal(coId, empId) {
     <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">
       <div class="pf-av-wrap">${av(e.name, null, e.photo)}</div>
       <div>
-        <h3 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${esc(e.name)}${verifiedBadge(e.verified)} <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></h3>
+        <h3 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="name-ver">${esc(e.name)}${verifiedBadge(effectiveVerifiedTier(co, e))}</span> <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></h3>
         <div class="mu sm-t"><span class="code-tag">${esc(e.code)}</span> · ${esc(e.des)} · ${esc(e.role)} · ${esc(e.employmentType || 'Full-Time')}</div>
         ${(canPhoto || canVer) ? `<div class="row mt8" style="gap:6px;flex-wrap:wrap">
           ${canPhoto ? `<label class="b g sm pf-photo-btn">${ic('image', 'i sm')} ${e.photo ? 'Change Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadProfilePhoto('${co.id}','emp','${e.id}',this,'profile')"></label>` : ''}
           ${canPhoto && e.photo ? `<button type="button" class="b bad-g sm" onclick="removeProfilePhoto('${co.id}','emp','${e.id}','profile')">${ic('trash', 'i sm')} Remove</button>` : ''}
-          ${canVer ? `<select class="vb-sel" aria-label="Verification Badge" onchange="setProfileVerified('${co.id}','emp','${e.id}',this.value,'profile')">
-            <option value="" ${!verifiedTier(e.verified) ? 'selected' : ''}>No Badge</option>
-            <option value="blue" ${verifiedTier(e.verified) === 'blue' ? 'selected' : ''}>Blue Tick</option>
-            <option value="gold" ${verifiedTier(e.verified) === 'gold' ? 'selected' : ''}>Gold Tick</option>
-          </select>` : ''}
+          ${canVer ? badgeSelectHtml(co, 'emp', e, 'profile') : ''}
         </div>` : ''}
       </div>
     </div>
@@ -397,11 +393,11 @@ function usersAccessHtml(co, canEdit = true) {
       <thead><tr><th>Login ID</th><th>Name &amp; Email</th><th>Role / Type</th><th>Scope</th><th>Status</th><th></th></tr></thead>
       <tbody>${co.users.map(u => `<tr>
         <td><span class="code-tag">${esc(u.username)}</span></td>
-        <td><span class="nm">${av(u.name, null, u.photo)}<span><b>${esc(u.name)}</b>${verifiedBadge(u.verified)}<br><span class="mu xs-t">${esc(u.email || '—')}</span></span></span></td>
+        <td><span class="nm">${av(u.name, null, u.photo)}<span><span class="name-ver"><b>${esc(u.name)}</b>${verifiedBadge(effectiveVerifiedTier(co, u))}</span><br><span class="mu xs-t">${esc(u.email || '—')}</span></span></span></td>
         <td><span class="tag">${esc(u.role)}</span></td>
         <td class="sm-t">${u.scope === 'company' ? 'Entire Company' : u.scope === 'dept' ? `Dept: ${esc(getDept(co, u.deptId)?.name || '—')}` : u.scope === 'subdept' ? 'Sub-Dept' : `${(u.empIds || []).length} selected`}</td>
         <td><span class="pill ${u.banned ? 'Banned' : 'Active'}">${u.banned ? 'Suspended' : 'Active'}</span></td>
-        <td class="n">${canEdit ? `${canVer ? `<select class="vb-sel" aria-label="Badge" onchange="setProfileVerified('${co.id}','user','${u.id}',this.value)"><option value="" ${!verifiedTier(u.verified) ? 'selected' : ''}>No Badge</option><option value="blue" ${verifiedTier(u.verified) === 'blue' ? 'selected' : ''}>Blue</option><option value="gold" ${verifiedTier(u.verified) === 'gold' ? 'selected' : ''}>Gold</option></select> ` : ''}<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
+        <td class="n">${canEdit ? `${canVer ? `${badgeSelectHtml(co, 'user', u, '', true)} ` : ''}<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No company admin/departmental users yet.</td></tr>'}</tbody>
     </table></div>
   </div>
@@ -411,11 +407,11 @@ function usersAccessHtml(co, canEdit = true) {
       <thead><tr><th>Employee ID</th><th>Name</th><th>Department</th><th>Role</th><th>Status</th><th></th></tr></thead>
       <tbody>${co.emps.map(e => `<tr>
         <td><span class="code-tag">${esc(e.code)}</span></td>
-        <td><span class="nm">${av(e.name, null, e.photo)}<span><b>${esc(e.name)}</b>${verifiedBadge(e.verified)}<br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
+        <td><span class="nm">${av(e.name, null, e.photo)}<span><span class="name-ver"><b>${esc(e.name)}</b>${verifiedBadge(effectiveVerifiedTier(co, e))}</span><br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
         <td>${esc(empDeptName(co, e))}</td>
         <td>${canEdit ? `<select onchange="changeEmpRole('${co.id}','${e.id}',this.value)">${ROLES.map(r => `<option ${e.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : esc(e.role)}</td>
         <td><span class="pill ${e.banned ? 'Banned' : e.status}">${e.banned ? 'Suspended' : esc(e.status)}</span></td>
-        <td class="n">${canEdit ? `${canVer ? `<select class="vb-sel" aria-label="Badge" onchange="setProfileVerified('${co.id}','emp','${e.id}',this.value)"><option value="" ${!verifiedTier(e.verified) ? 'selected' : ''}>No Badge</option><option value="blue" ${verifiedTier(e.verified) === 'blue' ? 'selected' : ''}>Blue</option><option value="gold" ${verifiedTier(e.verified) === 'gold' ? 'selected' : ''}>Gold</option></select> ` : ''}<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
+        <td class="n">${canEdit ? `${canVer ? `${badgeSelectHtml(co, 'emp', e, '', true)} ` : ''}<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No employees yet.</td></tr>'}</tbody>
     </table></div>
   </div>`;
@@ -432,17 +428,13 @@ function openCoUserModal(coId, userId = null) {
   const canPhoto = canManageProfilePhoto(co);
   const canVer = canVerifyProfile(co);
 
-  const m = modal(`<div class="mhd"><h3>${u ? `Edit User — ${esc(u.name)}` : 'Add Company / Departmental User'}${u ? verifiedBadge(u.verified) : ''}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><h3><span class="name-ver">${u ? `Edit User — ${esc(u.name)}` : 'Add Company / Departmental User'}${u ? verifiedBadge(effectiveVerifiedTier(co, u)) : ''}</span></h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     ${u && (canPhoto || canVer) ? `<div class="row mb12" style="gap:12px;align-items:center;flex-wrap:wrap">
       <div class="pf-av-wrap">${av(u.name, null, u.photo)}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap">
         ${canPhoto ? `<label class="b g sm pf-photo-btn">${ic('image', 'i sm')} ${u.photo ? 'Change Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadProfilePhoto('${co.id}','user','${u.id}',this,'user')"></label>` : ''}
         ${canPhoto && u.photo ? `<button type="button" class="b bad-g sm" onclick="removeProfilePhoto('${co.id}','user','${u.id}','user')">${ic('trash', 'i sm')} Remove</button>` : ''}
-        ${canVer ? `<select class="vb-sel" aria-label="Verification Badge" onchange="setProfileVerified('${co.id}','user','${u.id}',this.value,'user')">
-          <option value="" ${!verifiedTier(u.verified) ? 'selected' : ''}>No Badge</option>
-          <option value="blue" ${verifiedTier(u.verified) === 'blue' ? 'selected' : ''}>Blue Tick</option>
-          <option value="gold" ${verifiedTier(u.verified) === 'gold' ? 'selected' : ''}>Gold Tick</option>
-        </select>` : ''}
+        ${canVer ? badgeSelectHtml(co, 'user', u, 'user') : ''}
       </div>
     </div>` : ''}
     <div class="fg">

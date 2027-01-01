@@ -238,19 +238,45 @@ function avColor(n) {
 const av = (n, bg, photo = '') => photo
   ? `<span class="av av-img"><img src="${photo}" alt="${esc(n)}"></span>`
   : `<span class="av" style="background:${bg || avColor(n)}">${esc(initials(n))}</span>`;
+function badgesEnabled(co = curCo()) {
+  if (!co) return true;
+  return co.settings?.badgesEnabled !== false;
+}
 function verifiedTier(v) {
   if (v === 'gold') return 'gold';
   if (v === 'blue' || v === true) return 'blue';
+  if (v === 'none') return 'none';
   return '';
+}
+function defaultVerifiedTier(co, rec) {
+  if (!rec) return 'blue';
+  const role = String(rec.role || '');
+  const des = String(rec.des || '');
+  const seniorRoles = ['Upper Authority', 'General Manager', 'Company Admin', 'HR Admin', 'Finance / Payroll Admin', 'Manager'];
+  if (seniorRoles.includes(role)) return 'gold';
+  if (rec.id && (co?.depts || []).some(d => !d.archived && d.gmId === rec.id)) return 'gold';
+  if (/\b(managing director|m\.?d\.?|director|ceo|coo|cfo|cto|founder|chairman|vice president|v\.?p\.?|general manager|g\.?m\.?|dgm|agm|head|chief|principal|senior|sr\.?|lead|superintendent|matron|manager)\b/i.test(des)) {
+    return 'gold';
+  }
+  return 'blue';
+}
+function effectiveVerifiedTier(co, rec) {
+  if (!badgesEnabled(co)) return '';
+  if (!rec) return '';
+  const ov = verifiedTier(rec.verified);
+  if (ov === 'none') return '';
+  if (ov === 'gold' || ov === 'blue') return ov;
+  return defaultVerifiedTier(co, rec);
 }
 const verifiedBadge = (val, cls = '') => {
   const tier = verifiedTier(val);
-  if (!tier) return '';
-  const sz = cls.includes('inline-ic') ? 13 : 15;
-  const fill = tier === 'gold' ? '#E5A100' : '#1D9BF0';
-  const stroke = tier === 'gold' ? ' stroke="#B87D00" stroke-width="0.7"' : '';
-  const title = tier === 'gold' ? 'Gold Verified (Official / Leadership)' : 'Verified';
-  return `<svg class="ver-badge ${tier}${cls ? ' ' + cls : ''}" width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-label="${title}" role="img"><title>${title}</title><path fill="${fill}"${stroke} d="M22.5 12.5c0-1.58-.875-2.95-2.148-3.6.154-.435.238-.905.238-1.4 0-2.21-1.71-3.998-3.818-3.998-.47 0-.92.084-1.336.25C14.818 2.415 13.51 1.5 12 1.5s-2.816.917-3.437 2.25c-.415-.165-.866-.25-1.336-.25-2.11 0-3.818 1.79-3.818 4 0 .494.083.964.237 1.4-1.272.65-2.147 2.018-2.147 3.6 0 1.495.782 2.798 1.942 3.486-.02.17-.032.34-.032.514 0 2.21 1.708 4 3.818 4 .47 0 .92-.086 1.335-.25.62 1.334 1.926 2.25 3.437 2.25 1.512 0 2.818-.916 3.437-2.25.415.163.865.248 1.336.248 2.11 0 3.818-1.79 3.818-4 0-.174-.012-.344-.033-.513 1.158-.687 1.943-1.99 1.943-3.484z"/><path fill="#fff" d="M10.2 16.4l-3.7-3.7 1.4-1.4 2.3 2.3 5.7-5.7 1.4 1.4z"/></svg>`;
+  if (!tier || tier === 'none') return '';
+  const sz = cls.includes('inline-ic') ? 14 : 16;
+  const fill = tier === 'gold' ? '#E5A100' : '#1877F2';
+  const rim = tier === 'gold' ? ' stroke="#B87A00" stroke-width="0.65"' : '';
+  const title = tier === 'gold' ? 'Verified (Gold — MD / Senior)' : 'Verified (Blue — Employee)';
+  /* Facebook-style scalloped verification seal */
+  return `<svg class="ver-badge ${tier}${cls ? ' ' + cls : ''}" width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-label="${title}" role="img"><title>${title}</title><path fill="${fill}"${rim} d="M12 1.8l2.15 1.48 2.58-.48 1.24 2.3 2.54.68.1 2.62 1.98 1.72-.98 2.43 1.05 2.4-1.93 1.78-.03 2.62-2.52.75-1.18 2.33-2.59-.41L12 22.2l-2.15-1.48-2.58.48-1.24-2.3-2.54-.68-.1-2.62-1.98-1.72.98-2.43-1.05-2.4 1.93-1.78.03-2.62 2.52-.75 1.18-2.33 2.59.41L12 1.8z"/><path fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.5 2.5 5-5.1"/></svg>`;
 };
 function canManageProfilePhoto(co = curCo()) {
   if (!co) return false;
@@ -273,10 +299,11 @@ function currentActorPhoto() {
   return '';
 }
 function currentActorVerified() {
+  const co = typeof curCo === 'function' ? curCo() : null;
   const u = typeof curUser === 'function' ? curUser() : null;
-  if (u) return verifiedTier(u.verified);
+  if (u) return effectiveVerifiedTier(co, u);
   const e = typeof curEmp === 'function' ? curEmp() : null;
-  return verifiedTier(e?.verified);
+  return effectiveVerifiedTier(co, e);
 }
 function compressProfileSquare(file, size = 320, cb) {
   const reader = new FileReader();
@@ -335,58 +362,103 @@ function setProfileVerified(coId, kind, targetId, tier = '', reopen = '') {
   if (!co || !canVerifyProfile(co)) { toast('Only Admin can manage verification badges', 'err'); return; }
   const rec = kind === 'user' ? (co.users || []).find(x => x.id === targetId) : getEmp(co, targetId);
   if (!rec) return;
-  const next = verifiedTier(tier);
-  rec.verified = next || false;
-  const lbl = next === 'gold' ? 'Gold Tick' : next === 'blue' ? 'Blue Tick' : 'Removed';
+  const raw = String(tier || '').toLowerCase();
+  if (raw === 'auto' || raw === '') {
+    delete rec.verified;
+  } else if (raw === 'none') {
+    rec.verified = 'none';
+  } else if (raw === 'gold' || raw === 'blue') {
+    rec.verified = raw;
+  } else {
+    delete rec.verified;
+  }
+  const eff = effectiveVerifiedTier(co, rec);
+  const lbl = raw === 'auto' || raw === ''
+    ? `Auto (${eff === 'gold' ? 'Gold' : 'Blue'})`
+    : raw === 'none' ? 'Hidden (No Badge)'
+    : raw === 'gold' ? 'Gold Tick' : 'Blue Tick';
   addCoAudit(co, 'Verification Badge Updated', `${rec.code || rec.username || ''} ${rec.name} -> ${lbl}`);
   saveDB();
-  toast(next ? `${rec.name}: ${lbl} badge applied` : `Verification badge removed for ${rec.name}`, 'ok');
+  toast(`${rec.name}: ${lbl}`, 'ok');
   if (reopen === 'profile' && kind === 'emp') { closeM(); openEmpProfileModal(coId, targetId); }
   else if (reopen === 'user' && kind === 'user') { closeM(); openCoUserModal(coId, targetId); }
   else render();
+}
+function toggleBadgesEnabled(coId, on) {
+  const co = getCo(coId);
+  if (!co || !canVerifyProfile(co)) { toast('Only Admin can change verification badge settings', 'err'); return; }
+  co.settings = co.settings || {};
+  co.settings.badgesEnabled = !!on;
+  addCoAudit(co, on ? 'Verification Badges Enabled' : 'Verification Badges Disabled', `By ${currentActorName()}`);
+  saveDB();
+  toast(on ? 'Verification badges turned ON across portal' : 'Verification badges turned OFF across portal', 'ok');
+  render();
+}
+function resetAllVerifiedBadges(coId) {
+  const co = getCo(coId);
+  if (!co || !canVerifyProfile(co)) { toast('Only Admin can reset verification badges', 'err'); return; }
+  (co.users || []).forEach(u => { delete u.verified; });
+  (co.emps || []).forEach(e => { delete e.verified; });
+  addCoAudit(co, 'Verification Badges Reset', 'All accounts reset to Auto (Gold: MD/Senior, Blue: Employees)');
+  saveDB();
+  toast('All badges reset to Auto (Gold for MD & Senior, Blue for Employees)', 'ok');
+  render();
 }
 function toggleProfileVerified(coId, kind, targetId, reopen = '') {
   const co = getCo(coId);
   const rec = kind === 'user' ? (co?.users || []).find(x => x.id === targetId) : getEmp(co, targetId);
   if (!rec) return;
-  setProfileVerified(coId, kind, targetId, verifiedTier(rec.verified) ? '' : 'blue', reopen);
+  const cur = effectiveVerifiedTier(co, rec);
+  setProfileVerified(coId, kind, targetId, cur ? 'none' : defaultVerifiedTier(co, rec), reopen);
+}
+function badgeSelectHtml(co, kind, rec, reopen = '', compact = false) {
+  const ov = verifiedTier(rec.verified);
+  const def = defaultVerifiedTier(co, rec);
+  const defLbl = def === 'gold' ? 'Gold' : 'Blue';
+  return `<select class="vb-sel" aria-label="Verification Badge" onchange="setProfileVerified('${co.id}','${kind}','${rec.id}',this.value${reopen ? `,'${reopen}'` : ''})">
+    <option value="auto" ${!ov ? 'selected' : ''}>Auto (${defLbl})</option>
+    <option value="gold" ${ov === 'gold' ? 'selected' : ''}>${compact ? 'Gold' : 'Gold Tick'}</option>
+    <option value="blue" ${ov === 'blue' ? 'selected' : ''}>${compact ? 'Blue' : 'Blue Tick'}</option>
+    <option value="none" ${ov === 'none' ? 'selected' : ''}>${compact ? 'Off' : 'No Badge'}</option>
+  </select>`;
 }
 function verifiedBadgeAdminSettingsHtml(co) {
   if (!co || !canVerifyProfile(co)) return '';
+  const enabled = badgesEnabled(co);
   const allRows = [
-    ...(co.users || []).map(u => ({ kind: 'user', id: u.id, code: u.username, name: u.name, sub: u.role, photo: u.photo || '', verified: verifiedTier(u.verified) })),
-    ...(co.emps || []).filter(e => e.status !== 'Exited').map(e => ({ kind: 'emp', id: e.id, code: e.code, name: e.name, sub: `${e.des || e.role} · ${empDeptName(co, e)}`, photo: e.photo || '', verified: verifiedTier(e.verified) }))
+    ...(co.users || []).map(u => ({ kind: 'user', rec: u, code: u.username, name: u.name, sub: u.role, photo: u.photo || '', eff: effectiveVerifiedTier(co, u), def: defaultVerifiedTier(co, u), ov: verifiedTier(u.verified) })),
+    ...(co.emps || []).filter(e => e.status !== 'Exited').map(e => ({ kind: 'emp', rec: e, code: e.code, name: e.name, sub: `${e.des || e.role} · ${empDeptName(co, e)}`, photo: e.photo || '', eff: effectiveVerifiedTier(co, e), def: defaultVerifiedTier(co, e), ov: verifiedTier(e.verified) }))
   ];
-  const goldCnt = allRows.filter(r => r.verified === 'gold').length;
-  const blueCnt = allRows.filter(r => r.verified === 'blue').length;
+  const goldCnt = allRows.filter(r => r.eff === 'gold').length;
+  const blueCnt = allRows.filter(r => r.eff === 'blue').length;
   const q = _vbSearchQ.trim().toLowerCase();
   const shown = q ? allRows.filter(r => `${r.name} ${r.code} ${r.sub}`.toLowerCase().includes(q)) : allRows;
   return `<div class="card sec">
     <div class="card-hd">
       <div>
         <h3 style="margin:0">Verification Badges <span class="tag" style="margin-left:6px">Admin Only</span></h3>
-        <div class="mu xs-t mt4">Manage <b>Gold</b> tick marks (Managing Director / Leadership / Official) and <b>Blue</b> tick marks (verified employees). Visible to everyone across the portal and News Feed.</div>
+        <div class="mu xs-t mt4">Facebook-style verification badges appear automatically next to names: <b>Gold</b> for Managing Director &amp; Senior Employees, <b>Blue</b> for Employees. Override any account below.</div>
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap">
         <span class="vb-pill gold">${verifiedBadge('gold', 'inline-ic')} ${goldCnt} Gold</span>
         <span class="vb-pill blue">${verifiedBadge('blue', 'inline-ic')} ${blueCnt} Blue</span>
       </div>
     </div>
+    <label class="perm-item mb12"><input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleBadgesEnabled('${co.id}',this.checked)"><span><b>Show verification badges</b> across News Feed, Directory, Profiles &amp; Header</span></label>
     <div class="row mb12" style="gap:8px;flex-wrap:wrap;justify-content:space-between">
       <input id="vb_q" style="min-width:220px;max-width:340px" placeholder="Search employee, ID, or role..." value="${esc(_vbSearchQ)}" oninput="_vbSearchQ=this.value;renderKeepFocus('vb_q')">
-      <div class="vb-legend xs-t mu">${verifiedBadge('gold', 'inline-ic')} <b>Gold</b>: Executive / MD &nbsp;&middot;&nbsp; ${verifiedBadge('blue', 'inline-ic')} <b>Blue</b>: Employees</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <span class="vb-legend xs-t mu">${verifiedBadge('gold', 'inline-ic')} <b>Gold</b>: MD / Senior &nbsp;&middot;&nbsp; ${verifiedBadge('blue', 'inline-ic')} <b>Blue</b>: Employees</span>
+        <button type="button" class="b g sm" onclick="resetAllVerifiedBadges('${co.id}')">Reset All to Auto</button>
+      </div>
     </div>
     ${shown.length ? `<div class="tw" style="max-height:360px;overflow-y:auto"><table class="compact">
-      <thead><tr><th>Account</th><th>Role / Department</th><th>Badge</th><th class="n">Set Verification</th></tr></thead>
+      <thead><tr><th>Account</th><th>Role / Department</th><th>Active Badge</th><th class="n">Admin Override</th></tr></thead>
       <tbody>${shown.map(r => `<tr>
-        <td><span class="nm">${av(r.name, null, r.photo)}<span><b>${esc(r.name)}</b>${verifiedBadge(r.verified)}<br><span class="mu xs-t mono">${esc(r.code)}</span></span></span></td>
+        <td><span class="nm">${av(r.name, null, r.photo)}<span><span class="name-ver"><b>${esc(r.name)}</b>${verifiedBadge(r.eff)}</span><br><span class="mu xs-t mono">${esc(r.code)}</span></span></span></td>
         <td class="xs-t">${esc(r.sub)}</td>
-        <td>${r.verified === 'gold' ? `<span class="vb-pill gold">${verifiedBadge('gold', 'inline-ic')} Gold</span>` : r.verified === 'blue' ? `<span class="vb-pill blue">${verifiedBadge('blue', 'inline-ic')} Blue</span>` : '<span class="mu xs-t">None</span>'}</td>
-        <td class="n"><select class="vb-sel" onchange="setProfileVerified('${co.id}','${r.kind}','${r.id}',this.value)">
-          <option value="" ${!r.verified ? 'selected' : ''}>No Badge</option>
-          <option value="blue" ${r.verified === 'blue' ? 'selected' : ''}>Blue Tick</option>
-          <option value="gold" ${r.verified === 'gold' ? 'selected' : ''}>Gold Tick</option>
-        </select></td>
+        <td>${r.eff === 'gold' ? `<span class="vb-pill gold">${verifiedBadge('gold', 'inline-ic')} Gold${r.ov ? '' : ' (Auto)'}</span>` : r.eff === 'blue' ? `<span class="vb-pill blue">${verifiedBadge('blue', 'inline-ic')} Blue${r.ov ? '' : ' (Auto)'}</span>` : '<span class="mu xs-t">None</span>'}</td>
+        <td class="n">${badgeSelectHtml(co, r.kind, r.rec)}</td>
       </tr>`).join('')}</tbody>
     </table></div>` : '<div class="mu sm-t">No matching accounts found.</div>'}
   </div>`;

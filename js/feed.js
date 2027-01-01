@@ -550,11 +550,13 @@ function _feedAuthorRecord(co, p) {
   return null;
 }
 
-function _feedAuthorVerified(co, rec, fallbackName = '') {
+function _feedAuthorVerified(co, rec, fallbackName = '', post = null) {
+  if (!badgesEnabled(co)) return '';
   if (rec) {
-    const t = verifiedTier(rec.verified);
-    if (t) return t;
-    // Also check linked emp/user record with same userId or email
+    const directOv = verifiedTier(rec.verified);
+    if (directOv === 'none') return '';
+    if (directOv === 'gold' || directOv === 'blue') return directOv;
+    // Check explicit override on linked emp/user record with same userId, email, or name
     const em = String(rec.email || '').trim().toLowerCase();
     const nm = String(rec.name || fallbackName || '').trim().toLowerCase();
     const pool = [...(co?.users || []), ...(co?.emps || [])];
@@ -562,11 +564,14 @@ function _feedAuthorVerified(co, rec, fallbackName = '') {
       if (x === rec) continue;
       if ((rec.userId && x.id === rec.userId) || (x.userId && x.userId === rec.id) || (em && String(x.email || '').trim().toLowerCase() === em) || (nm && String(x.name || '').trim().toLowerCase() === nm)) {
         const xt = verifiedTier(x.verified);
-        if (xt) return xt;
+        if (xt === 'none') return '';
+        if (xt === 'gold' || xt === 'blue') return xt;
       }
     }
+    return defaultVerifiedTier(co, rec);
   }
-  return '';
+  if (post) return defaultVerifiedTier(co, { role: post.authorRole, des: post.authorDes });
+  return 'blue';
 }
 
 function _isMdText(des, role) {
@@ -843,7 +848,7 @@ function _feedPostCardHtml(co, p, mode = 'all') {
   </div>`;
 
   const authorRec = _feedAuthorRecord(co, p);
-  const authorVer = _feedAuthorVerified(co, authorRec, p.authorName);
+  const authorVer = _feedAuthorVerified(co, authorRec, p.authorName, p);
   const authorSub = _feedAuthorSubtitle(co, p);
   return `<article class="ig-card${p.pinned ? ' is-pinned' : ''}">
     <div class="ig-hd">
