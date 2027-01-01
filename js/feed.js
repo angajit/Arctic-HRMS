@@ -434,16 +434,52 @@ function _postReactionsMap(p) {
   return map;
 }
 
+function _feedAuthorRecordByActorId(co, aid) {
+  if (!co || !aid) return null;
+  const s = String(aid);
+  if (s.startsWith('sa:')) return null;
+  const raw = s.replace(/^[eu]:/, '');
+  if (s.startsWith('u:')) {
+    return (co.users || []).find(u => u.id === raw) || (co.emps || []).find(e => e.userId === raw) || null;
+  }
+  const emp = (co.emps || []).find(e => e.id === raw || e.id === s || e.userId === raw);
+  if (emp) return emp;
+  return (co.users || []).find(u => u.id === raw || u.id === s) || null;
+}
+
+function _feedAuthorRecord(co, p) {
+  if (!co || !p) return null;
+  if (p.authorEmpId) {
+    const e = (co.emps || []).find(x => x.id === p.authorEmpId);
+    if (e) return e;
+  }
+  return _feedAuthorRecordByActorId(co, p.authorActorId);
+}
+
+function _isMdText(des, role) {
+  if (role === 'Upper Authority') return true;
+  return /\b(managing director|m\.?d\.?)\b/i.test(String(des || ''));
+}
+
+function _feedAuthorSubtitle(co, p) {
+  const rec = _feedAuthorRecord(co, p);
+  const role = rec?.role || p.authorRole || '';
+  const des = (rec?.des || p.authorDes || role || '').trim();
+  const isEmpRec = rec && 'code' in rec;
+  const dept = (isEmpRec ? empDeptName(co, rec) : (p.authorDept || '')).trim();
+  if (_isMdText(des, role) || _isMdText(p.authorDes, p.authorRole)) return 'MD';
+  const cleanDept = dept && !['—', '-', 'Management'].includes(dept) ? dept : (dept === 'Management' && !des ? dept : '');
+  if (des && cleanDept && cleanDept.toLowerCase() !== des.toLowerCase()) return `${des}, ${cleanDept}`;
+  return des || cleanDept || role || 'Team';
+}
+
 function _actorNameById(co, aid) {
   if (!aid) return 'Team Member';
   if (aid === _feedActorId()) return currentActorName();
   const s = String(aid);
   if (s.startsWith('sa:')) return 'Platform Admin';
-  const raw = s.replace(/^[eu]:/, '');
-  const emp = (co?.emps || []).find(e => e.id === raw || e.id === s || e.userId === raw);
-  if (emp) return emp.name;
-  const usr = (co?.users || []).find(u => u.id === raw || u.id === s);
-  if (usr) return usr.name || usr.email || 'User';
+  const rec = _feedAuthorRecordByActorId(co, aid);
+  if (rec) return rec.name || rec.email || 'User';
   return 'Team Member';
 }
 
@@ -510,8 +546,9 @@ function openReactionsModal(coId, postId) {
     <div class="rx-sum-bar">${chips}</div>
     <div class="rx-people-list">${entries.map(([id, k]) => {
       const r = _rxMeta(k);
+      const rec = _feedAuthorRecordByActorId(co, id);
       const nm = _actorNameById(co, id);
-      return `<div class="rx-person-row"><div class="rx-person-av">${av(nm)}<span class="rx-person-em" style="background:${r.bg}">${r.emoji}</span></div><div style="flex:1;min-width:0"><b>${esc(nm)}</b><div class="xs-t mu">${esc(r.label)}</div></div></div>`;
+      return `<div class="rx-person-row"><div class="rx-person-av">${av(nm, null, rec?.photo)}<span class="rx-person-em" style="background:${r.bg}">${r.emoji}</span></div><div style="flex:1;min-width:0"><b style="display:inline-flex;align-items:center;gap:4px">${esc(nm)}${verifiedBadge(rec?.verified)}</b><div class="xs-t mu">${esc(r.label)}</div></div></div>`;
     }).join('')}</div>
     <div class="mft"><button class="b pri sm" onclick="closeM()">Close</button></div>`);
 }
@@ -692,13 +729,15 @@ function _feedPostCardHtml(co, p, mode = 'all') {
     </button>`).join('')}
   </div>`;
 
+  const authorRec = _feedAuthorRecord(co, p);
+  const authorSub = _feedAuthorSubtitle(co, p);
   return `<article class="ig-card${p.pinned ? ' is-pinned' : ''}">
     <div class="ig-hd">
       <div class="ig-author">
-        <div class="ig-av-ring">${av(p.authorName)}</div>
+        <div class="ig-av-ring">${av(p.authorName, null, authorRec?.photo)}</div>
         <div class="ig-author-meta">
-          <div class="ig-author-name"><b>${esc(p.authorName)}</b>${p.pinned ? `<span class="ig-pin">${ic('pin', 'i sm')} Pinned</span>` : ''}${statusPill}</div>
-          <div class="ig-author-sub">${esc(p.authorDept || p.authorRole)} &middot; ${esc(relTime)} &middot; <span class="ig-cat-txt">${esc(p.category)}</span></div>
+          <div class="ig-author-name"><b>${esc(p.authorName)}</b>${verifiedBadge(authorRec?.verified)}${p.pinned ? `<span class="ig-pin">${ic('pin', 'i sm')} Pinned</span>` : ''}${statusPill}</div>
+          <div class="ig-author-sub">${esc(authorSub)} &middot; ${esc(relTime)} &middot; <span class="ig-cat-txt">${esc(p.category)}</span></div>
         </div>
       </div>
       <div class="row" style="gap:4px;align-items:center">
@@ -736,7 +775,8 @@ function _feedPostCardHtml(co, p, mode = 'all') {
       ${p.status === 'Published' && (openCmt || cmtCnt > 0) ? `<div class="ig-comments">
         ${(openCmt ? (p.comments || []) : (p.comments || []).slice(-2)).map(c => {
           const canDelC = c.actorId === aid || isSA() || ['coAdmin', 'hr', 'upper'].includes(currentRoleKey());
-          return `<div class="ig-cmt"><span><b>${esc(c.authorName)}</b> ${esc(c.text)}</span>${canDelC ? `<button type="button" class="feed-cmt-del" onclick="deleteFeedComment('${co.id}','${p.id}','${c.id}')" title="Delete">&times;</button>` : ''}</div>`;
+          const cRec = _feedAuthorRecordByActorId(co, c.actorId);
+          return `<div class="ig-cmt"><span><b>${esc(c.authorName)}</b>${verifiedBadge(cRec?.verified)} ${esc(c.text)}</span>${canDelC ? `<button type="button" class="feed-cmt-del" onclick="deleteFeedComment('${co.id}','${p.id}','${c.id}')" title="Delete">&times;</button>` : ''}</div>`;
         }).join('')}
         ${!openCmt && cmtCnt > 2 ? `<button type="button" class="ig-view-all" onclick="toggleFeedComments('${p.id}')">View all ${cmtCnt} comments</button>` : ''}
       </div>` : ''}
@@ -767,10 +807,12 @@ function feedV() {
     .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
   const firstName = currentActorName().split(' ')[0];
+  const myPhoto = currentActorPhoto();
+  const myVer = currentActorVerified();
   const composerHtml = `<div class="ig-composer">
     ${!_feedComposerExpanded && !_feedDraftPhotos.length && !_feedDraftText.trim() ? `
       <div class="fb-comp-row">
-        ${av(currentActorName())}
+        ${av(currentActorName(), null, myPhoto)}
         <button type="button" class="fb-comp-pill" onclick="feedStartCompose()">What&rsquo;s on your mind, ${esc(firstName)}?</button>
       </div>
       <div class="fb-comp-actions">
@@ -781,7 +823,7 @@ function feedV() {
       </div>
     ` : `
       <div class="ig-comp-hd">
-        <span class="nm">${av(currentActorName())}<span><b>${esc(currentActorName())}</b><br><span class="mu xs-t">${direct ? 'Posts directly to feed' : `Approval: ${esc(approverLbl)}`}</span></span></span>
+        <span class="nm">${av(currentActorName(), null, myPhoto)}<span><b style="display:inline-flex;align-items:center;gap:4px">${esc(currentActorName())}${verifiedBadge(myVer)}</b><br><span class="mu xs-t">${direct ? 'Posts directly to feed' : `Approval: ${esc(approverLbl)}`}</span></span></span>
         <button type="button" class="ig-more-btn" onclick="_feedDraftText='';_feedDraftPhotos=[];feedCollapseComposer()" title="Cancel">${ic('close', 'i sm')}</button>
       </div>
       <textarea id="fd_txt" rows="3" placeholder="Share an update, photo, or story..." oninput="_feedDraftText=this.value">${esc(_feedDraftText)}</textarea>

@@ -235,7 +235,102 @@ function avColor(n) {
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return AV_PALETTE[h % AV_PALETTE.length];
 }
-const av = (n, bg) => `<span class="av" style="background:${bg || avColor(n)}">${esc(initials(n))}</span>`;
+const av = (n, bg, photo = '') => photo
+  ? `<span class="av av-img"><img src="${photo}" alt="${esc(n)}"></span>`
+  : `<span class="av" style="background:${bg || avColor(n)}">${esc(initials(n))}</span>`;
+const verifiedBadge = (on, cls = '') => on
+  ? `<svg class="ver-badge${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-label="Verified" title="Verified"><path fill="#1D9BF0" d="M22.5 12.5c0-1.58-.875-2.95-2.148-3.6.154-.435.238-.905.238-1.4 0-2.21-1.71-3.998-3.818-3.998-.47 0-.92.084-1.336.25C14.818 2.415 13.51 1.5 12 1.5s-2.816.917-3.437 2.25c-.415-.165-.866-.25-1.336-.25-2.11 0-3.818 1.79-3.818 4 0 .494.083.964.237 1.4-1.272.65-2.147 2.018-2.147 3.6 0 1.495.782 2.798 1.942 3.486-.02.17-.032.34-.032.514 0 2.21 1.708 4 3.818 4 .47 0 .92-.086 1.335-.25.62 1.334 1.926 2.25 3.437 2.25 1.512 0 2.818-.916 3.437-2.25.415.163.865.248 1.336.248 2.11 0 3.818-1.79 3.818-4 0-.174-.012-.344-.033-.513 1.158-.687 1.943-1.99 1.943-3.484z"/><path fill="#fff" d="M10.2 16.4l-3.7-3.7 1.4-1.4 2.3 2.3 5.7-5.7 1.4 1.4z"/></svg>`
+  : '';
+function canManageProfilePhoto(co = curCo()) {
+  if (!co) return false;
+  if (typeof isManagingDirectorActor === 'function' && isManagingDirectorActor()) return false;
+  if (isSA()) return true;
+  const rk = typeof currentRoleKey === 'function' ? currentRoleKey() : '';
+  return rk === 'coAdmin' || rk === 'hr';
+}
+function canVerifyProfile(co = curCo()) {
+  if (!co) return false;
+  if (typeof isManagingDirectorActor === 'function' && isManagingDirectorActor()) return false;
+  if (isSA()) return true;
+  return (typeof currentRoleKey === 'function' ? currentRoleKey() : '') === 'coAdmin';
+}
+function currentActorPhoto() {
+  const u = typeof curUser === 'function' ? curUser() : null;
+  if (u?.photo) return u.photo;
+  const e = typeof curEmp === 'function' ? curEmp() : null;
+  if (e?.photo) return e.photo;
+  return '';
+}
+function currentActorVerified() {
+  const u = typeof curUser === 'function' ? curUser() : null;
+  if (u) return !!u.verified;
+  const e = typeof curEmp === 'function' ? curEmp() : null;
+  return !!e?.verified;
+}
+function compressProfileSquare(file, size = 320, cb) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const sx = Math.max(0, (img.width - side) / 2);
+      const sy = Math.max(0, (img.height - side) / 2);
+      const cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      cv.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      cb(cv.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => toast('Could not read image file', 'err');
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function uploadProfilePhoto(coId, kind, targetId, inp, reopen = '') {
+  const co = getCo(coId);
+  if (!co || !canManageProfilePhoto(co)) { toast('Only Admin or HR can change profile photos', 'err'); return; }
+  const f = inp?.files?.[0];
+  if (!f) return;
+  const rec = kind === 'user' ? (co.users || []).find(x => x.id === targetId) : getEmp(co, targetId);
+  if (!rec) return;
+  compressProfileSquare(f, 320, dataUrl => {
+    rec.photo = dataUrl;
+    addCoAudit(co, 'Profile Photo Updated', `${rec.code || rec.username || ''} ${rec.name}`);
+    saveDB();
+    toast('Profile photo updated', 'ok');
+    if (reopen === 'profile' && kind === 'emp') { closeM(); openEmpProfileModal(coId, targetId); }
+    else if (reopen === 'user' && kind === 'user') { closeM(); openCoUserModal(coId, targetId); }
+    else if (reopen === 'idcard' && kind === 'emp') { closeM(); openIdCardModal(coId, targetId); }
+    else render();
+  });
+}
+function removeProfilePhoto(coId, kind, targetId, reopen = '') {
+  const co = getCo(coId);
+  if (!co || !canManageProfilePhoto(co)) { toast('Only Admin or HR can remove profile photos', 'err'); return; }
+  const rec = kind === 'user' ? (co.users || []).find(x => x.id === targetId) : getEmp(co, targetId);
+  if (!rec) return;
+  rec.photo = '';
+  addCoAudit(co, 'Profile Photo Removed', `${rec.code || rec.username || ''} ${rec.name}`);
+  saveDB();
+  toast('Profile photo removed', 'ok');
+  if (reopen === 'profile' && kind === 'emp') { closeM(); openEmpProfileModal(coId, targetId); }
+  else if (reopen === 'user' && kind === 'user') { closeM(); openCoUserModal(coId, targetId); }
+  else if (reopen === 'idcard' && kind === 'emp') { closeM(); openIdCardModal(coId, targetId); }
+  else render();
+}
+function toggleProfileVerified(coId, kind, targetId, reopen = '') {
+  const co = getCo(coId);
+  if (!co || !canVerifyProfile(co)) { toast('Only Admin can manage verification badges', 'err'); return; }
+  const rec = kind === 'user' ? (co.users || []).find(x => x.id === targetId) : getEmp(co, targetId);
+  if (!rec) return;
+  rec.verified = !rec.verified;
+  addCoAudit(co, rec.verified ? 'Profile Verified' : 'Verification Removed', `${rec.code || rec.username || ''} ${rec.name}`);
+  saveDB();
+  toast(rec.verified ? `${rec.name} is now verified` : `Verification badge removed for ${rec.name}`, 'ok');
+  if (reopen === 'profile' && kind === 'emp') { closeM(); openEmpProfileModal(coId, targetId); }
+  else if (reopen === 'user' && kind === 'user') { closeM(); openCoUserModal(coId, targetId); }
+  else render();
+}
 const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function numWords(n) {

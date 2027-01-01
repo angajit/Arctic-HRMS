@@ -129,7 +129,7 @@ function employeesTableHtml(co, canEdit = false) {
       <thead><tr><th>Employee ID</th><th>Name & Email</th><th>Dept / Sub-Dept</th><th>Designation & Role</th><th>Shift</th><th class="n">Basic</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map(e => `<tr>
         <td><span class="code-tag">${esc(e.code)}</span></td>
-        <td><span class="nm">${av(e.name)}<span><b>${esc(e.name)}</b><br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
+        <td><span class="nm">${av(e.name, null, e.photo)}<span><b>${esc(e.name)}</b>${verifiedBadge(e.verified)}<br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
         <td>${esc(empDeptName(co, e))}<br><span class="mu xs-t">${esc(empSubDeptName(co, e))}</span></td>
         <td>${esc(e.des)}<br><span class="tag">${esc(e.role)}</span></td>
         <td><span class="code-tag" style="background:${getShift(co, e.shiftId)?.color || '#2563EB'}20;color:${getShift(co, e.shiftId)?.color || '#2563EB'}">${esc(getShift(co, e.shiftId)?.code || '—')}</span></td>
@@ -262,6 +262,8 @@ function openEmpProfileModal(coId, empId) {
   const canEditSal = canPerm('editPayroll', co) || isSA();
   const canUsers = canPerm('manageUsers', co) || isSA();
   const canDocs = canManageDocs(co);
+  const canPhoto = canManageProfilePhoto(co);
+  const canVer = canVerifyProfile(co);
   const mgr = getEmp(co, e.mgrId);
   const sh = getShift(co, e.shiftId);
   const c = calcEmployeePayroll(co, e, monthLocal());
@@ -272,7 +274,18 @@ function openEmpProfileModal(coId, empId) {
   const loanExp = typeof getEmpLoanExposure === 'function' ? getEmpLoanExposure(co, e.id) : { activeCount: 0, outstanding: 0 };
 
   const m = modal(`<div class="mhd">
-    <div class="row" style="gap:10px">${av(e.name)}<div><h3>${esc(e.name)} <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></h3><div class="mu sm-t"><span class="code-tag">${esc(e.code)}</span> · ${esc(e.des)} · ${esc(e.role)} · ${esc(e.employmentType || 'Full-Time')}</div></div></div>
+    <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">
+      <div class="pf-av-wrap">${av(e.name, null, e.photo)}</div>
+      <div>
+        <h3 style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${esc(e.name)}${verifiedBadge(e.verified)} <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></h3>
+        <div class="mu sm-t"><span class="code-tag">${esc(e.code)}</span> · ${esc(e.des)} · ${esc(e.role)} · ${esc(e.employmentType || 'Full-Time')}</div>
+        ${(canPhoto || canVer) ? `<div class="row mt8" style="gap:6px;flex-wrap:wrap">
+          ${canPhoto ? `<label class="b g sm pf-photo-btn">${ic('image', 'i sm')} ${e.photo ? 'Change Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadProfilePhoto('${co.id}','emp','${e.id}',this,'profile')"></label>` : ''}
+          ${canPhoto && e.photo ? `<button type="button" class="b bad-g sm" onclick="removeProfilePhoto('${co.id}','emp','${e.id}','profile')">${ic('trash', 'i sm')} Remove</button>` : ''}
+          ${canVer ? `<button type="button" class="b ${e.verified ? 'g' : 'pri'} sm pf-ver-btn" onclick="toggleProfileVerified('${co.id}','emp','${e.id}','profile')">${verifiedBadge(true, 'inline-ic')} ${e.verified ? 'Remove Verified Badge' : 'Verify (Blue Badge)'}</button>` : ''}
+        </div>` : ''}
+      </div>
+    </div>
     <button class="mclose" onclick="closeM()">${ic('close')}</button>
   </div>
   <div class="fg mb16">
@@ -373,17 +386,18 @@ function changeEmpRole(coId, empId, role) {
 }
 
 function usersAccessHtml(co, canEdit = true) {
+  const canVer = canVerifyProfile(co);
   return `<div class="card flush sec">
     <div class="card-hd" style="padding:16px 18px 0"><h3>Company Admin &amp; Departmental Users (${co.users.length})</h3>${canEdit ? `<button class="b pri sm" onclick="openCoUserModal('${co.id}')">${ic('plus')} Add User</button>` : ''}</div>
     <div class="tw mt12"><table>
       <thead><tr><th>Login ID</th><th>Name &amp; Email</th><th>Role / Type</th><th>Scope</th><th>Status</th><th></th></tr></thead>
       <tbody>${co.users.map(u => `<tr>
         <td><span class="code-tag">${esc(u.username)}</span></td>
-        <td><b>${esc(u.name)}</b><br><span class="mu xs-t">${esc(u.email || '—')}</span></td>
+        <td><span class="nm">${av(u.name, null, u.photo)}<span><b>${esc(u.name)}</b>${verifiedBadge(u.verified)}<br><span class="mu xs-t">${esc(u.email || '—')}</span></span></span></td>
         <td><span class="tag">${esc(u.role)}</span></td>
         <td class="sm-t">${u.scope === 'company' ? 'Entire Company' : u.scope === 'dept' ? `Dept: ${esc(getDept(co, u.deptId)?.name || '—')}` : u.scope === 'subdept' ? 'Sub-Dept' : `${(u.empIds || []).length} selected`}</td>
         <td><span class="pill ${u.banned ? 'Banned' : 'Active'}">${u.banned ? 'Suspended' : 'Active'}</span></td>
-        <td class="n">${canEdit ? `<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
+        <td class="n">${canEdit ? `${canVer ? `<button class="b g sm" onclick="toggleProfileVerified('${co.id}','user','${u.id}')">${u.verified ? 'Unverify' : 'Verify'}</button> ` : ''}<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No company admin/departmental users yet.</td></tr>'}</tbody>
     </table></div>
   </div>
@@ -393,11 +407,11 @@ function usersAccessHtml(co, canEdit = true) {
       <thead><tr><th>Employee ID</th><th>Name</th><th>Department</th><th>Role</th><th>Status</th><th></th></tr></thead>
       <tbody>${co.emps.map(e => `<tr>
         <td><span class="code-tag">${esc(e.code)}</span></td>
-        <td><b>${esc(e.name)}</b><br><span class="mu xs-t">${esc(e.email)}</span></td>
+        <td><span class="nm">${av(e.name, null, e.photo)}<span><b>${esc(e.name)}</b>${verifiedBadge(e.verified)}<br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
         <td>${esc(empDeptName(co, e))}</td>
         <td>${canEdit ? `<select onchange="changeEmpRole('${co.id}','${e.id}',this.value)">${ROLES.map(r => `<option ${e.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : esc(e.role)}</td>
         <td><span class="pill ${e.banned ? 'Banned' : e.status}">${e.banned ? 'Suspended' : esc(e.status)}</span></td>
-        <td class="n">${canEdit ? `<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
+        <td class="n">${canEdit ? `${canVer ? `<button class="b g sm" onclick="toggleProfileVerified('${co.id}','emp','${e.id}')">${e.verified ? 'Unverify' : 'Verify'}</button> ` : ''}<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No employees yet.</td></tr>'}</tbody>
     </table></div>
   </div>`;
@@ -411,8 +425,18 @@ function openCoUserModal(coId, userId = null) {
   const defMods = u?.moduleAccess || {};
   const empIds = new Set(u?.empIds || []);
   const minL = minPwLen();
+  const canPhoto = canManageProfilePhoto(co);
+  const canVer = canVerifyProfile(co);
 
-  const m = modal(`<div class="mhd"><h3>${u ? `Edit User — ${esc(u.name)}` : 'Add Company / Departmental User'}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+  const m = modal(`<div class="mhd"><h3>${u ? `Edit User — ${esc(u.name)}` : 'Add Company / Departmental User'}${u ? verifiedBadge(u.verified) : ''}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
+    ${u && (canPhoto || canVer) ? `<div class="row mb12" style="gap:12px;align-items:center;flex-wrap:wrap">
+      <div class="pf-av-wrap">${av(u.name, null, u.photo)}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${canPhoto ? `<label class="b g sm pf-photo-btn">${ic('image', 'i sm')} ${u.photo ? 'Change Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadProfilePhoto('${co.id}','user','${u.id}',this,'user')"></label>` : ''}
+        ${canPhoto && u.photo ? `<button type="button" class="b bad-g sm" onclick="removeProfilePhoto('${co.id}','user','${u.id}','user')">${ic('trash', 'i sm')} Remove</button>` : ''}
+        ${canVer ? `<button type="button" class="b ${u.verified ? 'g' : 'pri'} sm pf-ver-btn" onclick="toggleProfileVerified('${co.id}','user','${u.id}','user')">${verifiedBadge(true, 'inline-ic')} ${u.verified ? 'Remove Verified Badge' : 'Verify (Blue Badge)'}</button>` : ''}
+      </div>
+    </div>` : ''}
     <div class="fg">
       <label class="lb">Full Name *<input id="cu_n" value="${esc(u?.name || '')}"></label>
       <label class="lb">Login Username / ID *<input id="cu_u" value="${esc(u?.username || '')}" ${u ? 'readonly' : ''} placeholder="e.g. hr.manager"></label>

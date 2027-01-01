@@ -4411,6 +4411,52 @@ table th {
 [data-theme="slate"] .appbar { border-top-color: #334155; }
 [data-theme="slate"] .top::after, [data-theme="slate"] .card-hd h3::before { background: #334155; }
 
+/* === Profile Photos & Blue Verification Badge === */
+.av-img, .prof-av.has-img {
+  padding: 0 !important;
+  overflow: hidden;
+  background: var(--bg-soft) !important;
+}
+.av-img img, .prof-av.has-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ig-av-ring .av { border-radius: 999px; }
+.ver-badge {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: -2px;
+  margin-left: 3px;
+}
+.ver-badge.inline-ic {
+  width: 13px;
+  height: 13px;
+  margin-left: 0;
+  vertical-align: -2px;
+}
+.pf-ver-btn .ver-badge.inline-ic path:first-child { fill: currentColor; }
+.b.pri.pf-ver-btn .ver-badge.inline-ic path:first-child { fill: #FFFFFF; }
+.b.pri.pf-ver-btn .ver-badge.inline-ic path:last-child { fill: #1D9BF0; }
+.b.g.pf-ver-btn .ver-badge.inline-ic path:first-child { fill: #1D9BF0; }
+.b.g.pf-ver-btn .ver-badge.inline-ic path:last-child { fill: #FFFFFF; }
+.pf-av-wrap .av {
+  width: 58px;
+  height: 58px;
+  font-size: 20px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .12);
+}
+.pf-photo-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.ig-author-name { gap: 4px; }
+.ig-author-name b { display: inline-flex; align-items: center; gap: 2px; }
+.ig-cmt .ver-badge { width: 13px; height: 13px; margin-left: 2px; vertical-align: -2px; }
+.prof-meta b { display: inline-flex; align-items: center; gap: 2px; }
+.prof-meta .ver-badge { width: 13px; height: 13px; }
+
 /* Print */
 @media print {
   @page { size: A4; margin: 0; }

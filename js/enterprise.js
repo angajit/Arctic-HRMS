@@ -955,12 +955,11 @@ function idCardsTabHtml(co, me, canMgr) {
         <div><h3 style="margin:0">My Official ID Card</h3><div class="xs mut">Identity card generated &amp; issued by ${esc(co.name)} HR.</div></div>
         <div class="row g6">
           <button class="b g sm" onclick="openEditIdDetailsModal('${co.id}','${me.id}',false)">${ic('edit')} Update Details</button>
-          <label class="b g sm">${ic('up')} ${me.photo ? 'Update Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${me.id}',this)"></label>
           ${myCard ? `<button class="b pri sm" onclick="printIdCardById('idCardPrintArea','ID-${esc(me.code)}')">${ic('printer')} Print ID Card</button>` : ''}
         </div>
       </div>
       ${missMe.length ? `<div class="callout warn mb12">${ic('warn')}<div>Missing profile fields for your ID card: <b>${esc(missMe.join(', '))}</b>. <button type="button" class="b g sm" style="margin-left:8px" onclick="openEditIdDetailsModal('${co.id}','${me.id}',false)">Fill Missing Fields</button></div></div>` : ''}
-      <div class="id-stage" id="idCardPrintArea">${myCard ? myCard.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>Fill your details and upload your photo — once HR generates your ID card, it will appear here automatically.</p></div></div>`}</div>
+      <div class="id-stage" id="idCardPrintArea">${myCard ? myCard.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>Fill your details — HR / Admin will upload your photo and generate your official ID card.</p></div></div>`}</div>
     </div>`;
   }
 
@@ -970,6 +969,7 @@ function idCardsTabHtml(co, me, canMgr) {
   const shownCard = allCards.find(c => c.id === idCardLastGeneratedId && c.empId === selEmp.id)
     || allCards.find(c => c.empId === selEmp.id && c.status === 'Active');
   const missSel = getMissingIdFields(selEmp);
+  const canChgPhoto = canManageProfilePhoto(co);
 
   return `<div class="card sec">
     <div class="row-b mb12 wrap g8">
@@ -1009,8 +1009,8 @@ function idCardsTabHtml(co, me, canMgr) {
       </label>
       <div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap">
         <button type="button" class="b g sm" onclick="openEditIdDetailsModal('${co.id}','${selEmp.id}',false)">${ic('edit')} Edit DOB / Gender / Details</button>
-        <label class="b g sm">${ic('up')} ${selEmp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${selEmp.id}',this)"></label>
-        ${selEmp.photo ? `<button class="b bad-g sm" onclick="removeEmpPhoto('${co.id}','${selEmp.id}')">${ic('trash', 'i sm')} Remove Photo</button>` : ''}
+        ${canChgPhoto ? `<label class="b g sm">${ic('up')} ${selEmp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${selEmp.id}',this)"></label>` : ''}
+        ${canChgPhoto && selEmp.photo ? `<button class="b bad-g sm" onclick="removeEmpPhoto('${co.id}','${selEmp.id}')">${ic('trash', 'i sm')} Remove Photo</button>` : ''}
       </div>
     </div>
     <div class="row mb12" style="gap:16px;flex-wrap:wrap">
@@ -1056,15 +1056,16 @@ function viewIssuedIdCard(cardId) {
 function openIdCardModal(coId, empId) {
   const co = getCo(coId); const emp = getEmp(co, empId); if (!co || !emp) return;
   const canGen = canManageDocs(co) || canPerm('editEmp', co);
+  const canChgPhoto = canManageProfilePhoto(co);
   const canPhoto = canGen || curEmp()?.id === emp.id;
   const existing = (co.issuedIdCards || []).slice().reverse().find(c => c.empId === emp.id && c.status === 'Active');
   const miss = getMissingIdFields(emp);
   modal(`<div class="mhd"><div><h3>Employee ID Card — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · ${esc(emp.des)} · Official Identity Card</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     ${miss.length && canPhoto ? `<div class="callout warn mb12">${ic('warn')}<div>Missing fields: <b>${esc(miss.join(', '))}</b>. <button type="button" class="b g sm" style="margin-left:8px" onclick="closeM();openEditIdDetailsModal('${co.id}','${emp.id}',true)">${ic('edit')} Fill Missing Fields</button></div></div>` : ''}
-    <div class="id-stage" id="idModalPrintArea">${existing ? existing.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>${canGen ? 'Click <b>Generate ID Card</b> below to run verification, create the card, and sync it automatically.' : 'Ask HR to generate your official ID card.'}</p></div></div>`}</div>
+    <div class="id-stage" id="idModalPrintArea">${existing ? existing.htmlSnapshot : `<div class="empty">${ic('shield', 'i lg')}<div><b>ID Card not generated yet</b><p>${canGen ? 'Click <b>Generate ID Card</b> below to run verification, create the card, and sync it automatically.' : 'Ask HR / Admin to upload your photo and generate your official ID card.'}</p></div></div>`}</div>
     <div class="mft">
       ${canPhoto ? `<button class="b g sm" onclick="closeM();openEditIdDetailsModal('${co.id}','${emp.id}',true)">${ic('edit')} Edit Details</button>` : ''}
-      ${canPhoto ? `<label class="b g sm">${ic('up')} ${emp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${emp.id}',this,true)"></label>` : ''}
+      ${canChgPhoto ? `<label class="b g sm">${ic('up')} ${emp.photo ? 'Replace Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadEmpPhoto('${co.id}','${emp.id}',this,true)"></label>` : ''}
       ${canGen ? `<button class="b pri sm" onclick="triggerGenerateIdCard('${co.id}','${emp.id}','idModalPrintArea',true)">${ic('shield')} ${existing ? 'Regenerate ID Card' : 'Generate ID Card'}</button>` : ''}
       <button class="b g sm" onclick="printIdCardById('idModalPrintArea','ID-${esc(emp.code)}')">${ic('printer')} Print / Save PDF</button>
       <button class="b g sm" onclick="closeM()">Close</button>
@@ -1074,11 +1075,12 @@ function openIdCardModal(coId, empId) {
 function uploadEmpPhoto(coId, empId, inp, reopenModal = false) {
   const co = getCo(coId); const emp = getEmp(co, empId); const f = inp.files?.[0];
   if (!co || !emp || !f) return;
+  if (!canManageProfilePhoto(co)) { toast('Only Admin or HR can change profile photos', 'err'); return; }
   resizePhotoForIdCard(f, 240, 300, dataUrl => {
     emp.photo = dataUrl;
     addCoAudit(co, 'Employee Photo Updated', `${emp.code} ${emp.name}`);
     saveDB();
-    toast('Employee ID photo updated', 'ok');
+    toast('Employee photo updated', 'ok');
     if (reopenModal) { closeM(); openIdCardModal(coId, empId); }
     else render();
   });
@@ -1086,6 +1088,7 @@ function uploadEmpPhoto(coId, empId, inp, reopenModal = false) {
 
 function removeEmpPhoto(coId, empId) {
   const co = getCo(coId); const emp = getEmp(co, empId); if (!co || !emp) return;
+  if (!canManageProfilePhoto(co)) { toast('Only Admin or HR can remove profile photos', 'err'); return; }
   emp.photo = '';
   addCoAudit(co, 'Employee Photo Removed', `${emp.code} ${emp.name}`);
   saveDB(); toast('Photo removed', 'ok'); render();
