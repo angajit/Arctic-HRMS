@@ -481,6 +481,9 @@ function ensureDB() {
       if (!e.bloodGroup) e.bloodGroup = '';
       ensureEmpBalances(c, e.id);
     });
+    if (typeof autoLoadLocalHospitalHierarchy === 'function' && typeof isGlobalIdTaken === 'function') {
+      autoLoadLocalHospitalHierarchy(c);
+    }
   });
 }
 
