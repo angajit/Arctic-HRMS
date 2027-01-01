@@ -271,12 +271,9 @@ function effectiveVerifiedTier(co, rec) {
 const verifiedBadge = (val, cls = '') => {
   const tier = verifiedTier(val);
   if (!tier || tier === 'none') return '';
-  const sz = cls.includes('inline-ic') ? 14 : 16;
-  const fill = tier === 'gold' ? '#E5A100' : '#1877F2';
-  const rim = tier === 'gold' ? ' stroke="#B87A00" stroke-width="0.65"' : '';
   const title = tier === 'gold' ? 'Verified (Gold — MD / Senior)' : 'Verified (Blue — Employee)';
-  /* Facebook-style scalloped verification seal */
-  return `<svg class="ver-badge ${tier}${cls ? ' ' + cls : ''}" width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-label="${title}" role="img"><title>${title}</title><path fill="${fill}"${rim} d="M12 1.8l2.15 1.48 2.58-.48 1.24 2.3 2.54.68.1 2.62 1.98 1.72-.98 2.43 1.05 2.4-1.93 1.78-.03 2.62-2.52.75-1.18 2.33-2.59-.41L12 22.2l-2.15-1.48-2.58.48-1.24-2.3-2.54-.68-.1-2.62-1.98-1.72.98-2.43-1.05-2.4 1.93-1.78.03-2.62 2.52-.75 1.18-2.33 2.59.41L12 1.8z"/><path fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.5 2.5 5-5.1"/></svg>`;
+  /* Perfectly symmetrical round badge with gradient & subtle shine in CSS */
+  return `<span class="ver-badge ${tier}${cls ? ' ' + cls : ''}" role="img" aria-label="${title}" title="${title}"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.5 8.2L6.9 10.6L11.7 5.5" stroke="#FFFFFF" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 };
 function canManageProfilePhoto(co = curCo()) {
   if (!co) return false;
