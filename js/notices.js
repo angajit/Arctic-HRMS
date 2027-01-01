@@ -21,12 +21,16 @@ const ALERT_TONES = [
 
 function canManageAlertsAndRestrictions(co = curCo()) {
   if (!co) return false;
-  return isSA() || canPerm('postAnn', co) || canPerm('editEmp', co) || canPerm('manageUsers', co);
+  if (typeof isManagingDirectorActor === 'function' && isManagingDirectorActor()) return false;
+  const rk = currentRoleKey();
+  return isSA() || rk === 'coAdmin' || rk === 'hr' || canPerm('manageUsers', co) || canPerm('editCompany', co);
 }
 
 function canManageRestrictions(co = curCo()) {
   if (!co) return false;
-  return isSA() || canPerm('editEmp', co) || canPerm('manageUsers', co);
+  if (typeof isManagingDirectorActor === 'function' && isManagingDirectorActor()) return false;
+  const rk = currentRoleKey();
+  return isSA() || rk === 'coAdmin' || rk === 'hr' || canPerm('manageUsers', co) || canPerm('editEmp', co);
 }
 
 function _alertToneMeta(tone) {
@@ -87,6 +91,38 @@ function empAlertsBannerHtml(co, emp) {
   }).join('')}</div>`;
 }
 
+let _shownPopupAlertIds = new Set();
+
+function maybeShowEmpAlertPopup(co, emp) {
+  if (!co || !emp) return;
+  if (document.querySelector('.mask')) return;
+  const pending = getActiveAlertsForEmp(co, emp).filter(a => a.popup !== false && !_shownPopupAlertIds.has(`${emp.id}|${a.id}`));
+  if (!pending.length) return;
+  const a = pending[0];
+  _shownPopupAlertIds.add(`${emp.id}|${a.id}`);
+  const [tone, defLabel, iconName] = _alertToneMeta(a.tone);
+  const label = a.label || defLabel;
+  const canClose = a.dismissible !== false;
+  const m = modal(`<div class="mhd">
+    <div class="row" style="gap:10px;align-items:center">
+      <div class="notice-card-ic tone-${esc(tone)}" style="width:42px;height:42px;border-radius:11px">${ic(iconName)}</div>
+      <div><h3 style="margin:0">${esc(a.title)}</h3><div class="mu xs-t">${esc(label)}${a.createdAt ? ` &middot; ${dateLabel(a.createdAt)}` : ''}</div></div>
+    </div>
+    ${canClose ? `<button class="mclose" aria-label="Dismiss notice" title="Dismiss notice" id="nap_x">${ic('close')}</button>` : ''}
+  </div>
+  <div class="notice-detail-body">${esc(a.message).replace(/\n/g, '<br>')}</div>
+  ${a.endsAt ? `<div class="mu xs-t mt12">Shown through ${dateLabel(a.endsAt)}</div>` : ''}
+  <div class="mft">
+    ${canClose ? `<button class="b pri" id="nap_ok">Got it</button>` : ''}
+  </div>`);
+  const dismiss = () => {
+    m.remove();
+    dismissEmpAlert(co.id, a.id, emp.id);
+  };
+  m.querySelector('#nap_x')?.addEventListener('click', dismiss);
+  m.querySelector('#nap_ok')?.addEventListener('click', dismiss);
+}
+
 function openEmpAlertDetailModal(coId, alertId) {
   const co = getCo(coId);
   const a = (co?.empAlerts || []).find(x => x.id === alertId);
@@ -144,6 +180,7 @@ function openManageAlertModal(coId, alertId = null, presetEmpId = null) {
       <div class="mu xs-t mb8">Select employees who should see this notice:</div>
       <div class="emp-pick-grid">${emps.map(e => `<label class="emp-pick-item"><input type="checkbox" class="ea_emp_cb" value="${e.id}" ${initIds.includes(e.id) ? 'checked' : ''}><span><b>${esc(e.name)}</b> <span class="mu xs-t">(${esc(e.code)})</span></span></label>`).join('')}</div>
     </div>
+    <label class="perm-item span2"><input type="checkbox" id="ea_popup" ${existing?.popup !== false ? 'checked' : ''}><span>Show as pop-up text box when employee opens portal</span></label>
     <label class="perm-item span2"><input type="checkbox" id="ea_dis" ${existing?.dismissible !== false ? 'checked' : ''}><span>Allow employees to dismiss with the &times; button</span></label>
     ${existing ? `<label class="perm-item span2"><input type="checkbox" id="ea_reset_dis"><span>Show again to employees who already dismissed this notice</span></label>` : ''}
   </div>
@@ -179,13 +216,17 @@ function openManageAlertModal(coId, alertId = null, presetEmpId = null) {
       startsAt,
       endsAt,
       target: scope === 'all' ? 'all' : picked,
+      popup: !!m.querySelector('#ea_popup').checked,
       dismissible: !!m.querySelector('#ea_dis').checked,
       updatedAt: todayLocal()
     };
 
     if (existing) {
       Object.assign(existing, payload);
-      if (m.querySelector('#ea_reset_dis')?.checked) existing.dismissedBy = [];
+      if (m.querySelector('#ea_reset_dis')?.checked) {
+        existing.dismissedBy = [];
+        _shownPopupAlertIds.forEach(k => { if (k.endsWith(`|${existing.id}`)) _shownPopupAlertIds.delete(k); });
+      }
       addCoAudit(co, 'Notice Updated', title);
       toast('Notice updated', 'ok');
     } else {

@@ -78,10 +78,24 @@ function validateSession() {
 }
 
 /* Module & Granular Permission Checks */
+const ADMIN_ONLY_MODS = ['usr', 'co', 'log', 'onboard'];
+const ADMIN_ONLY_PERMS = ['manageUsers', 'editCompany', 'viewAudit', 'editOrg', 'manageLvPolicy', 'manageOnboard'];
+
+function isManagingDirectorActor() {
+  if (isSA()) return false;
+  const u = curUser();
+  if (u) return u.role === 'Upper Authority';
+  const e = curEmp();
+  if (!e) return false;
+  if (e.role === 'Upper Authority') return true;
+  return /\b(managing director|m\.?d\.?)\b/i.test(e.des || '') && e.role !== 'Employee';
+}
+
 function canModule(modKey, co = curCo()) {
   if (isSA()) return !co ? true : Boolean(co.modules[modKey] !== false || modKey === 'dash' || modKey === 'co');
   if (!co || co.modules[modKey] === false) return false;
   if (modKey === 'dash') return true;
+  if (isManagingDirectorActor() && ADMIN_ONLY_MODS.includes(modKey)) return false;
   const u = curUser();
   if (u) {
     if (u.moduleAccess && typeof u.moduleAccess[modKey] === 'boolean') return u.moduleAccess[modKey];
@@ -131,6 +145,7 @@ function canModule(modKey, co = curCo()) {
 function canPerm(permKey, co = curCo()) {
   if (isSA()) return true;
   if (!co) return false;
+  if (isManagingDirectorActor() && ADMIN_ONLY_PERMS.includes(permKey)) return false;
   const u = curUser();
   if (u) {
     if (u.perms && typeof u.perms[permKey] === 'boolean') return u.perms[permKey];
@@ -452,18 +467,20 @@ function loadCompanyByDomainArrow() {
 function loginView() {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const portalCo = getLinkedPortalCo();
-  const remId = lsGet(portalCo ? `arctic_rem_id_${portalCo.id}` : 'arctic_rem_id') || '';
+  // Always clear previously remembered login IDs so the field opens empty
+  lsDel('arctic_rem_id');
+  if (portalCo) lsDel(`arctic_rem_id_${portalCo.id}`);
 
   const themeBtns = `
     <button type="button" class="portal-ic-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
     <button type="button" class="portal-ic-btn" onclick="toggleTheme()" aria-label="Toggle dark mode" title="Toggle light/dark mode">${ic(isDark ? 'sun' : 'moon')}</button>`;
 
-  // Mode 1: Unlinked Login — all fields enabled; enter full URL + tap arrow to load custom company portal
+  // Mode 1: Unlinked Login — all fields empty & enabled; enter full URL + tap arrow to load custom company portal
   if (!portalCo) {
     return `<div class="portal-shell">
       <div class="portal-top-actions">${themeBtns}</div>
       <main class="portal-center">
-        <form class="portal-form" onsubmit="return handleLogin(event)" novalidate>
+        <form class="portal-form" onsubmit="return handleLogin(event)" autocomplete="off" novalidate>
           <div class="portal-logo-wrap">${logoSvg(48)}</div>
           <h1 class="portal-title">${esc(DB.platform?.name || 'Arctic HRMS')}</h1>
           <p class="portal-sub">Sign in to your organization</p>
@@ -471,22 +488,21 @@ function loginView() {
           <div class="portal-fields">
             <div class="inp-wrap portal-inp-wrap portal-dom-wrap">
               <span class="l-ic">${ic('globe')}</span>
-              <input id="login_domain" placeholder="Domain address or URL" autocomplete="organization" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" onkeydown="if(event.key==='Enter'){event.preventDefault();loadCompanyByDomainArrow();}">
+              <input id="login_domain" placeholder="Domain address or URL" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" onkeydown="if(event.key==='Enter'){event.preventDefault();loadCompanyByDomainArrow();}">
               <button type="button" class="portal-arrow-btn" id="login_domain_go" onclick="loadCompanyByDomainArrow()" aria-label="Load company portal" title="Load company portal">${ic('chevR')}</button>
             </div>
             <div class="inp-wrap portal-inp-wrap">
               <span class="l-ic">${ic('usr')}</span>
-              <input id="login_id" value="${esc(remId)}" placeholder="User ID" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+              <input id="login_id" value="" placeholder="User ID" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" required>
             </div>
             <div class="inp-wrap portal-inp-wrap">
               <span class="l-ic">${ic('lock')}</span>
-              <input id="login_pw" type="password" placeholder="Password" autocomplete="current-password" required>
+              <input id="login_pw" type="password" value="" placeholder="Password" autocomplete="new-password" required>
               <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
             </div>
           </div>
 
-          <div class="portal-meta-row">
-            <label class="login-rem"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''}><span>Remember ID</span></label>
+          <div class="portal-meta-row" style="justify-content:flex-end">
             <button type="button" class="login-link" onclick="forgotPwModal()">Need help?</button>
           </div>
 
@@ -504,32 +520,30 @@ function loginView() {
   const brandMark = portalCo.logo
     ? `<img src="${portalCo.logo}" alt="${esc(portalCo.name)}" class="portal-co-logo">`
     : `<div class="portal-co-mono">${esc(initials(portalCo.name))}</div>`;
-  const greetFirst = lookupPortalGreetingName(portalCo, remId);
   return `<div class="portal-shell">
     <div class="portal-top-actions">
       <button type="button" class="portal-ic-btn" onclick="clearLinkedPortal()" aria-label="Switch organization" title="Switch organization">${ic('swap')}</button>
       ${themeBtns}
     </div>
     <main class="portal-center">
-      <form class="portal-form" onsubmit="return handleLogin(event)" novalidate>
+      <form class="portal-form" onsubmit="return handleLogin(event)" autocomplete="off" novalidate>
         <div class="portal-logo-wrap">${brandMark}</div>
         <h1 class="portal-title">${esc(portalCo.name)}</h1>
-        <p class="portal-sub${greetFirst ? ' portal-welcome' : ''}" id="portal_live_sub">${greetFirst ? `Welcome, ${esc(greetFirst)}` : esc(portalCo.domain || '')}</p>
+        <p class="portal-sub" id="portal_live_sub">${esc(portalCo.domain || '')}</p>
 
         <div class="portal-fields">
           <div class="inp-wrap portal-inp-wrap">
             <span class="l-ic">${ic('usr')}</span>
-            <input id="login_id" value="${esc(remId)}" placeholder="User ID" oninput="updatePortalWelcome('${portalCo.id}',this.value)" onblur="updatePortalWelcome('${portalCo.id}',this.value)" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+            <input id="login_id" value="" placeholder="User ID" oninput="updatePortalWelcome('${portalCo.id}',this.value)" onblur="updatePortalWelcome('${portalCo.id}',this.value)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" required>
           </div>
           <div class="inp-wrap portal-inp-wrap">
             <span class="l-ic">${ic('lock')}</span>
-            <input id="login_pw" type="password" placeholder="Password" autocomplete="current-password" required>
+            <input id="login_pw" type="password" value="" placeholder="Password" autocomplete="new-password" required>
             <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
           </div>
         </div>
 
-        <div class="portal-meta-row">
-          <label class="login-rem"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''}><span>Remember ID</span></label>
+        <div class="portal-meta-row" style="justify-content:flex-end">
           <button type="button" class="login-link" onclick="forgotPwModal()">Need help?</button>
         </div>
 
@@ -573,7 +587,6 @@ function handleLogin(ev) {
   const idInput = (document.getElementById('login_id')?.value || '').trim();
   const idLower = idInput.toLowerCase();
   const pw = document.getElementById('login_pw')?.value || '';
-  const rem = document.getElementById('login_rem')?.checked;
   const errEl = document.getElementById('login_err');
   const portalCo = getLinkedPortalCo();
   const fail = msg => {
@@ -592,7 +605,7 @@ function handleLogin(ev) {
   if (sa && !portalCo && !domInput) {
     if (!verifyPw(pw, sa.pwHash)) return fail('Incorrect credentials.');
     if (sa.banned) return fail('This Super Admin account is disabled.');
-    if (rem) lsSet('arctic_rem_id', idInput); else lsDel('arctic_rem_id');
+    lsDel('arctic_rem_id');
     sa.lastLogin = nowStamp();
     SESS = { type: 'sa', id: sa.id, companyId: null, viewingCompanyId: null };
     tab = 'sa_dash';
@@ -615,8 +628,7 @@ function handleLogin(ev) {
     return fail('Company domain not found. Enter your organization\'s full URL or domain.');
   }
 
-  const remKey = `arctic_rem_id_${targetCo.id}`;
-  if (rem) lsSet(remKey, idInput); else lsDel(remKey);
+  lsDel(`arctic_rem_id_${targetCo.id}`);
 
   const scopeCos = [targetCo];
 

@@ -36,11 +36,11 @@ function defaultRolePerms(role) {
   if (role === 'Upper Authority') {
     return {
       ...allFalse,
-      manageOnboard: true, viewEmp: true, viewOrg: true, viewAtt: true, manageDocs: true,
+      viewEmp: true, viewOrg: true, viewAtt: true, manageDocs: true,
       approveLv: true, approveReg: true, manageTasks: true, managePerf: true, manageLms: true, approveExp: true,
       manageExits: true,
       viewSal: true, approvePayroll: true, resolveTix: true,
-      postAnn: true, viewReports: true, viewAudit: true
+      postAnn: true, viewReports: true
     };
   }
   if (role === 'General Manager') {
@@ -399,6 +399,14 @@ function ensureDB() {
     c.approvals = { ...defaultApprovalsConfig(), ...(c.approvals || {}) };
     c.rolesConfig = c.rolesConfig || {};
     ROLES.forEach(r => { c.rolesConfig[r] = { ...defaultRolePerms(r), ...(c.rolesConfig[r] || {}) }; });
+    if (c.rolesConfig['Upper Authority']) {
+      Object.assign(c.rolesConfig['Upper Authority'], {
+        manageUsers: false,
+        editCompany: false,
+        viewAudit: false,
+        manageOnboard: false
+      });
+    }
     c.depts = c.depts || [];
     c.shifts = (c.shifts && c.shifts.length) ? c.shifts : defaultShifts();
     c.roster = c.roster || {};
@@ -407,6 +415,7 @@ function ensureDB() {
     c.leaveAccrualRuns = c.leaveAccrualRuns || {};
     c.users = c.users || [];
     c.emps = c.emps || [];
+    c.emps.forEach(e => { if (!e.restrictions || typeof e.restrictions !== 'object') e.restrictions = {}; });
     c.att = c.att || {};
     c.regularizations = c.regularizations || [];
     c.shiftRequests = c.shiftRequests || [];

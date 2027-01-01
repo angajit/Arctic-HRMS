@@ -351,6 +351,7 @@ function dash() {
     </div>
   </div>
   ${alertsHtml}
+  ${canSendAlert && typeof adminAlertsSectionHtml === 'function' ? adminAlertsSectionHtml(co) : ''}
   ${empRefHtml}
   ${pendingFrameHtml}
   ${matrixHtml}
@@ -764,6 +765,9 @@ function render() {
         <button onclick="openNavPopup()">${ic('more')}<span>More</span></button>
       </div>`;
     saveDB(true);
+    if (me && typeof maybeShowEmpAlertPopup === 'function') {
+      setTimeout(() => maybeShowEmpAlertPopup(co, me), 160);
+    }
   } catch (err) {
     console.error(err);
     main.innerHTML = `<div class="page-body"><div class="card"><h3>Display Error</h3><p class="mu">${esc(err.message || err)}</p><button class="b pri" onclick="SESS=null;saveDB(true);render()">Back to Login</button></div></div>`;
