@@ -4434,19 +4434,20 @@ table th {
 .ver-badge {
   position: relative;
   overflow: hidden;
-  width: 16px;
-  height: 16px;
-  min-width: 16px;
-  min-height: 16px;
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
   border-radius: 50%;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  vertical-align: -2.5px;
+  vertical-align: -1.5px;
   margin-left: 3px;
   box-sizing: border-box;
 }
+.name-ver .ver-badge { margin-left: 0; vertical-align: 0; }
 .ver-badge svg {
   width: 100%;
   height: 100%;
@@ -4455,37 +4456,36 @@ table th {
   z-index: 1;
 }
 .ver-badge.inline-ic {
-  width: 14px;
-  height: 14px;
-  min-width: 14px;
-  min-height: 14px;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  min-height: 13px;
   margin-left: 0;
-  vertical-align: -2px;
+  vertical-align: -1.5px;
 }
 .ver-badge.gold {
-  background: linear-gradient(145deg, #EAB320 0%, #D49408 58%, #B87900 100%);
-  border: 1px solid #9E6800;
-  box-shadow: inset 0 -1px 0 rgba(110, 62, 0, .2);
+  background: linear-gradient(155deg, #FCD048 0%, #F1AE1A 56%, #E2960D 100%);
+  box-shadow: 0 0 0 0.5px rgba(212, 138, 0, .28);
 }
 .ver-badge.blue {
-  background: linear-gradient(145deg, #1E88F5 0%, #1877F2 60%, #1261CC 100%);
-  border: 1px solid #0E4FA8;
+  background: linear-gradient(155deg, #2D93FF 0%, #1877F2 60%, #1368DB 100%);
+  box-shadow: 0 0 0 0.5px rgba(24, 119, 242, .22);
 }
 .ver-badge.gold::after {
   content: '';
   position: absolute;
   top: -35%;
-  left: -140%;
-  width: 48%;
+  left: -145%;
+  width: 46%;
   height: 170%;
   transform: rotate(24deg);
   pointer-events: none;
   z-index: 2;
-  background: linear-gradient(90deg, rgba(255, 250, 220, 0) 0%, rgba(255, 250, 220, .34) 50%, rgba(255, 250, 220, 0) 100%);
-  animation: vbGlint 7.5s ease-in-out infinite;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 252, 232, .38) 50%, rgba(255, 255, 255, 0) 100%);
+  animation: vbGlint 7.2s ease-in-out infinite;
 }
 @keyframes vbGlint {
-  0%, 72% { left: -140%; opacity: 0; }
+  0%, 72% { left: -145%; opacity: 0; }
   76% { opacity: 1; }
   92% { left: 165%; opacity: 0.9; }
   96%, 100% { left: 165%; opacity: 0; }
@@ -4503,9 +4503,9 @@ table th {
 .pf-photo-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 .ig-author-name { gap: 4px; }
 .ig-author-name b { display: inline-flex; align-items: center; gap: 2px; }
-.ig-cmt .ver-badge { width: 13px; height: 13px; min-width: 13px; min-height: 13px; margin-left: 2px; vertical-align: -2px; }
+.ig-cmt .ver-badge { width: 12.5px; height: 12.5px; min-width: 12.5px; min-height: 12.5px; margin-left: 0; vertical-align: -1.5px; }
 .prof-meta b { display: inline-flex; align-items: center; gap: 2px; }
-.prof-meta .ver-badge { width: 13px; height: 13px; min-width: 13px; min-height: 13px; }
+.prof-meta .ver-badge { width: 12.5px; height: 12.5px; min-width: 12.5px; min-height: 12.5px; margin-left: 0; }
 .vb-pill {
   display: inline-flex;
   align-items: center;

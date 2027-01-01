@@ -273,7 +273,7 @@ const verifiedBadge = (val, cls = '') => {
   if (!tier || tier === 'none') return '';
   const title = tier === 'gold' ? 'Verified (Gold — MD / Senior)' : 'Verified (Blue — Employee)';
   /* Perfectly symmetrical round badge with gradient & subtle shine in CSS */
-  return `<span class="ver-badge ${tier}${cls ? ' ' + cls : ''}" role="img" aria-label="${title}" title="${title}"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.5 8.2L6.9 10.6L11.7 5.5" stroke="#FFFFFF" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+  return `<span class="ver-badge ${tier}${cls ? ' ' + cls : ''}" role="img" aria-label="${title}" title="${title}"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.7 8.15L6.95 10.4L11.4 5.75" stroke="#FFFFFF" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
 };
 function canManageProfilePhoto(co = curCo()) {
   if (!co) return false;
