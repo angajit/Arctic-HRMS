@@ -3316,6 +3316,34 @@ button.ent-mcell:hover .ent-mchev { color: var(--blue); }
 .portal-submit:hover { opacity: .93; }
 .portal-submit:active { transform: scale(.99); }
 [data-theme="dark"] .portal-submit { background: var(--blue); }
+.portal-dom-wrap input { padding-right: 52px; }
+.portal-arrow-btn {
+  position: absolute;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--navy);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: opacity .15s ease, transform .1s ease;
+}
+.portal-arrow-btn:hover { opacity: .9; }
+.portal-arrow-btn:active { transform: scale(.96); }
+.portal-arrow-btn svg.i { width: 17px; height: 17px; }
+[data-theme="dark"] .portal-arrow-btn { background: var(--blue); }
+.portal-inp-wrap.is-locked input,
+.portal-meta-row.is-locked .login-rem {
+  opacity: .52;
+  cursor: not-allowed;
+}
+.portal-submit:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
 .portal-foot {
   display: flex;
   align-items: center;

@@ -339,35 +339,14 @@ function findCompanyByDomain(raw) {
   const clean = String(raw || '').trim().toLowerCase();
   if (!clean) return null;
   const dom = normalizePortalDomain(clean);
-  if (!dom) return null;
+  // Require a full domain / URL (must include a dot, e.g. company.com)
+  if (!dom || !dom.includes('.')) return null;
 
-  // 1. Exact domain / website / email domain / prefix match
-  let match = DB.companies.find(c =>
+  return DB.companies.find(c =>
     normalizePortalDomain(c.domain) === dom ||
     (c.website && normalizePortalDomain(c.website) === dom) ||
-    (c.email && normalizePortalDomain(c.email) === dom) ||
-    (c.prefix && c.prefix.toLowerCase() === clean)
-  );
-  if (match) return match;
-
-  // 2. Slug / name match (ignoring punctuation and TLD)
-  const domStem = slugify(dom.split('.')[0] || dom);
-  const rawSlug = slugify(clean);
-  match = DB.companies.find(c => {
-    const cStem = slugify((c.domain || '').split('.')[0] || '');
-    return (cStem && cStem === domStem) || (slugify(c.name) && (slugify(c.name) === rawSlug || slugify(c.name) === domStem));
-  });
-  if (match) return match;
-
-  // 3. Unambiguous partial domain/name match
-  if (domStem.length >= 4) {
-    const hits = DB.companies.filter(c =>
-      normalizePortalDomain(c.domain).includes(domStem) ||
-      slugify(c.name).includes(domStem)
-    );
-    if (hits.length === 1) return hits[0];
-  }
-  return null;
+    (c.email && normalizePortalDomain(c.email) === dom)
+  ) || null;
 }
 
 function getLinkedPortalCo() {
@@ -422,23 +401,45 @@ function clearLinkedPortal() {
   setTimeout(() => document.getElementById('login_domain')?.focus(), 40);
 }
 
-function previewPortalDomain(raw) {
-  const logoEl = document.getElementById('portal_live_logo');
-  const titleEl = document.getElementById('portal_live_title');
-  const subEl = document.getElementById('portal_live_sub');
-  if (!logoEl || !titleEl || !subEl) return;
-  const co = raw && raw.trim() ? findCompanyByDomain(raw) : null;
-  if (co) {
-    logoEl.innerHTML = co.logo
-      ? `<img src="${co.logo}" alt="${esc(co.name)}" class="portal-co-logo">`
-      : `<div class="portal-co-mono">${esc(initials(co.name))}</div>`;
-    titleEl.textContent = co.name;
-    subEl.textContent = co.domain || '';
-  } else {
-    logoEl.innerHTML = logoSvg(48);
-    titleEl.textContent = DB.platform?.name || 'Arctic HRMS';
-    subEl.textContent = 'Sign in to your organization';
+function loadCompanyByDomainArrow() {
+  ensureDB();
+  const inp = document.getElementById('login_domain');
+  const errEl = document.getElementById('login_err');
+  const form = inp?.closest('form');
+  const raw = (inp?.value || '').trim();
+  const fail = msg => {
+    if (errEl) errEl.textContent = msg;
+    if (form) {
+      form.classList.remove('shake');
+      void form.offsetWidth;
+      form.classList.add('shake');
+    }
+    inp?.focus();
+    return false;
+  };
+  if (!raw) return fail('Enter the full company domain or URL.');
+  const lower = raw.toLowerCase();
+  if (['platform', 'admin', 'superadmin', 'arctic'].includes(lower)) {
+    _loginMode = 'platform';
+    render();
+    setTimeout(() => document.getElementById('login_id')?.focus(), 40);
+    return false;
   }
+  const dom = normalizePortalDomain(raw);
+  if (!dom || !dom.includes('.')) {
+    return fail('Enter the full company URL or domain address.');
+  }
+  const co = findCompanyByDomain(raw);
+  if (!co) return fail('No organization found for that domain.');
+
+  lsSet(PORTAL_CO_KEY, co.id);
+  lsSet(PORTAL_DOM_KEY, co.domain || dom);
+  _loginMode = '';
+  withBuffer(`Loading ${co.name}...`, () => {
+    render();
+    setTimeout(() => document.getElementById('login_id')?.focus(), 40);
+  }, 260);
+  return false;
 }
 
 function loginView() {
@@ -450,7 +451,7 @@ function loginView() {
     <button type="button" class="portal-ic-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
     <button type="button" class="portal-ic-btn" onclick="toggleTheme()" aria-label="Toggle dark mode" title="Toggle light/dark mode">${ic(isDark ? 'sun' : 'moon')}</button>`;
 
-  // Mode 1: Single-Screen Organization Login (Domain Address + User ID + Password, no box)
+  // Mode 1: Unlinked Organization Login — enter full domain/URL + click arrow to load custom company screen
   if (_loginMode !== 'platform' && !portalCo) {
     return `<div class="portal-shell">
       <div class="portal-top-actions">
@@ -458,34 +459,34 @@ function loginView() {
         ${themeBtns}
       </div>
       <main class="portal-center">
-        <form class="portal-form" onsubmit="return handleLogin(event)" novalidate>
-          <div class="portal-logo-wrap" id="portal_live_logo">${logoSvg(48)}</div>
-          <h1 class="portal-title" id="portal_live_title">${esc(DB.platform?.name || 'Arctic HRMS')}</h1>
-          <p class="portal-sub" id="portal_live_sub">Sign in to your organization</p>
+        <form class="portal-form" onsubmit="return loadCompanyByDomainArrow()" novalidate>
+          <div class="portal-logo-wrap">${logoSvg(48)}</div>
+          <h1 class="portal-title">${esc(DB.platform?.name || 'Arctic HRMS')}</h1>
+          <p class="portal-sub">Enter your organization URL to continue</p>
 
           <div class="portal-fields">
-            <div class="inp-wrap portal-inp-wrap">
+            <div class="inp-wrap portal-inp-wrap portal-dom-wrap">
               <span class="l-ic">${ic('globe')}</span>
-              <input id="login_domain" placeholder="Domain address" oninput="previewPortalDomain(this.value)" autocomplete="organization" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+              <input id="login_domain" placeholder="Domain address or URL" autocomplete="organization" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" onkeydown="if(event.key==='Enter'){event.preventDefault();loadCompanyByDomainArrow();}">
+              <button type="button" class="portal-arrow-btn" id="login_domain_go" onclick="loadCompanyByDomainArrow()" aria-label="Load company portal" title="Load company portal">${ic('chevR')}</button>
             </div>
-            <div class="inp-wrap portal-inp-wrap">
+            <div class="inp-wrap portal-inp-wrap is-locked">
               <span class="l-ic">${ic('usr')}</span>
-              <input id="login_id" value="${esc(remId)}" placeholder="User ID" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+              <input id="login_id" placeholder="User ID" disabled tabindex="-1">
             </div>
-            <div class="inp-wrap portal-inp-wrap">
+            <div class="inp-wrap portal-inp-wrap is-locked">
               <span class="l-ic">${ic('lock')}</span>
-              <input id="login_pw" type="password" placeholder="Password" autocomplete="current-password" required>
-              <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
+              <input id="login_pw" type="password" placeholder="Password" disabled tabindex="-1">
             </div>
           </div>
 
-          <div class="portal-meta-row">
-            <label class="login-rem"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''}><span>Remember ID</span></label>
+          <div class="portal-meta-row is-locked">
+            <label class="login-rem"><input type="checkbox" id="login_rem" disabled><span>Remember ID</span></label>
             <button type="button" class="login-link" onclick="forgotPwModal()">Need help?</button>
           </div>
 
           <div id="login_err" class="login-err" role="alert"></div>
-          <button class="portal-submit" type="submit">Sign In ${ic('chevR')}</button>
+          <button class="portal-submit" type="submit" disabled>Sign In ${ic('chevR')}</button>
         </form>
       </main>
       <footer class="portal-foot">
