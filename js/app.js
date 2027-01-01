@@ -150,7 +150,9 @@ function dash() {
     const unackedPol = (co.policies || []).filter(p => p.requiresAck && !(p.acks || []).some(a => a.empId === me.id)).length;
     if (unackedPol && canModule('docs', co)) alerts.push({ txt: `${unackedPol} mandatory company policy waiting for your acknowledgment`, go: 'docs' });
   }
-  const alertsHtml = alerts.length ? `<div class="alert-strip sec">${alerts.map(a => `<button class="alert-item" onclick="go('${a.go}')">${ic('alertCircle', 'i sm')}<span>${esc(a.txt)}</span></button>`).join('')}</div>` : '';
+  const pendFeed = typeof pendingFeedApprovalsCount === 'function' ? pendingFeedApprovalsCount(co) : 0;
+  if (pendFeed && canModule('feed', co)) alerts.push({ txt: `${pendFeed} news feed post${pendFeed === 1 ? '' : 's'} waiting for your approval`, go: 'feed', fn: "feedSubTab='pending';go('feed')" });
+  const alertsHtml = alerts.length ? `<div class="alert-strip sec">${alerts.map(a => `<button class="alert-item" onclick="${a.fn ? a.fn : `go('${a.go}')`}">${ic('alertCircle', 'i sm')}<span>${esc(a.txt)}</span></button>`).join('')}</div>` : '';
 
   // Announcements & upcoming holidays
   const platNotices = (DB.platform.broadcasts || []).filter(b => b.active && (b.target === 'all' || (Array.isArray(b.target) && b.target.includes(co.id))));
@@ -715,14 +717,15 @@ function render() {
     if (!canModule(tab, co)) tab = 'dash';
     const allowedMods = ALL_MODULES.filter(m => canModule(m.key, co));
     const pendAppr = pendingApprovalsForMeCount(co);
-    const badgeMap = pendAppr ? { appr: pendAppr } : {};
+    const pendFeedNav = typeof pendingFeedApprovalsCount === 'function' ? pendingFeedApprovalsCount(co) : 0;
+    const badgeMap = { ...(pendAppr ? { appr: pendAppr } : {}), ...(pendFeedNav ? { feed: pendFeedNav } : {}) };
     nav.innerHTML = `<div class="nav-brand">${co.logo ? `<img src="${co.logo}" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:4px;padding:2px">` : logoSvg(32)}<div class="nav-brand-txt"><b>${esc(co.name)}</b><span>${esc(DB.platform.name || 'Arctic HRMS')} · ${esc(co.prefix)}</span></div></div>
       ${renderNavGroups(allowedMods, tab, badgeMap)}
       <div class="nav-foot">
         <button onclick="logout()"><span class="nl">${ic('out')}<span>Sign Out</span></span></button>
       </div>`;
 
-    const views = { dash, onboard: onboardV, emp: empV, org: orgV, docs: docsV, att: attV, shifts: shiftsV, lv: lvV, tasks: tasksV, appr: apprV, perf: perfV, lms: lmsV, pay: payV, exp: expV, loans: loansV, assets: assetsV, exit: exitV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
+    const views = { dash, feed: feedV, onboard: onboardV, emp: empV, org: orgV, docs: docsV, att: attV, shifts: shiftsV, lv: lvV, tasks: tasksV, appr: apprV, perf: perfV, lms: lmsV, pay: payV, exp: expV, loans: loansV, assets: assetsV, exit: exitV, desk: deskV, rep: repV, usr: usrV, co: coV, log: logV };
     const bodyHtml = (views[tab] || dash)();
     const me = curEmp();
 

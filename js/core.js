@@ -77,7 +77,11 @@ const IC = {
   megaphone: '<path d="M3 11v2a2 2 0 002 2h2l5 4V5L7 9H5a2 2 0 00-2 2z"/><path d="M16 8a5 5 0 010 8M19 5a9 9 0 010 14"/>',
   bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
-  arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>'
+  arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  newspaper: '<path d="M4 5h14v14H6a2 2 0 01-2-2V5z"/><path d="M18 8h2v9a2 2 0 01-2 2M8 9h6M8 13h6M8 16h3"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 20"/>',
+  heart: '<path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z"/>',
+  pin: '<path d="M12 17v5M9 4h6l1 6 3 3H5l3-3 1-6z"/>'
 };
 
 const ic = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k] || ''}</svg>`;
@@ -517,6 +521,7 @@ const DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 const ALL_MODULES = [
   { key: 'dash', label: 'Dashboard', short: 'Dash', icon: 'dash', grp: 'Overview' },
+  { key: 'feed', label: 'News Feed', short: 'Feed', icon: 'newspaper', grp: 'Overview' },
   { key: 'onboard', label: 'Pre-Joining & Onboarding', short: 'Onbrd', icon: 'userPlus', grp: 'Workforce' },
   { key: 'emp', label: 'Employee Directory', short: 'Staff', icon: 'emp', grp: 'Workforce' },
   { key: 'org', label: 'Organization Chart', short: 'Org', icon: 'org', grp: 'Workforce' },
@@ -541,7 +546,7 @@ const ALL_MODULES = [
 ];
 
 const DEFAULT_MODULES_ON = {
-  dash: true, onboard: true, emp: true, org: true, docs: true, att: true, shifts: true, lv: true, tasks: true,
+  dash: true, feed: true, onboard: true, emp: true, org: true, docs: true, att: true, shifts: true, lv: true, tasks: true,
   appr: true, perf: true, lms: true, pay: true, exp: true, loans: true, assets: true, exit: true,
   desk: true, rep: true, usr: true, co: true, log: true
 };

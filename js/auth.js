@@ -94,7 +94,7 @@ function isManagingDirectorActor() {
 function canModule(modKey, co = curCo()) {
   if (isSA()) return !co ? true : Boolean(co.modules[modKey] !== false || modKey === 'dash' || modKey === 'co');
   if (!co || co.modules[modKey] === false) return false;
-  if (modKey === 'dash') return true;
+  if (modKey === 'dash' || modKey === 'feed') return true;
   if (isManagingDirectorActor() && ADMIN_ONLY_MODS.includes(modKey)) return false;
   const u = curUser();
   if (u) {

@@ -454,6 +454,10 @@ function ensureDB() {
     c.compOffs = Array.isArray(c.compOffs) ? c.compOffs : [];
     c.empAlerts = Array.isArray(c.empAlerts) ? c.empAlerts : [];
     c.dutyRosters = (c.dutyRosters && typeof c.dutyRosters === 'object' && !Array.isArray(c.dutyRosters)) ? c.dutyRosters : {};
+    c.feedPosts = Array.isArray(c.feedPosts) ? c.feedPosts : [];
+    c.feedConfig = (c.feedConfig && typeof c.feedConfig === 'object' && !Array.isArray(c.feedConfig)) ? c.feedConfig : { directPostEmpIds: [], requireApprovalEmpIds: [] };
+    if (!Array.isArray(c.feedConfig.directPostEmpIds)) c.feedConfig.directPostEmpIds = [];
+    if (!Array.isArray(c.feedConfig.requireApprovalEmpIds)) c.feedConfig.requireApprovalEmpIds = [];
     c.tasks = Array.isArray(c.tasks) ? c.tasks : [];
     c.timesheets = Array.isArray(c.timesheets) ? c.timesheets : [];
     c.courses = Array.isArray(c.courses) ? c.courses : [];
