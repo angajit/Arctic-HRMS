@@ -1057,6 +1057,7 @@ tbody tr:hover td { background: rgba(37,99,235,.035); }
   .top-actions { width: 100%; }
   .top-actions .b { flex: 1; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .grid-odd-last > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .kpi-tile { padding: 13px; gap: 6px; }
   .kpi-tile .kval { font-size: 20px; }
   .kpi-tile .kic { width: 32px; height: 32px; }

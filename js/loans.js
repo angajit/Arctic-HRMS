@@ -217,27 +217,12 @@ function getEmpLoanEligibility(co, emp) {
   };
 }
 
-function loanPolicyNoticeHtml(co, emp = null) {
+function loanPolicyNoticeHtml(co) {
   const cfg = co?.loanConfig || {};
   const minMo = Math.max(0, Number(cfg.minServiceMonths ?? 6));
-  if (emp) {
-    const el = getEmpLoanEligibility(co, emp);
-    if (!el.eligible) {
-      return `<div class="policy-desc mb12">
-        <div class="policy-desc-hd"><span class="policy-desc-title">Eligibility &amp; Terms</span><span class="pill mu">Pending Eligibility</span></div>
-        <div>Staff loans are available to confirmed employees who have completed at least <b>${el.minServiceMonths} months</b> of continuous service. Limits and repayment tenure follow the pay scale schedule below.</div>
-        <div class="policy-desc-meta">${esc(el.reason)}</div>
-      </div>`;
-    }
-    return `<div class="policy-desc mb12">
-      <div class="policy-desc-hd"><span class="policy-desc-title">Eligibility &amp; Terms</span><span class="pill ok">Eligible</span></div>
-      <div>Staff loans are available to confirmed employees with at least <b>${minMo} months</b> of continuous service. Limits and repayment tenure follow the pay scale schedule below.</div>
-      <div class="policy-desc-meta">Current band: <b>${esc(el.rule.code)} — ${esc(el.rule.post)}</b> (Gross ${inr(el.gross)}/mo) &middot; Max eligible ${inr(el.maxEligibleAmount)} (${el.maxGrossMultiple}&times; gross) &middot; Max sanction ${inr(el.maxSanctionedAmount)} (${el.maxSanctionPct}%) &middot; Tenure up to ${el.maxTenure} mo.</div>
-    </div>`;
-  }
   return `<div class="policy-desc mb12">
     <div class="policy-desc-hd"><span class="policy-desc-title">Eligibility &amp; Terms</span></div>
-    <div>Staff loans require confirmed employment status and at least <b>${minMo} months</b> of continuous service. Maximum loan amount, sanction cap, and repayment tenure are governed by the pay scale rules configured below.</div>
+    <div>Staff loans are generally available to confirmed employees with at least <b>${minMo} months</b> of continuous service. All requests are reviewed, sanctioned, and approved manually by the Accounts department.</div>
   </div>`;
 }
 
@@ -452,12 +437,10 @@ function loansV() {
 function myLoansHtml(co, me) {
   const mine = co.loans.filter(l => l.empId === me.id).slice().reverse();
   const exp = getEmpLoanExposure(co, me.id);
-  const el = getEmpLoanEligibility(co, me);
-  return `${loanPolicyNoticeHtml(co, me)}
-  <div class="grid mb16">
+  return `${loanPolicyNoticeHtml(co)}
+  <div class="grid grid-odd-last mb16">
     <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Active Balance</span><span class="kic warn">${ic('loan')}</span></div><div class="kval">${inr(exp.outstanding)}</div><div class="ksub">${exp.activeCount} active loan${exp.activeCount === 1 ? '' : 's'}</div></div>
     <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Monthly EMI</span><span class="kic">${ic('pay')}</span></div><div class="kval">${inr(exp.activeEmi)}</div><div class="ksub">Deducted via payroll</div></div>
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">My Max Sanctioned</span><span class="kic ${el.eligible ? 'ok' : 'warn'}">${ic('scale')}</span></div><div class="kval"${el.eligible ? '' : ' style="font-size:17px"'}>${el.eligible ? inr(el.maxSanctionedAmount) : 'Not eligible'}</div><div class="ksub">${esc(el.rule.code)} · ${el.eligible ? `${el.maxSanctionPct}% of ${el.maxGrossMultiple}× gross` : `Eligible after ${el.minServiceMonths} mo`}</div></div>
     <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Requests</span><span class="kic ${exp.pendingCount ? 'warn' : 'ok'}">${ic('clock')}</span></div><div class="kval">${exp.pendingCount}</div><div class="ksub">In review</div></div>
   </div>
   <div class="card flush mb16">
@@ -508,26 +491,12 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
     const amt = Number(m.querySelector('#ln_amt').value || 0);
     const ten = Math.max(1, Number(m.querySelector('#ln_ten').value || 12));
     const rate = Number(cfg.defaultInterestPct || 0);
-    const el = getEmpLoanEligibility(co, emp);
     const calc = calcLoanEmi(amt, rate, ten);
     const prev = m.querySelector('#ln_preview');
-    const submitBtn = m.querySelector('#ln_rev');
-    if (!el.eligible) {
-      prev.className = 'callout warn mt12';
-      prev.innerHTML = `${ic('info')}<div><b>Eligibility Requirement Not Met</b><br>${esc(el.reason)}</div>`;
-      if (submitBtn) submitBtn.disabled = !allowPickOther;
-      return;
-    }
-    if (submitBtn) submitBtn.disabled = false;
-    const overAmt = el.maxSanctionedAmount > 0 && amt > el.maxSanctionedAmount;
-    const overTen = ten > el.maxTenure;
-    prev.className = `callout ${overAmt || overTen ? 'warn' : 'info'} mt12`;
-    prev.innerHTML = `${ic(overAmt || overTen ? 'warn' : 'loan')}<div>
-      <b>${esc(el.rule.code)} — ${esc(el.rule.post)}</b> · Gross <b>${inr(el.gross)}/mo</b> · Service <b>${el.serviceMonths} mo</b><br>
-      Policy Cap: Max Loan <b>${inr(el.maxEligibleAmount)}</b> (${el.maxGrossMultiple}&times; gross) · Max Sanctioned Limit <b>${inr(el.maxSanctionedAmount)}</b> (${el.maxSanctionPct}%) · Max Tenure <b>${el.maxTenure} mo</b><br>
-      Estimated EMI: <b>${inr(calc.emi)} / month</b> (${ten} mo${rate > 0 ? ` @ ${rate}% p.a.` : ', 0% interest'}) · Total repayable: <b>${inr(calc.totalPayable)}</b>
-      ${overAmt ? `<br><span style="color:var(--warn)"><b>Note:</b> Requested amount exceeds the maximum sanctioned limit (${inr(el.maxSanctionedAmount)}). Accounts may cap sanction accordingly.</span>` : ''}
-      ${overTen ? `<br><span style="color:var(--warn)"><b>Note:</b> Tenure exceeds the level maximum of ${el.maxTenure} months.</span>` : ''}
+    prev.className = 'callout info mt12';
+    prev.innerHTML = `${ic('loan')}<div>
+      Estimated EMI: <b>${inr(calc.emi)} / month</b> (${ten} mo${rate > 0 ? ` @ ${rate}% p.a.` : ', 0% interest'}) · Total repayable: <b>${inr(calc.totalPayable)}</b><br>
+      <span class="mu xs-t">Final approval, sanctioned amount, and tenure are decided manually by the Accounts department.</span>
     </div>`;
   };
   ['ln_emp', 'ln_amt', 'ln_ten'].forEach(id => m.querySelector('#' + id)?.addEventListener('input', updatePrev));
@@ -536,14 +505,9 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
 
   m.querySelector('#ln_rev').onclick = () => {
     const emp = getEmp(co, m.querySelector('#ln_emp').value); if (!emp) return;
-    const el = getEmpLoanEligibility(co, emp);
-    if (!el.eligible && !allowPickOther) {
-      toast(`Loan applications require at least ${el.minServiceMonths} months of confirmed service`, 'err');
-      return;
-    }
     const type = m.querySelector('#ln_type').value;
     const amt = Math.round(Number(m.querySelector('#ln_amt').value || 0));
-    const ten = Math.max(1, Math.min(Number(el.maxTenure || cfg.maxTenureMonths || 48), Math.round(Number(m.querySelector('#ln_ten').value || 12))));
+    const ten = Math.max(1, Math.min(120, Math.round(Number(m.querySelector('#ln_ten').value || 12))));
     const startMonth = m.querySelector('#ln_sm').value || shiftM(monthLocal(), 1);
     const purpose = m.querySelector('#ln_why').value.trim();
     if (!(amt >= 500)) { toast('Enter amount of at least ₹500', 'err'); return; }
@@ -554,15 +518,13 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
     const initStatus = 'Pending Sanction';
 
     reviewSubmitModal('Confirm Loan Request', [
-      ['Applicant', `${esc(emp.name)} (${esc(emp.code)}) · ${el.serviceMonths} mo service`],
-      ['Pay Scale Level', `${esc(el.rule.code)} — ${esc(el.rule.post)} (Gross ${inr(el.gross)}/mo)`],
-      ['Policy Sanction Limit', `${inr(el.maxSanctionedAmount)} (${el.maxSanctionPct}% of ${el.maxGrossMultiple}× gross)`],
+      ['Applicant', `${esc(emp.name)} (${esc(emp.code)})`],
       ['Loan Type', esc(type)],
       ['Amount', `<b>${inr(amt)}</b> (${ten} months${rate > 0 ? ` @ ${rate}% p.a.` : ', 0% interest'})`],
       ['Estimated EMI', `${inr(calc.emi)} / month (starts ${startMonth})`],
       ['Sent To', 'Accounts Department (Pending Sanction)'],
       ['Purpose', esc(purpose)]
-    ], !el.eligible ? `Note: ${el.reason}` : (amt > el.maxSanctionedAmount ? `Note: Requested amount exceeds standard max sanctioned limit (${inr(el.maxSanctionedAmount)}).` : ''), 'Submit Request', () => {
+    ], '', 'Submit Request', () => {
       co.loans = co.loans || [];
       const seq = co.loans.length + 1;
       const loan = {
@@ -591,7 +553,7 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
         repayments: [],
         rejectReasons: [],
         rejectNote: '',
-        history: [{ at: nowStamp(), by: currentActorName(), action: 'Application Submitted', note: `${type} · ${inr(amt)} for ${ten} mo (${el.rule.code}, cap ${inr(el.maxSanctionedAmount)}) — routed to Accounts` }],
+        history: [{ at: nowStamp(), by: currentActorName(), action: 'Application Submitted', note: `${type} · ${inr(amt)} for ${ten} mo — routed to Accounts for manual review` }],
         createdAt: todayLocal()
       };
       co.loans.push(loan);
@@ -673,9 +635,8 @@ function openLoanDetailModal(loanId, coOverride = null) {
 
   m.querySelector('#ld_acc')?.addEventListener('click', () => {
     loan.status = 'Accepted';
-    const defSanc = el.maxSanctionedAmount > 0 ? Math.min(loan.requestedAmount, el.maxSanctionedAmount) : loan.requestedAmount;
-    loan.sanctionedAmount = loan.sanctionedAmount || defSanc;
-    loan.sanctionedTenure = loan.sanctionedTenure || Math.min(loan.tenureMonths, el.maxTenure);
+    loan.sanctionedAmount = loan.sanctionedAmount || loan.requestedAmount;
+    loan.sanctionedTenure = loan.sanctionedTenure || loan.tenureMonths;
     loan.sanctionedInterestPct = loan.sanctionedInterestPct ?? loan.interestPct ?? 0;
     const calc = calcLoanEmi(loan.sanctionedAmount, loan.sanctionedInterestPct, loan.sanctionedTenure);
     loan.emi = calc.emi; loan.totalPayable = calc.totalPayable;
@@ -685,16 +646,15 @@ function openLoanDetailModal(loanId, coOverride = null) {
   });
 
   m.querySelector('#ld_sanc')?.addEventListener('click', () => {
-    const capAmt = el.maxSanctionedAmount > 0 ? Math.min(loan.requestedAmount, el.maxSanctionedAmount) : loan.requestedAmount;
-    const initSanc = loan.sanctionedAmount || capAmt;
+    const initSanc = loan.sanctionedAmount || loan.requestedAmount;
     const sm = modal(`<div class="mhd"><h3>Sanction Loan Amount — ${esc(loan.refNo)}</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-      <div class="callout ${el.eligible ? 'info' : 'bad'} mb12">${ic(el.eligible ? 'loan' : 'warn')}<div>Applicant: <b>${esc(emp.name)}</b> (${esc(emp.code)}) · <b>${esc(el.rule.code)}</b> (Gross ${inr(el.gross)}/mo, ${el.serviceMonths} mo svc)<br>Requested: <b>${inr(loan.requestedAmount)}</b> · Max Sanctioned Policy Limit: <b>${inr(el.maxSanctionedAmount)}</b> (${el.maxSanctionPct}% of ${el.maxGrossMultiple}&times; gross)${!el.eligible ? `<br><b>Warning:</b> ${esc(el.reason)}` : ''}</div></div>
+      <div class="callout info mb12">${ic('loan')}<div>Applicant: <b>${esc(emp.name)}</b> (${esc(emp.code)}) · ${el.serviceMonths} mo service · Gross ${inr(el.gross)}/mo<br>Requested: <b>${inr(loan.requestedAmount)}</b> (${loan.tenureMonths} mo)</div></div>
       <div class="fg">
         <label class="lb">Sanctioned Amount (₹) *<input id="sl_amt" type="number" min="500" value="${initSanc}"></label>
-        <label class="lb">Tenure (months) *<input id="sl_ten" type="number" min="1" max="120" value="${loan.sanctionedTenure || Math.min(loan.tenureMonths, el.maxTenure)}"></label>
+        <label class="lb">Tenure (months) *<input id="sl_ten" type="number" min="1" max="120" value="${loan.sanctionedTenure || loan.tenureMonths}"></label>
         <label class="lb">Annual Interest (%)<input id="sl_int" type="number" step="0.25" min="0" value="${loan.sanctionedInterestPct ?? loan.interestPct ?? 0}"></label>
         <label class="lb">EMI Start Month<input id="sl_sm" type="month" value="${loan.emiStartMonth || shiftM(monthLocal(), 1)}"></label>
-        <label class="lb span2">Sanction Terms / Notes<textarea id="sl_note" placeholder="e.g. Sanctioned per ${esc(el.rule.code)} policy limit (${el.maxSanctionPct}% cap)"></textarea></label>
+        <label class="lb span2">Sanction Terms / Notes<textarea id="sl_note" placeholder="Optional remarks for the applicant or Accounts record"></textarea></label>
       </div>
       <div id="sl_prev" class="callout ok mt12"></div>
       <div class="mft"><button class="b g" onclick="closeM()">Cancel</button><button class="b pri" id="sl_ok">Confirm Limit Sanctioned</button></div>`);
@@ -703,10 +663,8 @@ function openLoanDetailModal(loanId, coOverride = null) {
       const ten = Number(sm.querySelector('#sl_ten').value || 1);
       const rate = Number(sm.querySelector('#sl_int').value || 0);
       const calc = calcLoanEmi(amt, rate, ten);
-      const overCap = el.maxSanctionedAmount > 0 && amt > el.maxSanctionedAmount;
-      const overEmi = el.maxMonthlyEmi > 0 && calc.emi > el.maxMonthlyEmi;
-      sm.querySelector('#sl_prev').className = `callout ${overCap || overEmi ? 'warn' : 'ok'} mt12`;
-      sm.querySelector('#sl_prev').innerHTML = `${ic(overCap || overEmi ? 'warn' : 'check')}<div>EMI: <b>${inr(calc.emi)}/mo</b> (cap ${inr(el.maxMonthlyEmi)}/mo) · Interest: <b>${inr(calc.totalInterest)}</b> · Total Payable: <b>${inr(calc.totalPayable)}</b>${overCap ? `<br><b>Above policy cap (${inr(el.maxSanctionedAmount)}):</b> Add remark below to document exception.` : ''}</div>`;
+      sm.querySelector('#sl_prev').className = 'callout ok mt12';
+      sm.querySelector('#sl_prev').innerHTML = `${ic('check')}<div>EMI: <b>${inr(calc.emi)}/mo</b> · Interest: <b>${inr(calc.totalInterest)}</b> · Total Payable: <b>${inr(calc.totalPayable)}</b></div>`;
     };
     ['sl_amt', 'sl_ten', 'sl_int'].forEach(id => sm.querySelector('#' + id).addEventListener('input', upd));
     upd();
@@ -716,9 +674,6 @@ function openLoanDetailModal(loanId, coOverride = null) {
       const rate = Math.max(0, Number(sm.querySelector('#sl_int').value || 0));
       const note = sm.querySelector('#sl_note').value.trim();
       if (!(amt >= 500)) { toast('Enter valid sanction amount', 'err'); return; }
-      if (el.maxSanctionedAmount > 0 && amt > el.maxSanctionedAmount && !note) {
-        toast('Enter sanction remarks to override standard policy cap', 'err'); return;
-      }
       const calc = calcLoanEmi(amt, rate, ten);
       loan.sanctionedAmount = amt; loan.sanctionedTenure = ten; loan.sanctionedInterestPct = rate;
       loan.emi = calc.emi; loan.totalPayable = calc.totalPayable;
