@@ -4453,7 +4453,6 @@ table th {
   display: block;
   position: relative;
   z-index: 1;
-  filter: drop-shadow(0 0.5px 0.7px rgba(0, 0, 0, .2));
 }
 .ver-badge.inline-ic {
   width: 14px;
@@ -4464,46 +4463,35 @@ table th {
   vertical-align: -2px;
 }
 .ver-badge.gold {
-  background: linear-gradient(135deg, #FFF1AA 0%, #F8C434 28%, #E09800 68%, #B57000 100%);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, .72),
-    inset 0 -1px 1.5px rgba(120, 66, 0, .32),
-    0 1px 2.5px rgba(181, 112, 0, .36);
+  background: linear-gradient(145deg, #EAB320 0%, #D49408 58%, #B87900 100%);
+  border: 1px solid #9E6800;
+  box-shadow: inset 0 -1px 0 rgba(110, 62, 0, .2);
 }
 .ver-badge.blue {
-  background: linear-gradient(135deg, #52ACFF 0%, #1877F2 56%, #0D5BD9 100%);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, .48),
-    inset 0 -1px 1px rgba(9, 64, 158, .28),
-    0 1px 2px rgba(13, 91, 217, .3);
-}
-.ver-badge::after {
-  content: '';
-  position: absolute;
-  top: -40%;
-  left: -130%;
-  width: 75%;
-  height: 180%;
-  transform: rotate(26deg);
-  pointer-events: none;
-  z-index: 2;
+  background: linear-gradient(145deg, #1E88F5 0%, #1877F2 60%, #1261CC 100%);
+  border: 1px solid #0E4FA8;
 }
 .ver-badge.gold::after {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 252, 230, .78) 50%, rgba(255, 255, 255, 0) 100%);
-  animation: vbShineSweep 4.2s ease-in-out infinite;
+  content: '';
+  position: absolute;
+  top: -35%;
+  left: -140%;
+  width: 48%;
+  height: 170%;
+  transform: rotate(24deg);
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(90deg, rgba(255, 250, 220, 0) 0%, rgba(255, 250, 220, .34) 50%, rgba(255, 250, 220, 0) 100%);
+  animation: vbGlint 7.5s ease-in-out infinite;
 }
-.ver-badge.blue::after {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .42) 50%, rgba(255, 255, 255, 0) 100%);
-  animation: vbShineSweep 5.6s ease-in-out infinite;
-}
-@keyframes vbShineSweep {
-  0%, 10% { left: -130%; opacity: 0; }
-  14% { opacity: 1; }
-  34% { left: 155%; opacity: 0.9; }
-  38%, 100% { left: 155%; opacity: 0; }
+@keyframes vbGlint {
+  0%, 72% { left: -140%; opacity: 0; }
+  76% { opacity: 1; }
+  92% { left: 165%; opacity: 0.9; }
+  96%, 100% { left: 165%; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ver-badge::after { animation: none !important; display: none; }
+  .ver-badge.gold::after { animation: none !important; display: none; }
 }
 .pf-av-wrap .av {
   width: 58px;
