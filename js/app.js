@@ -757,7 +757,7 @@ function render() {
           <button class="icon-btn" title="Choose Theme" onclick="openThemeModal()">${ic('palette')}</button>
           <button class="icon-btn" title="Toggle Dark Mode" onclick="toggleTheme()">${ic(isDark ? 'sun' : 'moon')}</button>
           <div class="prof-wrap">
-            <button class="prof-btn" onclick="toggleProfMenu(event)">${currentActorPhoto() ? `<span class="prof-av has-img"><img src="${currentActorPhoto()}" alt="${esc(currentActorName())}"></span>` : `<span class="prof-av">${esc(initials(currentActorName()))}</span>`}<span class="prof-meta"><b>${esc(currentActorName())}${verifiedBadge(currentActorVerified())}</b><span>${esc(currentRoleLabel())}</span></span>${ic('chevD')}</button>
+            <button class="prof-btn" onclick="toggleProfMenu(event)">${currentActorPhoto() ? `<span class="prof-av has-img"><img src="${currentActorPhoto()}" alt="${esc(currentActorName())}"></span>` : `<span class="prof-av">${esc(initials(currentActorName()))}</span>`}<span class="prof-meta"><span class="name-ver"><b>${esc(currentActorName())}</b>${verifiedBadge(currentActorVerified())}</span><span>${esc(currentRoleLabel())}</span></span>${ic('chevD')}</button>
             <div id="profMenu" class="prof-menu" onclick="event.stopPropagation()">
               <div class="prof-head"><b style="display:inline-flex;align-items:center;gap:4px">${esc(currentActorName())}${verifiedBadge(currentActorVerified())}</b><div class="mu xs-t">${esc(currentRoleLabel())} · ${esc(co.name)}</div></div>
               ${me ? `<button onclick="document.getElementById('profMenu').classList.remove('open');openEmpProfileModal('${co.id}','${me.id}')">${ic('usr')} My Profile</button>` : ''}

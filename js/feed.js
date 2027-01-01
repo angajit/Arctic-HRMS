@@ -11,25 +11,111 @@ let _feedOpenComments = new Set();
 let _feedCarouselIdx = {};
 let _feedComposerExpanded = false;
 let _feedOpenRxPicker = null;
+let _rxHoldTimer = null;
+let _rxHoldPostId = null;
+let _rxHoldCoId = null;
+let _rxSuppressClick = false;
 
 const FEED_CATEGORIES = ['Update', 'Achievement', 'Event', 'Announcement', 'Photo', 'Appreciation'];
 
-/* LinkedIn / Facebook-inspired crisp reaction set */
+/* Custom flat-vector LinkedIn-style reaction icons (zero system emojis) */
 const FEED_REACTIONS = [
-  { key: 'like',       label: 'Like',       emoji: '👍', color: '#0A66C2', bg: '#0A66C2' },
-  { key: 'celebrate',  label: 'Celebrate',  emoji: '👏', color: '#057642', bg: '#16A34A' },
-  { key: 'support',    label: 'Support',    emoji: '🤝', color: '#6D28D9', bg: '#7C3AED' },
-  { key: 'love',       label: 'Love',       emoji: '❤️', color: '#DF1B41', bg: '#E11D48' },
-  { key: 'insightful', label: 'Insightful', emoji: '💡', color: '#B45309', bg: '#D97706' },
-  { key: 'funny',      label: 'Funny',      emoji: '😄', color: '#0E7490', bg: '#0891B2' }
+  { key: 'like',       label: 'Like',       color: '#0A66C2', bg: '#0A66C2' },
+  { key: 'celebrate',  label: 'Celebrate',  color: '#44712E', bg: '#44712E' },
+  { key: 'support',    label: 'Support',    color: '#6F4D9C', bg: '#7E57C2' },
+  { key: 'love',       label: 'Love',       color: '#C93A34', bg: '#DF4942' },
+  { key: 'insightful', label: 'Insightful', color: '#B27600', bg: '#E6A100' },
+  { key: 'funny',      label: 'Funny',      color: '#0C7580', bg: '#108F9C' }
 ];
 const _rxMeta = k => FEED_REACTIONS.find(r => r.key === k) || FEED_REACTIONS[0];
 
-document.addEventListener('click', () => {
-  if (_feedOpenRxPicker) {
-    _feedOpenRxPicker = null;
-    document.querySelectorAll('.fb-rx-tray.open').forEach(el => el.classList.remove('open'));
+const _RX_GLYPHS = {
+  like: '<path fill="#fff" d="M9.6 15.1H12v9.4H9.6a1.4 1.4 0 01-1.4-1.4v-6.6a1.4 1.4 0 011.4-1.4zm3.9.2l3.4-6.4a1.65 1.65 0 011.55-.9c.88 0 1.45.72 1.33 1.6l-.53 3.7h3.6c1.25 0 2.13 1.16 1.85 2.38l-1.32 5.95a2.1 2.1 0 01-2.05 1.64H15.2a1.7 1.7 0 01-1.7-1.7V15.3z"/>',
+  celebrate: '<path fill="#fff" d="M16 6.2v2.4M11.6 7.8l1.2 1.8M20.4 7.8l-1.2 1.8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path fill="#fff" d="M11.2 18.8l3.7-6.2a1.25 1.25 0 012.15 1.28l-1.7 3 2.75-2.65a1.15 1.15 0 011.6 1.64l-2.75 2.75 2.2-1.25a1.1 1.1 0 011.1 1.9l-4.5 2.7c-1.85 1.1-4.15.6-5.2-1.15a3.5 3.5 0 01-.35-2.02z"/><path fill="#fff" fill-opacity=".68" d="M9.5 17.5l2.7-4.8a1.15 1.15 0 00-1.95-1.2l-2.9 4.9c-.75 1.3-.3 3.05.95 3.85l.65.4a4.2 4.2 0 01.55-3.15z"/>',
+  support: '<path fill="#fff" d="M16 9.1c-.9-1.4-2.9-1.5-3.8-.1-.85 1.3-.3 2.9 1 3.9l2.8 2.2 2.8-2.2c1.3-1 1.85-2.6 1-3.9-.9-1.4-2.9-1.3-3.8.1z"/><path fill="#fff" fill-opacity=".92" d="M8.8 17.6l2.4-.9 4.1 1.7h3.4c1 0 1.8.8 1.8 1.8v.1l-6.1 2.2a3.3 3.3 0 01-2.3-.05L7.6 20.6l1.2-3z"/><path fill="#fff" fill-opacity=".75" d="M6.4 16.9l2-.7c.55-.2 1.1.25 1 .82l-.7 3.8c-.1.5-.62.8-1.1.62l-1.55-.6a1.1 1.1 0 01-.65-1.35l1-2.59z"/>',
+  love: '<path fill="#fff" d="M16 23.6l-1.25-1.12C10.2 18.4 7.3 15.8 7.3 12.65 7.3 10.02 9.35 8 11.95 8c1.5 0 2.95.72 4.05 1.9C17.1 8.72 18.55 8 20.05 8c2.6 0 4.65 2.02 4.65 4.65 0 3.15-2.9 5.75-7.45 9.83L16 23.6z"/>',
+  insightful: '<path stroke="#fff" stroke-width="1.5" stroke-linecap="round" d="M16 5.2v1.6M9.6 8l1.1 1.1M22.4 8l-1.1 1.1M7 14h1.6M23.4 14H25"/><path fill="#fff" d="M16 8.8a5.2 5.2 0 00-3.35 9.18c.58.48.95 1.16.95 1.92v.35h4.8v-.35c0-.76.37-1.44.95-1.92A5.2 5.2 0 0016 8.8z"/><rect fill="#fff" x="13.5" y="21.2" width="5" height="1.7" rx=".85"/><rect fill="#fff" x="14.2" y="23.6" width="3.6" height="1.4" rx=".7"/>',
+  funny: '<path fill="#fff" fill-opacity=".2" d="M16 6.2a9.8 9.8 0 100 19.6 9.8 9.8 0 000-19.6z"/><path stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M10.4 13.8l2.2-1.4-2.2-1.4M21.6 13.8l-2.2-1.4 2.2-1.4"/><path fill="#fff" d="M10.3 16.8h11.4c.5 0 .85.47.72.95-.78 2.95-3.37 5.05-6.42 5.05s-5.64-2.1-6.42-5.05c-.13-.48.22-.95.72-.95z"/>'
+};
+
+function _rxSvg(key, size = 24, cls = '') {
+  const r = _rxMeta(key);
+  const glyph = _RX_GLYPHS[r.key] || _RX_GLYPHS.like;
+  return `<svg class="rx-svg${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15.2" fill="${r.bg}"/>${glyph}</svg>`;
+}
+
+function _closeAllRxTrays() {
+  _feedOpenRxPicker = null;
+  document.querySelectorAll('.fb-rx-tray.open').forEach(el => {
+    el.classList.remove('open');
+    el.querySelectorAll('.fb-rx-opt.drag-hi').forEach(b => b.classList.remove('drag-hi'));
+  });
+}
+
+function _rxCancelHold() {
+  if (_rxHoldTimer) { clearTimeout(_rxHoldTimer); _rxHoldTimer = null; }
+}
+
+function rxBtnDown(ev, coId, postId) {
+  if (ev.type === 'mousedown' && ev.button !== 0) return;
+  _rxSuppressClick = false;
+  _rxHoldCoId = coId;
+  _rxHoldPostId = postId;
+  _rxCancelHold();
+  _rxHoldTimer = setTimeout(() => {
+    _rxSuppressClick = true;
+    _rxHoldTimer = null;
+    _closeAllRxTrays();
+    _feedOpenRxPicker = postId;
+    const tray = document.getElementById(`rx_tray_${postId}`);
+    if (tray) tray.classList.add('open');
+    try { navigator.vibrate?.(12); } catch (e) {}
+  }, 340);
+}
+
+function rxBtnMove(ev) {
+  if (!_rxHoldPostId || _feedOpenRxPicker !== _rxHoldPostId) return;
+  const pt = ev.touches ? ev.touches[0] : ev;
+  if (!pt) return;
+  if (ev.cancelable) ev.preventDefault();
+  const el = document.elementFromPoint(pt.clientX, pt.clientY);
+  const opt = el?.closest?.('.fb-rx-opt');
+  const tray = document.getElementById(`rx_tray_${_rxHoldPostId}`);
+  if (!tray) return;
+  tray.querySelectorAll('.fb-rx-opt.drag-hi').forEach(b => { if (b !== opt) b.classList.remove('drag-hi'); });
+  if (opt && tray.contains(opt)) opt.classList.add('drag-hi');
+}
+
+function rxBtnUp(ev, coId, postId) {
+  const wasTimerPending = !!_rxHoldTimer;
+  _rxCancelHold();
+  if (!wasTimerPending && _feedOpenRxPicker === postId) {
+    const tray = document.getElementById(`rx_tray_${postId}`);
+    const hi = tray?.querySelector('.fb-rx-opt.drag-hi');
+    if (hi) {
+      const k = hi.getAttribute('data-rx');
+      if (k) {
+        if (ev?.cancelable) ev.preventDefault();
+        setFeedReaction(coId, postId, k);
+      }
+    }
   }
+  _rxHoldPostId = null;
+  _rxHoldCoId = null;
+}
+
+function rxBtnClick(ev, coId, postId) {
+  if (_rxSuppressClick) {
+    _rxSuppressClick = false;
+    ev.preventDefault();
+    ev.stopPropagation();
+    return;
+  }
+  toggleFeedLike(coId, postId);
+}
+
+document.addEventListener('click', () => {
+  if (_feedOpenRxPicker) _closeAllRxTrays();
 });
 
 function _feedEnsure(co) {
@@ -453,7 +539,34 @@ function _feedAuthorRecord(co, p) {
     const e = (co.emps || []).find(x => x.id === p.authorEmpId);
     if (e) return e;
   }
-  return _feedAuthorRecordByActorId(co, p.authorActorId);
+  const byId = _feedAuthorRecordByActorId(co, p.authorActorId);
+  if (byId) return byId;
+  const nm = String(p.authorName || '').trim().toLowerCase();
+  if (nm) {
+    return (co.emps || []).find(e => String(e.name || '').trim().toLowerCase() === nm)
+      || (co.users || []).find(u => String(u.name || '').trim().toLowerCase() === nm)
+      || null;
+  }
+  return null;
+}
+
+function _feedAuthorVerified(co, rec, fallbackName = '') {
+  if (rec) {
+    const t = verifiedTier(rec.verified);
+    if (t) return t;
+    // Also check linked emp/user record with same userId or email
+    const em = String(rec.email || '').trim().toLowerCase();
+    const nm = String(rec.name || fallbackName || '').trim().toLowerCase();
+    const pool = [...(co?.users || []), ...(co?.emps || [])];
+    for (const x of pool) {
+      if (x === rec) continue;
+      if ((rec.userId && x.id === rec.userId) || (x.userId && x.userId === rec.id) || (em && String(x.email || '').trim().toLowerCase() === em) || (nm && String(x.name || '').trim().toLowerCase() === nm)) {
+        const xt = verifiedTier(x.verified);
+        if (xt) return xt;
+      }
+    }
+  }
+  return '';
 }
 
 function _isMdText(des, role) {
@@ -496,7 +609,7 @@ function setFeedReaction(coId, postId, rxKey = 'like', keepIfSet = false) {
   }
   p.reactions = map;
   p.likes = Object.keys(map);
-  _feedOpenRxPicker = null;
+  _closeAllRxTrays();
   saveDB(true);
   render();
 }
@@ -516,18 +629,17 @@ function toggleFeedLike(coId, postId, forceLike = false) {
   }
   p.reactions = map;
   p.likes = Object.keys(map);
-  _feedOpenRxPicker = null;
+  _closeAllRxTrays();
   saveDB(true);
   render();
 }
 
 function toggleFeedRxPicker(ev, postId) {
   if (ev) ev.stopPropagation();
-  const tray = document.getElementById(`rx_tray_${postId}`);
   const willOpen = _feedOpenRxPicker !== postId;
-  document.querySelectorAll('.fb-rx-tray.open').forEach(el => el.classList.remove('open'));
+  _closeAllRxTrays();
   _feedOpenRxPicker = willOpen ? postId : null;
-  if (willOpen && tray) tray.classList.add('open');
+  if (willOpen) document.getElementById(`rx_tray_${postId}`)?.classList.add('open');
 }
 
 function openReactionsModal(coId, postId) {
@@ -540,7 +652,7 @@ function openReactionsModal(coId, postId) {
   const counts = {};
   entries.forEach(([, k]) => { counts[k] = (counts[k] || 0) + 1; });
   const chips = FEED_REACTIONS.filter(r => counts[r.key]).map(r =>
-    `<span class="rx-sum-chip" style="--rxc:${r.color}"><span>${r.emoji}</span> <b>${counts[r.key]}</b> ${esc(r.label)}</span>`
+    `<span class="rx-sum-chip" style="--rxc:${r.color}">${_rxSvg(r.key, 16)} <b>${counts[r.key]}</b> ${esc(r.label)}</span>`
   ).join('');
   modal(`<div class="mhd"><h3>Reactions (${entries.length})</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="rx-sum-bar">${chips}</div>
@@ -548,7 +660,8 @@ function openReactionsModal(coId, postId) {
       const r = _rxMeta(k);
       const rec = _feedAuthorRecordByActorId(co, id);
       const nm = _actorNameById(co, id);
-      return `<div class="rx-person-row"><div class="rx-person-av">${av(nm, null, rec?.photo)}<span class="rx-person-em" style="background:${r.bg}">${r.emoji}</span></div><div style="flex:1;min-width:0"><b style="display:inline-flex;align-items:center;gap:4px">${esc(nm)}${verifiedBadge(rec?.verified)}</b><div class="xs-t mu">${esc(r.label)}</div></div></div>`;
+      const vTier = _feedAuthorVerified(co, rec, nm);
+      return `<div class="rx-person-row"><div class="rx-person-av">${av(nm, null, rec?.photo)}<span class="rx-person-svg">${_rxSvg(r.key, 18)}</span></div><div style="flex:1;min-width:0"><span class="name-ver"><b>${esc(nm)}</b>${verifiedBadge(vTier)}</span><div class="xs-t mu">${esc(r.label)}</div></div></div>`;
     }).join('')}</div>
     <div class="mft"><button class="b pri sm" onclick="closeM()">Close</button></div>`);
 }
@@ -716,27 +829,28 @@ function _feedPostCardHtml(co, p, mode = 'all') {
 
   const rxSummaryHtml = p.status === 'Published' && (rxTotal > 0 || cmtCnt > 0) ? `<div class="fb-stats-row">
     ${rxTotal > 0 ? `<button type="button" class="fb-rx-summary" onclick="openReactionsModal('${co.id}','${p.id}')" title="See who reacted">
-      <span class="fb-rx-stack">${topRx.map(r => `<span class="fb-rx-dot" style="background:${r.bg}">${r.emoji}</span>`).join('')}</span>
+      <span class="fb-rx-stack">${topRx.map(r => `<span class="fb-rx-dot">${_rxSvg(r.key, 19)}</span>`).join('')}</span>
       <span class="fb-rx-cnt">${rxTotal}${myRxKey && rxTotal === 1 ? ' · You' : ''}</span>
     </button>` : '<span></span>'}
     ${cmtCnt ? `<button type="button" class="ig-cmt-cnt" onclick="toggleFeedComments('${p.id}')">${cmtCnt} comment${cmtCnt === 1 ? '' : 's'}</button>` : ''}
   </div>` : '';
 
   const rxTrayHtml = `<div class="fb-rx-tray${_feedOpenRxPicker === p.id ? ' open' : ''}" id="rx_tray_${p.id}" onclick="event.stopPropagation()">
-    ${FEED_REACTIONS.map(r => `<button type="button" class="fb-rx-opt${myRxKey === r.key ? ' on' : ''}" title="${esc(r.label)}" aria-label="${esc(r.label)}" onclick="setFeedReaction('${co.id}','${p.id}','${r.key}')">
-      <span class="fb-rx-em">${r.emoji}</span>
+    ${FEED_REACTIONS.map(r => `<button type="button" class="fb-rx-opt${myRxKey === r.key ? ' on' : ''}" data-rx="${r.key}" title="${esc(r.label)}" aria-label="${esc(r.label)}" onclick="setFeedReaction('${co.id}','${p.id}','${r.key}')">
+      ${_rxSvg(r.key, 34)}
       <span class="fb-rx-tip">${esc(r.label)}</span>
     </button>`).join('')}
   </div>`;
 
   const authorRec = _feedAuthorRecord(co, p);
+  const authorVer = _feedAuthorVerified(co, authorRec, p.authorName);
   const authorSub = _feedAuthorSubtitle(co, p);
   return `<article class="ig-card${p.pinned ? ' is-pinned' : ''}">
     <div class="ig-hd">
       <div class="ig-author">
         <div class="ig-av-ring">${av(p.authorName, null, authorRec?.photo)}</div>
         <div class="ig-author-meta">
-          <div class="ig-author-name"><b>${esc(p.authorName)}</b>${verifiedBadge(authorRec?.verified)}${p.pinned ? `<span class="ig-pin">${ic('pin', 'i sm')} Pinned</span>` : ''}${statusPill}</div>
+          <div class="ig-author-name"><span class="name-ver"><b>${esc(p.authorName)}</b>${verifiedBadge(authorVer)}</span>${p.pinned ? `<span class="ig-pin">${ic('pin', 'i sm')} Pinned</span>` : ''}${statusPill}</div>
           <div class="ig-author-sub">${esc(authorSub)} &middot; ${esc(relTime)} &middot; <span class="ig-cat-txt">${esc(p.category)}</span></div>
         </div>
       </div>
@@ -753,10 +867,20 @@ function _feedPostCardHtml(co, p, mode = 'all') {
     ${p.status === 'Published' ? `<div class="fb-action-bar">
       <div class="fb-rx-wrap">
         ${rxTrayHtml}
-        <button type="button" class="fb-act-btn${myRx ? ' reacted' : ''}" style="${myRx ? `--rxc:${myRx.color}` : ''}" onclick="toggleFeedLike('${co.id}','${p.id}')">
-          ${myRx ? `<span class="fb-act-em">${myRx.emoji}</span><span>${esc(myRx.label)}</span>` : `${ic('thumbUp', 'i sm')}<span>Like</span>`}
+        <button type="button" class="fb-act-btn fb-like-hold${myRx ? ' reacted' : ''}" style="${myRx ? `--rxc:${myRx.color}` : ''}"
+          aria-label="${myRx ? esc(myRx.label) : 'Like'} (hold for more reactions)"
+          title="Click to like · Hold for more reactions"
+          onmousedown="rxBtnDown(event,'${co.id}','${p.id}')"
+          onmouseup="rxBtnUp(event,'${co.id}','${p.id}')"
+          onmouseleave="_rxCancelHold()"
+          ontouchstart="rxBtnDown(event,'${co.id}','${p.id}')"
+          ontouchmove="rxBtnMove(event)"
+          ontouchend="rxBtnUp(event,'${co.id}','${p.id}')"
+          ontouchcancel="_rxCancelHold()"
+          oncontextmenu="event.preventDefault()"
+          onclick="rxBtnClick(event,'${co.id}','${p.id}')">
+          ${myRx ? `${_rxSvg(myRx.key, 19, 'act-ic')}<span>${esc(myRx.label)}</span>` : `${ic('thumbUp', 'i sm')}<span>Like</span>`}
         </button>
-        <button type="button" class="fb-rx-more" onclick="toggleFeedRxPicker(event,'${p.id}')" title="Choose reaction" aria-label="Choose reaction">&#9652;</button>
       </div>
       <button type="button" class="fb-act-btn${openCmt ? ' on' : ''}" onclick="toggleFeedComments('${p.id}')">${ic('messageSquare', 'i sm')}<span>Comment</span></button>
       <button type="button" class="fb-act-btn" onclick="shareFeedPost('${co.id}','${p.id}')">${ic('copy', 'i sm')}<span>Share</span></button>
@@ -776,7 +900,8 @@ function _feedPostCardHtml(co, p, mode = 'all') {
         ${(openCmt ? (p.comments || []) : (p.comments || []).slice(-2)).map(c => {
           const canDelC = c.actorId === aid || isSA() || ['coAdmin', 'hr', 'upper'].includes(currentRoleKey());
           const cRec = _feedAuthorRecordByActorId(co, c.actorId);
-          return `<div class="ig-cmt"><span><b>${esc(c.authorName)}</b>${verifiedBadge(cRec?.verified)} ${esc(c.text)}</span>${canDelC ? `<button type="button" class="feed-cmt-del" onclick="deleteFeedComment('${co.id}','${p.id}','${c.id}')" title="Delete">&times;</button>` : ''}</div>`;
+          const cVer = _feedAuthorVerified(co, cRec, c.authorName);
+          return `<div class="ig-cmt"><span><span class="name-ver"><b>${esc(c.authorName)}</b>${verifiedBadge(cVer)}</span> ${esc(c.text)}</span>${canDelC ? `<button type="button" class="feed-cmt-del" onclick="deleteFeedComment('${co.id}','${p.id}','${c.id}')" title="Delete">&times;</button>` : ''}</div>`;
         }).join('')}
         ${!openCmt && cmtCnt > 2 ? `<button type="button" class="ig-view-all" onclick="toggleFeedComments('${p.id}')">View all ${cmtCnt} comments</button>` : ''}
       </div>` : ''}
@@ -823,7 +948,7 @@ function feedV() {
       </div>
     ` : `
       <div class="ig-comp-hd">
-        <span class="nm">${av(currentActorName(), null, myPhoto)}<span><b style="display:inline-flex;align-items:center;gap:4px">${esc(currentActorName())}${verifiedBadge(myVer)}</b><br><span class="mu xs-t">${direct ? 'Posts directly to feed' : `Approval: ${esc(approverLbl)}`}</span></span></span>
+        <span class="nm">${av(currentActorName(), null, myPhoto)}<span><span class="name-ver"><b>${esc(currentActorName())}</b>${verifiedBadge(myVer)}</span><br><span class="mu xs-t">${direct ? 'Posts directly to feed' : `Approval: ${esc(approverLbl)}`}</span></span></span>
         <button type="button" class="ig-more-btn" onclick="_feedDraftText='';_feedDraftPhotos=[];feedCollapseComposer()" title="Cancel">${ic('close', 'i sm')}</button>
       </div>
       <textarea id="fd_txt" rows="3" placeholder="Share an update, photo, or story..." oninput="_feedDraftText=this.value">${esc(_feedDraftText)}</textarea>

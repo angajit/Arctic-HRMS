@@ -129,7 +129,7 @@ function employeesTableHtml(co, canEdit = false) {
       <thead><tr><th>Employee ID</th><th>Name & Email</th><th>Dept / Sub-Dept</th><th>Designation & Role</th><th>Shift</th><th class="n">Basic</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map(e => `<tr>
         <td><span class="code-tag">${esc(e.code)}</span></td>
-        <td><span class="nm">${av(e.name, null, e.photo)}<span><b>${esc(e.name)}</b>${verifiedBadge(e.verified)}<br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
+        <td><span class="nm">${av(e.name, null, e.photo)}<span><span class="name-ver"><b>${esc(e.name)}</b>${verifiedBadge(e.verified)}</span><br><span class="mu xs-t">${esc(e.email)}</span></span></span></td>
         <td>${esc(empDeptName(co, e))}<br><span class="mu xs-t">${esc(empSubDeptName(co, e))}</span></td>
         <td>${esc(e.des)}<br><span class="tag">${esc(e.role)}</span></td>
         <td><span class="code-tag" style="background:${getShift(co, e.shiftId)?.color || '#2563EB'}20;color:${getShift(co, e.shiftId)?.color || '#2563EB'}">${esc(getShift(co, e.shiftId)?.code || '—')}</span></td>
