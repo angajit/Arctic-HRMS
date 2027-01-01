@@ -318,108 +318,274 @@ function canActOnStep(co, req, kind) {
   return false;
 }
 
-/* Login Screen & Actions */
+/* Portal Domain Channel & Branded Company Login */
+const PORTAL_DOM_KEY = 'arctic_portal_domain';
+const PORTAL_CO_KEY = 'arctic_portal_co_id';
+let _loginMode = ''; // '' | 'platform'
+
+function normalizePortalDomain(raw) {
+  let s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('@')) s = s.split('@').pop();
+  s = s.replace(/^https?:\/\//, '');
+  s = s.split(/[/?#]/)[0];
+  s = s.replace(/^www\./, '');
+  s = s.replace(/:\d+$/, '');
+  return s.trim();
+}
+
+function findCompanyByDomain(raw) {
+  if (!DB?.companies?.length) return null;
+  const clean = String(raw || '').trim().toLowerCase();
+  if (!clean) return null;
+  const dom = normalizePortalDomain(clean);
+  if (!dom) return null;
+
+  // 1. Exact domain / website / email domain / prefix match
+  let match = DB.companies.find(c =>
+    normalizePortalDomain(c.domain) === dom ||
+    (c.website && normalizePortalDomain(c.website) === dom) ||
+    (c.email && normalizePortalDomain(c.email) === dom) ||
+    (c.prefix && c.prefix.toLowerCase() === clean)
+  );
+  if (match) return match;
+
+  // 2. Slug / name match (ignoring punctuation and TLD)
+  const domStem = slugify(dom.split('.')[0] || dom);
+  const rawSlug = slugify(clean);
+  match = DB.companies.find(c => {
+    const cStem = slugify((c.domain || '').split('.')[0] || '');
+    return (cStem && cStem === domStem) || (slugify(c.name) && (slugify(c.name) === rawSlug || slugify(c.name) === domStem));
+  });
+  if (match) return match;
+
+  // 3. Unambiguous partial domain/name match
+  if (domStem.length >= 4) {
+    const hits = DB.companies.filter(c =>
+      normalizePortalDomain(c.domain).includes(domStem) ||
+      slugify(c.name).includes(domStem)
+    );
+    if (hits.length === 1) return hits[0];
+  }
+  return null;
+}
+
+function getLinkedPortalCo() {
+  if (!DB?.companies?.length) return null;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const qDom = params.get('domain') || params.get('company') || params.get('portal');
+    if (qDom) {
+      const fromUrl = findCompanyByDomain(qDom);
+      if (fromUrl) {
+        lsSet(PORTAL_CO_KEY, fromUrl.id);
+        lsSet(PORTAL_DOM_KEY, fromUrl.domain || '');
+        return fromUrl;
+      }
+    }
+  } catch (e) {}
+
+  const savedId = lsGet(PORTAL_CO_KEY);
+  if (savedId) {
+    const byId = DB.companies.find(c => c.id === savedId);
+    if (byId) return byId;
+  }
+  const savedDom = lsGet(PORTAL_DOM_KEY);
+  if (savedDom) {
+    const byDom = findCompanyByDomain(savedDom);
+    if (byDom) {
+      lsSet(PORTAL_CO_KEY, byDom.id);
+      return byDom;
+    }
+  }
+  return null;
+}
+
+function openPlatformLogin() {
+  _loginMode = 'platform';
+  render();
+  setTimeout(() => document.getElementById('login_id')?.focus(), 40);
+}
+
+function backToDomainGate() {
+  _loginMode = '';
+  render();
+  setTimeout(() => document.getElementById('portal_dom_inp')?.focus(), 40);
+}
+
+function clearLinkedPortal() {
+  lsDel(PORTAL_CO_KEY);
+  lsDel(PORTAL_DOM_KEY);
+  _loginMode = '';
+  toast('Workspace unlinked', 'ok');
+  render();
+  setTimeout(() => document.getElementById('portal_dom_inp')?.focus(), 40);
+}
+
+function handlePortalDomain(ev) {
+  ev.preventDefault();
+  ensureDB();
+  const inp = document.getElementById('portal_dom_inp');
+  const errEl = document.getElementById('portal_dom_err');
+  const raw = (inp?.value || '').trim();
+  const lower = raw.toLowerCase();
+  const fail = msg => {
+    if (errEl) errEl.textContent = msg;
+    const frm = ev.target;
+    frm.classList.remove('shake');
+    void frm.offsetWidth;
+    frm.classList.add('shake');
+    return false;
+  };
+  if (!raw) return fail('Enter your company domain to continue.');
+
+  // Direct shortcut for Platform Super Admin login
+  const isSaHint = ['platform', 'admin', 'superadmin', 'arctic'].includes(lower) ||
+    (DB.platform?.superAdmins || []).some(a => a.id.toLowerCase() === lower || (a.email || '').toLowerCase() === lower);
+  if (isSaHint) {
+    _loginMode = 'platform';
+    render();
+    if (!['platform', 'admin', 'superadmin', 'arctic'].includes(lower)) {
+      const idEl = document.getElementById('login_id');
+      if (idEl) idEl.value = raw;
+      setTimeout(() => document.getElementById('login_pw')?.focus(), 40);
+    }
+    return false;
+  }
+
+  const co = findCompanyByDomain(raw);
+  if (!co) return fail('No organization found for that domain.');
+
+  lsSet(PORTAL_CO_KEY, co.id);
+  lsSet(PORTAL_DOM_KEY, co.domain || normalizePortalDomain(raw));
+  _loginMode = '';
+  withBuffer(`Opening ${co.name}...`, () => {
+    render();
+    setTimeout(() => document.getElementById('login_id')?.focus(), 40);
+  }, 260);
+  return false;
+}
+
 function loginView() {
-  const remId = lsGet('arctic_rem_id') || '';
-  const coCount = DB.companies.length;
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  return `
-  <div class="login-shell">
-    <aside class="login-side">
-      <div class="login-side-top">
-        <div class="login-brand">
-          ${logoSvg(40)}
-          <div>
-            <div class="login-brand-name">Arctic HRMS</div>
-            <div class="login-brand-sub">Workforce &amp; Payroll Platform</div>
-          </div>
-        </div>
-        <div class="login-eyebrow">Enterprise HR Suite</div>
-        <h1>Unified HR operations for every organization.</h1>
-        <p class="login-lead">A dedicated multi-company platform built for streamlined onboarding, structured reporting hierarchies, shift-based attendance, leave governance, and compliant payroll processing.</p>
-        <div class="login-feats">
-          <div class="login-feat"><span class="fi">${ic('shield')}</span><div><b>Dedicated Organization Workspaces</b><span>Strict company separation with role-based access and module controls.</span></div></div>
-          <div class="login-feat"><span class="fi">${ic('org')}</span><div><b>Structured Org Hierarchy</b><span>Departments, sub-departments, General Managers, and escalation chains.</span></div></div>
-          <div class="login-feat"><span class="fi">${ic('shift')}</span><div><b>Time, Shifts &amp; Leave Policies</b><span>Custom shift codes, attendance regularization, accruals, and holiday sync.</span></div></div>
-          <div class="login-feat"><span class="fi">${ic('pay')}</span><div><b>Statutory Payroll &amp; Payslips</b><span>Editable pay runs, locked history, bank payout files, and formal A4 slips.</span></div></div>
-        </div>
-      </div>
-      <div class="login-side-foot">
-        <div class="login-trust">
-          <span>${ic('check')} Multi-Company Isolation</span>
-          <span>${ic('check')} Audit-Ready Logs</span>
-          <span>${ic('check')} Mobile Friendly</span>
-        </div>
-        <div class="login-copy">&copy; ${new Date().getFullYear()} Arctic HRMS &middot; ${coCount} active ${coCount === 1 ? 'organization' : 'organizations'}</div>
-      </div>
-    </aside>
+  const portalCo = _loginMode === 'platform' ? null : getLinkedPortalCo();
+  const remId = lsGet(portalCo ? `arctic_rem_id_${portalCo.id}` : 'arctic_rem_id') || '';
 
-    <div class="login-right">
-      <div class="login-mob-head">
-        <div class="login-mob-brand">
-          ${logoSvg(34)}
-          <div>
-            <div class="login-brand-name">Arctic HRMS</div>
-            <div class="login-brand-sub">Workforce &amp; Payroll Platform</div>
-          </div>
-        </div>
-        <div class="row" style="gap:6px">
-          <button type="button" class="login-theme-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
-          <button type="button" class="login-theme-btn" onclick="toggleTheme()" aria-label="Toggle dark mode">${ic(isDark ? 'sun' : 'moon')}</button>
-        </div>
+  const themeBtns = `
+    <button type="button" class="portal-ic-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
+    <button type="button" class="portal-ic-btn" onclick="toggleTheme()" aria-label="Toggle dark mode" title="Toggle light/dark mode">${ic(isDark ? 'sun' : 'moon')}</button>`;
+
+  // Mode 1: Clean First-Time Domain Channel Screen (no box, no clutter)
+  if (_loginMode !== 'platform' && !portalCo) {
+    return `<div class="portal-shell">
+      <div class="portal-top-actions">
+        <button type="button" class="portal-ic-btn" onclick="openPlatformLogin()" aria-label="Platform sign in" title="Platform sign in">${ic('shield')}</button>
+        ${themeBtns}
       </div>
+      <main class="portal-center">
+        <form class="portal-form" onsubmit="return handlePortalDomain(event)" novalidate>
+          <div class="portal-logo-wrap">${logoSvg(48)}</div>
+          <h1 class="portal-title">Workspace Portal</h1>
+          <p class="portal-sub">Enter your organization domain to continue</p>
 
-      <div class="login-theme-bar desktop-only">
-        <button type="button" class="login-theme-btn" onclick="openThemeModal()" aria-label="Choose theme" title="Choose theme">${ic('palette')}</button>
-        <button type="button" class="login-theme-btn" onclick="toggleTheme()" aria-label="Toggle dark mode" title="Toggle light/dark mode">${ic(isDark ? 'sun' : 'moon')}</button>
-      </div>
-
-      <div class="login-main">
-        <form class="login-card" onsubmit="return handleLogin(event)" novalidate>
-          <div class="login-card-hd">
-            <div class="login-portal-badge">${ic('lock')} Secure Portal Access</div>
-            <h2>Welcome back</h2>
-            <p>Sign in with your Employee ID, work email, or administrator account.</p>
-          </div>
-
-          <label class="lb login-lb">Employee ID, Username or Email
-            <div class="inp-wrap">
-              <span class="l-ic">${ic('usr')}</span>
-              <input id="login_id" value="${esc(remId)}" placeholder="e.g. EMP001 or name@company.com" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+          <div class="portal-field">
+            <div class="inp-wrap portal-inp-wrap">
+              <span class="l-ic">${ic('globe')}</span>
+              <input id="portal_dom_inp" placeholder="company.com" autocomplete="organization" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
             </div>
-          </label>
+          </div>
 
-          <label class="lb login-lb">Password
-            <div class="inp-wrap">
+          <div id="portal_dom_err" class="login-err" role="alert"></div>
+          <button class="portal-submit" type="submit">Continue ${ic('chevR')}</button>
+        </form>
+      </main>
+      <footer class="portal-foot">
+        <span class="portal-foot-txt">${esc(DB.platform?.name || 'Arctic HRMS')}</span>
+      </footer>
+    </div>`;
+  }
+
+  // Mode 2: Branded Company Login Portal (clean, frameless, logo-first)
+  if (portalCo) {
+    const brandMark = portalCo.logo
+      ? `<img src="${portalCo.logo}" alt="${esc(portalCo.name)}" class="portal-co-logo">`
+      : `<div class="portal-co-mono">${esc(initials(portalCo.name))}</div>`;
+    return `<div class="portal-shell">
+      <div class="portal-top-actions">
+        <button type="button" class="portal-ic-btn" onclick="clearLinkedPortal()" aria-label="Switch organization" title="Switch organization">${ic('swap')}</button>
+        ${themeBtns}
+      </div>
+      <main class="portal-center">
+        <form class="portal-form" onsubmit="return handleLogin(event)" novalidate>
+          <div class="portal-logo-wrap">${brandMark}</div>
+          <h1 class="portal-title">${esc(portalCo.name)}</h1>
+          <p class="portal-sub">${esc(portalCo.domain || '')}</p>
+
+          <div class="portal-fields">
+            <div class="inp-wrap portal-inp-wrap">
+              <span class="l-ic">${ic('usr')}</span>
+              <input id="login_id" value="${esc(remId)}" placeholder="User ID or email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+            </div>
+            <div class="inp-wrap portal-inp-wrap">
               <span class="l-ic">${ic('lock')}</span>
-              <input id="login_pw" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+              <input id="login_pw" type="password" placeholder="Password" autocomplete="current-password" required>
               <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
             </div>
-          </label>
+          </div>
 
-          <div class="login-row-meta">
-            <label class="login-rem"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''}><span>Remember my ID</span></label>
-            <button type="button" class="login-link" onclick="forgotPwModal()">Need help signing in?</button>
+          <div class="portal-meta-row">
+            <label class="login-rem"><input type="checkbox" id="login_rem" ${remId ? 'checked' : ''}><span>Remember ID</span></label>
+            <button type="button" class="login-link" onclick="forgotPwModal()">Need help?</button>
           </div>
 
           <div id="login_err" class="login-err" role="alert"></div>
-
-          <button class="login-submit" type="submit">Sign In to Portal ${ic('chevR')}</button>
-
-          <div class="login-status-note">
-            ${ic(coCount ? 'co' : 'shield')}
-            <span>${coCount
-              ? `<b>${coCount}</b> onboarded ${coCount === 1 ? 'organization' : 'organizations'} currently active. Use your company credentials to continue.`
-              : 'No client organizations onboarded yet. Platform Administrators can sign in to set up the first company.'}</span>
-          </div>
+          <button class="portal-submit" type="submit">Sign In ${ic('chevR')}</button>
         </form>
-      </div>
+      </main>
+      <footer class="portal-foot">
+        <button type="button" class="portal-foot-link" onclick="clearLinkedPortal()">${ic('swap', 'i sm')} Switch organization</button>
+        <span class="portal-foot-dot">&middot;</span>
+        <span class="portal-foot-txt">${esc(DB.platform?.name || 'Arctic HRMS')}</span>
+      </footer>
+    </div>`;
+  }
 
-      <div class="login-right-foot">
-        <span>Protected access &middot; Activity is logged for security</span>
-        <span class="login-mob-copy">&copy; ${new Date().getFullYear()} Arctic HRMS</span>
-      </div>
+  // Mode 3: Platform Super Admin Sign-In (discreet, frameless)
+  return `<div class="portal-shell">
+    <div class="portal-top-actions">
+      <button type="button" class="portal-ic-btn" onclick="backToDomainGate()" aria-label="Back to workspace" title="Back to workspace">${ic('arrowLeft')}</button>
+      ${themeBtns}
     </div>
+    <main class="portal-center">
+      <form class="portal-form" onsubmit="return handleLogin(event)" novalidate>
+        <div class="portal-logo-wrap">${logoSvg(48)}</div>
+        <h1 class="portal-title">Platform Sign In</h1>
+        <p class="portal-sub">${esc(DB.platform?.name || 'Arctic HRMS')} Administration</p>
+
+        <div class="portal-fields">
+          <div class="inp-wrap portal-inp-wrap">
+            <span class="l-ic">${ic('usr')}</span>
+            <input id="login_id" value="${esc(lsGet('arctic_rem_id') || '')}" placeholder="Admin ID or email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+          </div>
+          <div class="inp-wrap portal-inp-wrap">
+            <span class="l-ic">${ic('lock')}</span>
+            <input id="login_pw" type="password" placeholder="Password" autocomplete="current-password" required>
+            <button type="button" class="r-btn" id="login_eye" onclick="toggleLoginPw()" aria-label="Toggle password visibility">${ic('eyeOff')}</button>
+          </div>
+        </div>
+
+        <div class="portal-meta-row">
+          <label class="login-rem"><input type="checkbox" id="login_rem" ${lsGet('arctic_rem_id') ? 'checked' : ''}><span>Remember ID</span></label>
+          <button type="button" class="login-link" onclick="forgotPwModal()">Need help?</button>
+        </div>
+
+        <div id="login_err" class="login-err" role="alert"></div>
+        <button class="portal-submit" type="submit">Sign In ${ic('chevR')}</button>
+      </form>
+    </main>
+    <footer class="portal-foot">
+      <button type="button" class="portal-foot-link" onclick="backToDomainGate()">${ic('arrowLeft', 'i sm')} Workspace lookup</button>
+    </footer>
   </div>`;
 }
 
@@ -440,7 +606,7 @@ function forgotPwModal() {
       <li><b>Company Administrators:</b> Contact your Arctic HRMS Platform Administrator.</li>
       <li><b>Platform Administrators:</b> Coordinate with your organization&rsquo;s system owner.</li>
     </ul>
-    <div class="callout info sm-t">${ic('key')}<div>First-time users sign in with their issued temporary password and are prompted to set a private password immediately.</div></div>
+    <div class="callout info sm-t">${ic('key')}<div>First-time users sign in with their issued password and are prompted to set a private password immediately.</div></div>
     <div class="mft"><button class="b pri" onclick="closeM()">Understood</button></div>`);
 }
 
@@ -452,6 +618,7 @@ function handleLogin(ev) {
   const pw = document.getElementById('login_pw')?.value || '';
   const rem = document.getElementById('login_rem')?.checked;
   const errEl = document.getElementById('login_err');
+  const portalCo = _loginMode === 'platform' ? null : getLinkedPortalCo();
   const fail = msg => {
     errEl.textContent = msg;
     const card = errEl.closest('form');
@@ -460,7 +627,8 @@ function handleLogin(ev) {
     card.classList.add('shake');
     return false;
   };
-  if (rem) lsSet('arctic_rem_id', idInput); else lsDel('arctic_rem_id');
+  const remKey = portalCo ? `arctic_rem_id_${portalCo.id}` : 'arctic_rem_id';
+  if (rem) lsSet(remKey, idInput); else lsDel(remKey);
 
   // 1. Platform Super Admin lookup
   const sa = DB.platform.superAdmins.find(a => a.id.toLowerCase() === idLower || (a.email || '').toLowerCase() === idLower);
@@ -470,6 +638,7 @@ function handleLogin(ev) {
     sa.lastLogin = nowStamp();
     SESS = { type: 'sa', id: sa.id, companyId: null, viewingCompanyId: null };
     tab = 'sa_dash';
+    _loginMode = '';
     addPlatformAudit('Super Admin Login', `${sa.name} (${sa.id})`);
     saveDB();
     withBuffer('Signing in to Platform Console...', () => {
@@ -479,14 +648,18 @@ function handleLogin(ev) {
     return false;
   }
 
+  const scopeCos = portalCo ? [portalCo] : DB.companies;
+
   // 2. Company Users (Company Admin, Dept Users, Payroll Users)
-  for (const co of DB.companies) {
+  for (const co of scopeCos) {
     const u = co.users.find(x => (x.username || '').toLowerCase() === idLower || (x.email || '').toLowerCase() === idLower);
     if (u) {
       if (!verifyPw(pw, u.pwHash)) return fail('Incorrect credentials.');
       if (co.status === 'Suspended') return fail(`Access suspended: ${co.name} is currently paused.`);
       if (u.banned) return fail(`Account banned${u.banReason ? ': ' + u.banReason : '.'}`);
       SESS = { type: 'user', id: u.id, companyId: co.id, viewingCompanyId: null };
+      lsSet(PORTAL_CO_KEY, co.id);
+      lsSet(PORTAL_DOM_KEY, co.domain || '');
       tab = 'dash';
       addCoAudit(co, 'User Signed In', `${u.name} (${u.username})`);
       saveDB();
@@ -499,8 +672,8 @@ function handleLogin(ev) {
     }
   }
 
-  // 3. Company Employees (by auto-generated Employee ID or work email, case-insensitive)
-  for (const co of DB.companies) {
+  // 3. Company Employees (by Employee ID or work email, case-insensitive)
+  for (const co of scopeCos) {
     const e = co.emps.find(x => (x.code || '').toLowerCase() === idLower || (x.email || '').toLowerCase() === idLower);
     if (e) {
       if (!verifyPw(pw, e.pwHash)) return fail('Incorrect credentials.');
@@ -508,6 +681,8 @@ function handleLogin(ev) {
       if (e.banned) return fail(`Account banned${e.banReason ? ': ' + e.banReason : '.'}`);
       if (e.status === 'Exited') return fail('This employee record is marked as Exited.');
       SESS = { type: 'emp', id: e.id, companyId: co.id, viewingCompanyId: null };
+      lsSet(PORTAL_CO_KEY, co.id);
+      lsSet(PORTAL_DOM_KEY, co.domain || '');
       tab = 'dash';
       addCoAudit(co, 'Employee Signed In', `${e.name} (${e.code})`);
       saveDB();
