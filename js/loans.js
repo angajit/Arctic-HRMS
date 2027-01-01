@@ -203,10 +203,11 @@ function getEmpLoanEligibility(co, emp) {
   const maxTenure = Math.max(1, Number(rule.maxTenureMonths) || Number(cfg.maxTenureMonths) || 12);
   const maxEmiPct = Math.min(80, Math.max(5, Number(rule.maxEmiPct) || Number(cfg.maxEmiPctOfNet) || 35));
   const maxMonthlyEmi = Math.round((gross * maxEmiPct) / 100);
+  const fmtMo = n => `${n} month${n === 1 ? '' : 's'}`;
   const reason = isProbStatus
-    ? `Employee is currently in Probation / Provisional status (minimum ${minServiceMonths} months confirmed service required).`
+    ? `Currently on probation. A minimum of ${fmtMo(minServiceMonths)} of confirmed service is required.`
     : underMinService
-      ? `Only ${serviceMonths} month(s) completed since joining (${minServiceMonths} months provisional period required before loan approval).`
+      ? `${serviceMonths === 0 ? 'Less than 1 month' : fmtMo(serviceMonths)} of service completed; a minimum of ${fmtMo(minServiceMonths)} is required.`
       : '';
   return {
     rule, gross, serviceMonths, minServiceMonths,
@@ -222,11 +223,22 @@ function loanPolicyNoticeHtml(co, emp = null) {
   if (emp) {
     const el = getEmpLoanEligibility(co, emp);
     if (!el.eligible) {
-      return `<div class="callout warn mb12">${ic('warn')}<div><b>Loan Notice — Provisional / Probation Period:</b> Employees below <b>${el.minServiceMonths} months</b> provisional period (or on Probation status) are <b>not approved for staff loans</b>. ${esc(el.reason)}</div></div>`;
+      return `<div class="policy-desc mb12">
+        <div class="policy-desc-hd"><span class="policy-desc-title">Eligibility &amp; Terms</span><span class="pill mu">Pending Eligibility</span></div>
+        <div>Staff loans are available to confirmed employees who have completed at least <b>${el.minServiceMonths} months</b> of continuous service. Limits and repayment tenure follow the pay scale schedule below.</div>
+        <div class="policy-desc-meta">${esc(el.reason)}</div>
+      </div>`;
     }
-    return `<div class="callout info mb12">${ic('info')}<div><b>Loan Policy Notice:</b> Employees below <b>${minMo} months</b> provisional / probation period are not approved for loans. Your tier: <b>${esc(el.rule.code)} — ${esc(el.rule.post)}</b> (Gross <b>${inr(el.gross)}/mo</b>) · Max Eligible: <b>${inr(el.maxEligibleAmount)}</b> (${el.maxGrossMultiple}&times; gross) · Max Sanctioned Limit: <b>${inr(el.maxSanctionedAmount)}</b> (${el.maxSanctionPct}%) · Max Tenure: <b>${el.maxTenure} mo</b>.</div></div>`;
+    return `<div class="policy-desc mb12">
+      <div class="policy-desc-hd"><span class="policy-desc-title">Eligibility &amp; Terms</span><span class="pill ok">Eligible</span></div>
+      <div>Staff loans are available to confirmed employees with at least <b>${minMo} months</b> of continuous service. Limits and repayment tenure follow the pay scale schedule below.</div>
+      <div class="policy-desc-meta">Current band: <b>${esc(el.rule.code)} — ${esc(el.rule.post)}</b> (Gross ${inr(el.gross)}/mo) &middot; Max eligible ${inr(el.maxEligibleAmount)} (${el.maxGrossMultiple}&times; gross) &middot; Max sanction ${inr(el.maxSanctionedAmount)} (${el.maxSanctionPct}%) &middot; Tenure up to ${el.maxTenure} mo.</div>
+    </div>`;
   }
-  return `<div class="callout info mb12">${ic('info')}<div><b>Loan Policy Notice:</b> Employees in their <b>Provisional / Probation Period</b> (below <b>${minMo} months</b> from Date of Joining) are <b>not approved for staff loans</b>. Sanctioned limits follow the Post &amp; Pay Scale rules below.</div></div>`;
+  return `<div class="policy-desc mb12">
+    <div class="policy-desc-hd"><span class="policy-desc-title">Eligibility &amp; Terms</span></div>
+    <div>Staff loans require confirmed employment status and at least <b>${minMo} months</b> of continuous service. Maximum loan amount, sanction cap, and repayment tenure are governed by the pay scale rules configured below.</div>
+  </div>`;
 }
 
 function loanEligibilityTableHtml(co, emp = null) {
@@ -443,9 +455,9 @@ function myLoansHtml(co, me) {
   const el = getEmpLoanEligibility(co, me);
   return `${loanPolicyNoticeHtml(co, me)}
   <div class="grid mb16">
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Active Balance</span><span class="kic warn">${ic('loan')}</span></div><div class="kval">${inr(exp.outstanding)}</div><div class="ksub">${exp.activeCount} active loan(s)</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Active Balance</span><span class="kic warn">${ic('loan')}</span></div><div class="kval">${inr(exp.outstanding)}</div><div class="ksub">${exp.activeCount} active loan${exp.activeCount === 1 ? '' : 's'}</div></div>
     <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Monthly EMI</span><span class="kic">${ic('pay')}</span></div><div class="kval">${inr(exp.activeEmi)}</div><div class="ksub">Deducted via payroll</div></div>
-    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">My Max Sanctioned</span><span class="kic ${el.eligible ? 'ok' : 'warn'}">${ic('scale')}</span></div><div class="kval">${el.eligible ? inr(el.maxSanctionedAmount) : 'Blocked'}</div><div class="ksub">${esc(el.rule.code)} · ${el.eligible ? `${el.maxSanctionPct}% of ${el.maxGrossMultiple}× gross` : `Min ${el.minServiceMonths} mo service`}</div></div>
+    <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">My Max Sanctioned</span><span class="kic ${el.eligible ? 'ok' : 'warn'}">${ic('scale')}</span></div><div class="kval"${el.eligible ? '' : ' style="font-size:17px"'}>${el.eligible ? inr(el.maxSanctionedAmount) : 'Not eligible'}</div><div class="ksub">${esc(el.rule.code)} · ${el.eligible ? `${el.maxSanctionPct}% of ${el.maxGrossMultiple}× gross` : `Eligible after ${el.minServiceMonths} mo`}</div></div>
     <div class="kpi-tile" style="cursor:default"><div class="kh"><span class="klbl">Pending Requests</span><span class="kic ${exp.pendingCount ? 'warn' : 'ok'}">${ic('clock')}</span></div><div class="kval">${exp.pendingCount}</div><div class="ksub">In review</div></div>
   </div>
   <div class="card flush mb16">
@@ -501,8 +513,8 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
     const prev = m.querySelector('#ln_preview');
     const submitBtn = m.querySelector('#ln_rev');
     if (!el.eligible) {
-      prev.className = 'callout bad mt12';
-      prev.innerHTML = `${ic('warn')}<div><b>Not Eligible — Probation / Provisional Period:</b> ${esc(el.reason)} Employees below <b>${el.minServiceMonths} months</b> provisional period are not approved for loan.</div>`;
+      prev.className = 'callout warn mt12';
+      prev.innerHTML = `${ic('info')}<div><b>Eligibility Requirement Not Met</b><br>${esc(el.reason)}</div>`;
       if (submitBtn) submitBtn.disabled = !allowPickOther;
       return;
     }
@@ -514,8 +526,8 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
       <b>${esc(el.rule.code)} — ${esc(el.rule.post)}</b> · Gross <b>${inr(el.gross)}/mo</b> · Service <b>${el.serviceMonths} mo</b><br>
       Policy Cap: Max Loan <b>${inr(el.maxEligibleAmount)}</b> (${el.maxGrossMultiple}&times; gross) · Max Sanctioned Limit <b>${inr(el.maxSanctionedAmount)}</b> (${el.maxSanctionPct}%) · Max Tenure <b>${el.maxTenure} mo</b><br>
       Estimated EMI: <b>${inr(calc.emi)} / month</b> (${ten} mo${rate > 0 ? ` @ ${rate}% p.a.` : ', 0% interest'}) · Total repayable: <b>${inr(calc.totalPayable)}</b>
-      ${overAmt ? `<br><span style="color:var(--warn)"><b>Notice:</b> Requested amount exceeds max sanctioned limit (${inr(el.maxSanctionedAmount)}). Accounts may cap sanction accordingly.</span>` : ''}
-      ${overTen ? `<br><span style="color:var(--warn)"><b>Notice:</b> Tenure exceeds level max of ${el.maxTenure} months.</span>` : ''}
+      ${overAmt ? `<br><span style="color:var(--warn)"><b>Note:</b> Requested amount exceeds the maximum sanctioned limit (${inr(el.maxSanctionedAmount)}). Accounts may cap sanction accordingly.</span>` : ''}
+      ${overTen ? `<br><span style="color:var(--warn)"><b>Note:</b> Tenure exceeds the level maximum of ${el.maxTenure} months.</span>` : ''}
     </div>`;
   };
   ['ln_emp', 'ln_amt', 'ln_ten'].forEach(id => m.querySelector('#' + id)?.addEventListener('input', updatePrev));
@@ -526,7 +538,7 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
     const emp = getEmp(co, m.querySelector('#ln_emp').value); if (!emp) return;
     const el = getEmpLoanEligibility(co, emp);
     if (!el.eligible && !allowPickOther) {
-      toast(`Not eligible: below ${el.minServiceMonths} months provisional/probation period`, 'err');
+      toast(`Loan applications require at least ${el.minServiceMonths} months of confirmed service`, 'err');
       return;
     }
     const type = m.querySelector('#ln_type').value;
@@ -550,7 +562,7 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
       ['Estimated EMI', `${inr(calc.emi)} / month (starts ${startMonth})`],
       ['Sent To', 'Accounts Department (Pending Sanction)'],
       ['Purpose', esc(purpose)]
-    ], !el.eligible ? `Note: Applicant has only ${el.serviceMonths} month(s) service (provisional period).` : (amt > el.maxSanctionedAmount ? `Note: Requested amount exceeds standard max sanctioned limit (${inr(el.maxSanctionedAmount)}).` : ''), 'Submit Request', () => {
+    ], !el.eligible ? `Note: ${el.reason}` : (amt > el.maxSanctionedAmount ? `Note: Requested amount exceeds standard max sanctioned limit (${inr(el.maxSanctionedAmount)}).` : ''), 'Submit Request', () => {
       co.loans = co.loans || [];
       const seq = co.loans.length + 1;
       const loan = {
@@ -623,7 +635,7 @@ function openLoanDetailModal(loanId, coOverride = null) {
   ];
 
   const probAlert = isAcct && !el.eligible && ['Pending GM Review', 'Pending Sanction', 'Accepted'].includes(loan.status)
-    ? `<div class="callout bad mb12">${ic('warn')}<div><b>Policy Hold — Provisional / Probation Period:</b> ${esc(el.reason)} Standard policy does not approve loans below <b>${el.minServiceMonths} months</b>.</div></div>`
+    ? `<div class="callout warn mb12">${ic('info')}<div><b>Eligibility Check — Minimum Service Not Met:</b> ${esc(el.reason)}</div></div>`
     : '';
 
   const repayHtml = (loan.repayments || []).length ? `<div class="card flush mt12"><div class="card-hd" style="padding:12px 14px 0"><b class="sm-t">Repayment Ledger (${loan.repayments.length})</b></div>
