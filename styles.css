@@ -3375,6 +3375,104 @@ button.ent-mcell:hover .ent-mchev { color: var(--blue); }
 }
 .portal-foot-link:hover { color: var(--tx); }
 
+/* Department Weekly Duty Roster Editor */
+.dr-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.dr-title-inp {
+  width: 100%;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--bd);
+  background: var(--bg);
+  color: var(--tx);
+}
+table.dr-matrix {
+  width: 100%;
+  border-collapse: collapse;
+}
+table.dr-matrix th {
+  text-align: center;
+  vertical-align: middle;
+  padding: 7px 6px;
+  font-size: 10.5px;
+}
+table.dr-matrix th.dr-wknd {
+  background: var(--bg-soft);
+  color: var(--tx-2);
+}
+table.dr-matrix td {
+  padding: 3px 4px;
+  vertical-align: middle;
+}
+table.dr-matrix td.dr-wknd-td { background: rgba(15, 23, 42, .03); }
+table.dr-matrix td.dr-off { background: var(--bg-soft); }
+table.dr-matrix td.dr-lv { background: var(--warn-soft); }
+table.dr-matrix td.dr-ngt { background: rgba(30, 41, 59, .09); }
+[data-theme="dark"] table.dr-matrix td.dr-wknd-td { background: rgba(255, 255, 255, .03); }
+[data-theme="dark"] table.dr-matrix td.dr-ngt { background: rgba(148, 163, 184, .14); }
+.dr-inp {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 5px;
+  border-radius: 3px;
+}
+.dr-inp:hover { border-color: var(--bd); }
+.dr-inp:focus {
+  border-color: var(--blue);
+  background: var(--card);
+  outline: none;
+}
+.dr-inp.bold { font-weight: 700; }
+.dr-inp.center { text-align: center; font-weight: 700; }
+.dr-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-top: 2px solid var(--bd-strong);
+  background: var(--bg);
+}
+.dr-foot-box { display: grid; gap: 6px; align-content: start; }
+.dr-foot-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--mu);
+}
+.dr-foot-box textarea,
+.dr-foot-box input {
+  width: 100%;
+  font-size: 12.5px;
+  background: var(--card);
+  color: var(--tx);
+}
+.dr-foot-ro {
+  font-size: 12.5px;
+  color: var(--tx-2);
+  line-height: 1.5;
+  padding: 6px 8px;
+  border: 1px solid var(--bd);
+  border-radius: 5px;
+  background: var(--card);
+}
+@media(max-width:860px) {
+  .dr-footer-grid { grid-template-columns: 1fr; }
+}
+
 /* Print */
 @media print {
   @page { size: A4; margin: 0; }

@@ -453,6 +453,7 @@ function ensureDB() {
     c.lifecycleEvents = Array.isArray(c.lifecycleEvents) ? c.lifecycleEvents : [];
     c.compOffs = Array.isArray(c.compOffs) ? c.compOffs : [];
     c.empAlerts = Array.isArray(c.empAlerts) ? c.empAlerts : [];
+    c.dutyRosters = (c.dutyRosters && typeof c.dutyRosters === 'object' && !Array.isArray(c.dutyRosters)) ? c.dutyRosters : {};
     c.tasks = Array.isArray(c.tasks) ? c.tasks : [];
     c.timesheets = Array.isArray(c.timesheets) ? c.timesheets : [];
     c.courses = Array.isArray(c.courses) ? c.courses : [];

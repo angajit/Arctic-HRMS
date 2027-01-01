@@ -18,12 +18,16 @@ function shiftsV() {
   <div class="subtabs">
     <button class="${shiftSubTab === 'codes' ? 'on' : ''}" onclick="shiftSubTab='codes';render()">${ic('shift')} Shift Codes (${co.shifts.length})</button>
     <button class="${shiftSubTab === 'roster' ? 'on' : ''}" onclick="shiftSubTab='roster';render()">${ic('att')} Employee Roster & Assignment</button>
+    <button class="${shiftSubTab === 'duty' ? 'on' : ''}" onclick="shiftSubTab='duty';render()">${ic('calendar')} Duty Roster</button>
   </div>
   ${shiftsContentHtml(co, shiftSubTab)}`;
 }
 
 function shiftsContentHtml(co, sub = 'codes') {
   const canEdit = canPerm('manageShifts', co) || isSA();
+  if (sub === 'duty') {
+    return typeof dutyRosterTabHtml === 'function' ? dutyRosterTabHtml(co) : '';
+  }
   if (sub === 'codes') {
     return `<div class="card flush"><div class="card-hd" style="padding:16px 18px 0"><h3>Configured Shift Codes</h3>${canEdit ? `<button class="b pri sm" onclick="openShiftModal('${co.id}')">${ic('plus')} Create Shift Code</button>` : ''}</div>
     <div class="tw mt12"><table>
