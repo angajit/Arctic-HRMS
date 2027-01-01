@@ -3344,6 +3344,11 @@ button.ent-mcell:hover .ent-mchev { color: var(--blue); }
   opacity: .42;
   cursor: not-allowed;
 }
+.portal-sub.portal-welcome {
+  color: var(--blue);
+  font-weight: 700;
+  font-size: 14.5px;
+}
 .portal-foot {
   display: flex;
   align-items: center;
