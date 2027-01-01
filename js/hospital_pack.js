@@ -706,27 +706,171 @@ function _applyHospitalHierarchy(co, scale = 'standard') {
   return { createdCount, deptCreated, subCreated, totalEmps: co.emps.length, mdName: mdEmp.name, domain: _hospEmailDomain(co) };
 }
 
+function _repairLocalHospitalHierarchy(co) {
+  if (!co || !Array.isArray(co.depts) || !Array.isArray(co.emps)) return false;
+  let changed = false;
+
+  const mdEmp = co.emps.find(e =>
+    e.status !== 'Exited' &&
+    (e.role === 'Upper Authority' || /\b(managing director|m\.?d\.?)\b/i.test(e.des || ''))
+  );
+  const activeDepts = () => co.depts.filter(d => !d.archived);
+
+  // Helper to move all employees & subs from a duplicate legacy dept into a target dept/sub
+  const mergeDeptInto = (srcCodeOrRe, targetFinder, targetSubCode) => {
+    const target = activeDepts().find(targetFinder);
+    if (!target) return;
+    target.subs = Array.isArray(target.subs) ? target.subs : [];
+    const targetSub = target.subs.find(s => String(s.code || '').toUpperCase() === targetSubCode) || target.subs[0] || null;
+    const dupes = activeDepts().filter(d => d.id !== target.id && srcCodeOrRe(d));
+    dupes.forEach(src => {
+      const srcEmps = co.emps.filter(e => e.deptId === src.id);
+      srcEmps.forEach(e => {
+        e.deptId = target.id;
+        if (targetSub && e.id !== target.gmId && e.id !== mdEmp?.id) {
+          e.subDeptId = targetSub.id;
+          if (!e.mgrId || e.mgrId === src.gmId) {
+            e.mgrId = targetSub.leadId || target.gmId || mdEmp?.id || '';
+          }
+        }
+        changed = true;
+      });
+      // Preserve any populated sub-departments from src if they actually have staff
+      (src.subs || []).forEach(sd => {
+        const hasStaff = co.emps.some(e => e.status !== 'Exited' && e.subDeptId === sd.id);
+        if (hasStaff && !target.subs.some(x => x.id === sd.id)) {
+          target.subs.push(sd);
+          changed = true;
+        }
+      });
+      // Remove empty duplicate legacy department
+      co.depts = co.depts.filter(d => d.id !== src.id);
+      changed = true;
+    });
+  };
+
+  // 1. Merge legacy blank "Operations" (OPER) into Administration & Operations (ADM / AOD -> ADM-OP)
+  mergeDeptInto(
+    d => (String(d.code || '').toUpperCase() === 'OPER' || /^operations$/i.test(String(d.name || '').trim())),
+    d => (['ADM', 'AOD'].includes(String(d.code || '').toUpperCase()) || /^administration\b/i.test(String(d.name || '').trim())),
+    'ADM-OP'
+  );
+
+  // 2. Merge legacy "Finance & Accounts" (FINA) into Finance, Billing & Insurance (FIN -> FIN-AC)
+  mergeDeptInto(
+    d => (String(d.code || '').toUpperCase() === 'FINA' || /^finance\s*&\s*accounts$/i.test(String(d.name || '').trim())),
+    d => (String(d.code || '').toUpperCase() === 'FIN' || /finance.*billing/i.test(String(d.name || '').trim())),
+    'FIN-AC'
+  );
+
+  // 3. Remove empty duplicate sub-departments (like 0-staff GAOD "General Administration" when real sub-depts exist)
+  activeDepts().forEach(d => {
+    d.subs = Array.isArray(d.subs) ? d.subs : [];
+    if (d.subs.length > 1) {
+      const before = d.subs.length;
+      d.subs = d.subs.filter(sd => {
+        const hasStaff = co.emps.some(e => e.status !== 'Exited' && e.deptId === d.id && e.subDeptId === sd.id);
+        const isEmptyLegacy = !hasStaff && (/^GAOD$/i.test(sd.code || '') || /^general administration$/i.test(String(sd.name || '').trim()));
+        return !isEmptyLegacy;
+      });
+      if (d.subs.length !== before) changed = true;
+    }
+  });
+
+  // 4. Remove any remaining completely empty orphan departments with 0 staff & 0 sub-departments
+  activeDepts().forEach(d => {
+    const cnt = co.emps.filter(e => e.status !== 'Exited' && e.deptId === d.id).length;
+    if (cnt === 0 && (!d.subs || d.subs.length === 0) && activeDepts().length > 1) {
+      co.depts = co.depts.filter(x => x.id !== d.id);
+      changed = true;
+    }
+  });
+
+  // 5. Ensure every department reports to MD and has a valid active GM; every sub-dept has a valid Lead
+  const rank = e => {
+    if (e.role === 'Upper Authority') return 0;
+    if (e.role === 'General Manager') return 1;
+    if (['HR Admin', 'Finance / Payroll Admin', 'Company Admin'].includes(e.role)) return 2;
+    if (e.role === 'Manager') return 3;
+    return 4;
+  };
+  activeDepts().forEach(d => {
+    if (mdEmp && (!d.reportsToId || !getEmp(co, d.reportsToId))) {
+      d.reportsToId = mdEmp.id;
+      changed = true;
+    }
+    const dEmps = co.emps.filter(e => e.status !== 'Exited' && e.deptId === d.id && e.id !== mdEmp?.id);
+    if ((!d.gmId || !getEmp(co, d.gmId)) && dEmps.length) {
+      const pickGm = dEmps.slice().sort((a, b) => rank(a) - rank(b))[0];
+      d.gmId = pickGm.id;
+      changed = true;
+    }
+    const gmEmp = d.gmId ? getEmp(co, d.gmId) : null;
+    if (gmEmp && mdEmp && gmEmp.id !== mdEmp.id && (!gmEmp.mgrId || !getEmp(co, gmEmp.mgrId))) {
+      gmEmp.mgrId = mdEmp.id;
+      changed = true;
+    }
+    (d.subs || []).forEach(sd => {
+      const sEmps = co.emps.filter(e => e.status !== 'Exited' && e.deptId === d.id && e.subDeptId === sd.id);
+      if ((!sd.leadId || !getEmp(co, sd.leadId)) && sEmps.length) {
+        sd.leadId = sEmps.slice().sort((a, b) => rank(a) - rank(b))[0].id;
+        changed = true;
+      }
+      const leadEmp = sd.leadId ? getEmp(co, sd.leadId) : null;
+      if (leadEmp && gmEmp && leadEmp.id !== gmEmp.id && (!leadEmp.mgrId || !getEmp(co, leadEmp.mgrId))) {
+        leadEmp.mgrId = gmEmp.id;
+        changed = true;
+      }
+      // Make sure staff in sub-dept have a valid reporting manager
+      sEmps.forEach(e => {
+        if (e.id !== mdEmp?.id && e.id !== gmEmp?.id && e.id !== leadEmp?.id && (!e.mgrId || !getEmp(co, e.mgrId))) {
+          e.mgrId = leadEmp?.id || gmEmp?.id || mdEmp?.id || '';
+          changed = true;
+        }
+      });
+    });
+  });
+
+  return changed;
+}
+
 /* Runs automatically once (no UI button) strictly for the existing local Nibedita hospital company */
 function autoLoadLocalHospitalHierarchy(co) {
-  if (!co || co.hospitalHierarchyLoaded) return;
+  if (!co) return;
   const nm = String(co.name || '');
   const dm = String(co.domain || '');
   const isHospitalTarget = /\bnibedita\b/i.test(nm) || /\bnibedita\b/i.test(dm);
   if (!isHospitalTarget) return;
-  if ((co.emps || []).length >= 60) {
+
+  if (!co.hospitalHierarchyLoaded) {
+    if ((co.emps || []).length < 60) {
+      const res = _applyHospitalHierarchy(co, 'standard');
+      if (res && Array.isArray(co.audit)) {
+        co.audit.unshift({
+          id: uid('ca'),
+          t: typeof nowStamp === 'function' ? nowStamp() : todayLocal(),
+          by: 'System',
+          role: 'System',
+          action: 'Organization Hierarchy Ready',
+          detail: `${res.createdCount} staff added across ${res.deptCreated} new dept(s) and ${res.subCreated} new sub-dept(s) under ${res.mdName}`
+        });
+      }
+    }
     co.hospitalHierarchyLoaded = true;
-    return;
   }
-  const res = _applyHospitalHierarchy(co, 'standard');
-  co.hospitalHierarchyLoaded = true;
-  if (res && Array.isArray(co.audit)) {
-    co.audit.unshift({
-      id: uid('ca'),
-      t: typeof nowStamp === 'function' ? nowStamp() : todayLocal(),
-      by: 'System',
-      role: 'System',
-      action: 'Organization Hierarchy Ready',
-      detail: `${res.createdCount} staff added across ${res.deptCreated} new dept(s) and ${res.subCreated} new sub-dept(s) under ${res.mdName}`
-    });
+
+  if ((Number(co.hospitalHierarchyRev) || 0) < 2) {
+    const fixed = _repairLocalHospitalHierarchy(co);
+    co.hospitalHierarchyRev = 2;
+    if (fixed && Array.isArray(co.audit)) {
+      co.audit.unshift({
+        id: uid('ca'),
+        t: typeof nowStamp === 'function' ? nowStamp() : todayLocal(),
+        by: 'System',
+        role: 'System',
+        action: 'Hierarchy Assignments Cleaned',
+        detail: 'Merged empty duplicate departments and verified GM, Lead & reporting assignments'
+      });
+    }
   }
 }

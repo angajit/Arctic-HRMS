@@ -25,27 +25,28 @@ function orgContentHtml(co, canEdit = true) {
   return `
   <div class="card sec">
     <div class="card-hd">
-      <div><h3>Departments (${activeDepts.length})</h3><div class="mu sm-t">Assign a General Manager (GM) per department and specify the Upper Authority the GM reports to.</div></div>
+      <div><h3>Departments (${activeDepts.length})</h3><div class="mu sm-t">Assign a General Manager (GM) per department and specify the Upper Authority the GM reports to. Tap any staff count to inspect employees.</div></div>
       ${canEdit ? `<button class="b pri sm" onclick="openDeptModal('${co.id}')">${ic('plus')} Add Department</button>` : ''}
     </div>
     ${activeDepts.length ? `<div style="display:grid;gap:12px">${activeDepts.map(d => {
       const gm = getEmp(co, d.gmId);
       const upper = getEmp(co, d.reportsToId);
       const dEmps = co.emps.filter(e => e.deptId === d.id && e.status !== 'Exited');
+      const dLbl = `${dEmps.length} employee${dEmps.length === 1 ? '' : 's'}`;
       return `<div class="org-node gm">
         <div class="row sp" style="align-items:flex-start">
           <div>
-            <div class="row" style="gap:8px">
+            <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
               <span class="code-tag">${esc(d.code)}</span>
               <b style="font-size:15.5px">${esc(d.name)}</b>
-              <span class="tag">${dEmps.length} employees</span>
+              <button type="button" class="org-cnt-btn" onclick="openDeptStaffModal('${co.id}','${d.id}')" title="View all employees in ${esc(d.name)}">${dLbl} &rsaquo;</button>
             </div>
-            <div class="row mt8 sm-t" style="gap:16px">
-              <span><b>General Manager:</b> ${gm ? `${esc(gm.name)} <span class="mu">(${esc(gm.code)})</span>` : '<span class="mu">Unassigned</span>'}</span>
-              <span><b>GM Reports To:</b> ${upper ? `${esc(upper.name)} <span class="mu">(${esc(upper.des || upper.role)})</span>` : '<span class="mu">Unassigned</span>'}</span>
+            <div class="row mt8 sm-t" style="gap:14px;flex-wrap:wrap">
+              <span><b>General Manager:</b> ${gm ? `<button type="button" class="org-link-btn" onclick="openEmpProfileModal('${co.id}','${gm.id}')">${esc(gm.name)}</button> <span class="mu">(${esc(gm.code)})</span>` : '<span class="mu">Unassigned</span>'}</span>
+              <span><b>GM Reports To:</b> ${upper ? `<button type="button" class="org-link-btn" onclick="openEmpProfileModal('${co.id}','${upper.id}')">${esc(upper.name)}</button> <span class="mu">(${esc(upper.des || upper.role)})</span>` : '<span class="mu">Unassigned</span>'}</span>
             </div>
           </div>
-          ${canEdit ? `<div class="row">
+          ${canEdit ? `<div class="row" style="gap:6px;flex-wrap:wrap">
             <button class="b g sm" onclick="openSubDeptModal('${co.id}','${d.id}')">${ic('plus')} Sub-Dept</button>
             <button class="b g sm" onclick="openDeptModal('${co.id}','${d.id}')">${ic('edit')} Edit / Assign GM</button>
             <button class="b bad-g sm" onclick="archiveDept('${co.id}','${d.id}')">Archive</button>
@@ -55,14 +56,14 @@ function orgContentHtml(co, canEdit = true) {
           const lead = getEmp(co, sd.leadId);
           const sdCnt = dEmps.filter(e => e.subDeptId === sd.id).length;
           return `<div class="org-node sub">
-            <div class="row sp">
-              <div>
+            <div class="row sp" style="flex-wrap:wrap;gap:8px;align-items:center">
+              <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
                 <span class="code-tag" style="background:var(--ok-soft);color:var(--ok)">${esc(sd.code)}</span>
                 <b>${esc(sd.name)}</b>
-                <span class="tag">${sdCnt} staff</span>
-                <span class="mu sm-t" style="margin-left:8px">Lead: ${lead ? esc(lead.name) : 'Unassigned'}</span>
+                <button type="button" class="org-cnt-btn" onclick="openDeptStaffModal('${co.id}','${d.id}','${sd.id}')" title="View staff in ${esc(sd.name)}">${sdCnt} staff &rsaquo;</button>
+                <span class="mu sm-t">Lead: ${lead ? `<button type="button" class="org-link-btn" onclick="openEmpProfileModal('${co.id}','${lead.id}')">${esc(lead.name)}</button>` : 'Unassigned'}</span>
               </div>
-              ${canEdit ? `<div class="row">
+              ${canEdit ? `<div class="row" style="gap:6px">
                 <button class="b g sm" onclick="openSubDeptModal('${co.id}','${d.id}','${sd.id}')">Edit</button>
                 <button class="b bad-g sm" onclick="deleteSubDept('${co.id}','${d.id}','${sd.id}')">${ic('trash')}</button>
               </div>` : ''}
@@ -89,31 +90,41 @@ function orgTreeHtml(co) {
     const gm = getEmp(co, d.gmId);
     const emps = co.emps.filter(e => e.deptId === d.id && e.status !== 'Exited');
     return `<div class="org-node gm">
-      <div class="row sp">
+      <div class="row sp" style="flex-wrap:wrap;gap:6px">
         <div>
-          <span class="code-tag">${esc(d.code)}</span> <b>${esc(d.name)}</b>
-          <span class="tag">${emps.length} staff</span>
-          <div class="mu sm-t mt8">GM: <b>${gm ? `${esc(gm.name)} (${esc(gm.des || 'GM')})` : 'Unassigned'}</b></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+            <span class="code-tag">${esc(d.code)}</span> <b>${esc(d.name)}</b>
+            <button type="button" class="org-cnt-btn" onclick="openDeptStaffModal('${co.id}','${d.id}')">${emps.length} staff &rsaquo;</button>
+          </div>
+          <div class="mu sm-t mt8">GM: <b>${gm ? `<button type="button" class="org-link-btn" onclick="openEmpProfileModal('${co.id}','${gm.id}')">${esc(gm.name)}</button> (${esc(gm.des || 'GM')})` : 'Unassigned'}</b></div>
         </div>
       </div>
       ${d.subs.length ? `<div class="org-children">${d.subs.map(sd => {
         const lead = getEmp(co, sd.leadId);
         const sEmps = emps.filter(e => e.subDeptId === sd.id);
         return `<div class="org-node sub">
-          <div class="row sp"><div><span class="code-tag" style="background:var(--ok-soft);color:var(--ok)">${esc(sd.code)}</span> <b>${esc(sd.name)}</b> <span class="mu sm-t">· Lead: ${lead ? esc(lead.name) : 'Unassigned'}</span></div><span class="tag">${sEmps.length} staff</span></div>
-          ${sEmps.length ? `<div class="row mt8" style="gap:6px">${sEmps.slice(0, 12).map(e => `<span class="tag">${esc(e.name)} <span class="mu">(${esc(e.des)})</span></span>`).join('')}${sEmps.length > 12 ? `<span class="tag">+${sEmps.length - 12} more</span>` : ''}</div>` : ''}
+          <div class="row sp" style="flex-wrap:wrap;gap:6px">
+            <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+              <span class="code-tag" style="background:var(--ok-soft);color:var(--ok)">${esc(sd.code)}</span>
+              <b>${esc(sd.name)}</b>
+              <span class="mu sm-t">&middot; Lead: ${lead ? `<button type="button" class="org-link-btn" onclick="openEmpProfileModal('${co.id}','${lead.id}')">${esc(lead.name)}</button>` : 'Unassigned'}</span>
+            </div>
+            <button type="button" class="org-cnt-btn" onclick="openDeptStaffModal('${co.id}','${d.id}','${sd.id}')">${sEmps.length} staff &rsaquo;</button>
+          </div>
+          ${sEmps.length ? `<div class="row mt8" style="gap:6px;flex-wrap:wrap">${sEmps.slice(0, 12).map(e => `<button type="button" class="tag org-emp-chip" onclick="openEmpProfileModal('${co.id}','${e.id}')">${esc(e.name)} <span class="mu">(${esc(e.des)})</span></button>`).join('')}${sEmps.length > 12 ? `<button type="button" class="org-cnt-btn" onclick="openDeptStaffModal('${co.id}','${d.id}','${sd.id}')">+${sEmps.length - 12} more &rsaquo;</button>` : ''}</div>` : ''}
         </div>`;
       }).join('')}</div>` : ''}
     </div>`;
   };
 
-  let html = `<div class="card"><div class="card-hd"><div><h3>Organization Hierarchy Tree</h3><div class="mu sm-t">Upper Authority &rarr; Department General Manager (GM) &rarr; Sub-Department Leads &rarr; Employees</div></div></div><div class="org-tree">`;
+  let html = `<div class="card"><div class="card-hd"><div><h3>Organization Hierarchy Tree</h3><div class="mu sm-t">Upper Authority &rarr; Department General Manager (GM) &rarr; Sub-Department Leads &rarr; Employees. Click any staff count or name to view details.</div></div></div><div class="org-tree">`;
   uniqueUppers.forEach(u => {
     const uDepts = activeDepts.filter(d => d.reportsToId === u.id);
     uDepts.forEach(d => assignedDeptIds.add(d.id));
+    const uVer = typeof effectiveVerifiedTier === 'function' ? effectiveVerifiedTier(co, u) : '';
     html += `<div class="org-node upper">
-      <div class="row sp">
-        <span class="nm">${av(u.name, '#4F46E5')}<div><b>${esc(u.name)}</b> <span class="code-tag">${esc(u.code)}</span><div class="mu sm-t">${esc(u.des)} · <span class="tag">Upper Authority (Above GM)</span></div></div></span>
+      <div class="row sp" style="flex-wrap:wrap;gap:8px">
+        <span class="nm">${av(u.name, '#4F46E5', u.photo)}<div><span class="name-ver"><b><button type="button" class="org-link-btn" onclick="openEmpProfileModal('${co.id}','${u.id}')">${esc(u.name)}</button></b>${typeof verifiedBadge === 'function' ? verifiedBadge(uVer) : ''}</span> <span class="code-tag">${esc(u.code)}</span><div class="mu sm-t">${esc(u.des)} · <span class="tag">Upper Authority (Above GM)</span></div></div></span>
         <span class="tag">${uDepts.length} dept${uDepts.length === 1 ? '' : 's'} reporting</span>
       </div>
       ${uDepts.length ? `<div class="org-children">${uDepts.map(deptCard).join('')}</div>` : `<div class="mu sm-t mt8">No departments assigned to report here yet.</div>`}
@@ -129,6 +140,96 @@ function orgTreeHtml(co) {
   }
   html += `</div></div>`;
   return html;
+}
+
+function openDeptStaffModal(coId, deptId, subId = null) {
+  const co = getCo(coId);
+  const d = getDept(co, deptId);
+  if (!co || !d) return;
+  const sd = subId ? (d.subs || []).find(x => x.id === subId) : null;
+  const gm = getEmp(co, d.gmId);
+  const lead = sd?.leadId ? getEmp(co, sd.leadId) : null;
+  const list = (co.emps || []).filter(e =>
+    e.status !== 'Exited' &&
+    e.deptId === d.id &&
+    (!sd || e.subDeptId === sd.id)
+  );
+  // Sort: GM first, Sub-dept Lead next, Managers next, then alphabetical
+  const rank = e => {
+    if (gm && e.id === gm.id) return 0;
+    if (lead && e.id === lead.id) return 1;
+    if (e.role === 'Upper Authority') return 0;
+    if (e.role === 'General Manager') return 2;
+    if (['Manager', 'HR Admin', 'Finance / Payroll Admin'].includes(e.role)) return 3;
+    return 4;
+  };
+  list.sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || '')));
+
+  const title = sd ? `${sd.name}` : d.name;
+  const code = sd ? `${d.code} / ${sd.code}` : d.code;
+  const metaLine = sd
+    ? `Department: <b>${esc(d.name)}</b> &middot; Lead: <b>${lead ? esc(lead.name) : 'Unassigned'}</b>`
+    : `GM: <b>${gm ? esc(gm.name) : 'Unassigned'}</b> &middot; ${d.subs.length} sub-dept${d.subs.length === 1 ? '' : 's'}`;
+
+  const renderRows = q => {
+    const ql = String(q || '').trim().toLowerCase();
+    const filtered = ql ? list.filter(e => {
+      const sh = getShift(co, e.shiftId);
+      const mgr = getEmp(co, e.mgrId);
+      return `${e.name} ${e.code} ${e.des || ''} ${e.role || ''} ${e.email || ''} ${e.phone || ''} ${sh?.code || ''} ${mgr?.name || ''}`.toLowerCase().includes(ql);
+    }) : list;
+    if (!filtered.length) {
+      return `<div class="empty" style="padding:28px 12px"><b>No employees found</b><p>${list.length ? 'Try a different search keyword.' : 'No active employees are assigned here yet.'}</p></div>`;
+    }
+    return filtered.map(e => {
+      const mgr = getEmp(co, e.mgrId);
+      const sh = getShift(co, e.shiftId);
+      const isGm = gm && e.id === gm.id;
+      const isLead = lead && e.id === lead.id;
+      const vTier = typeof effectiveVerifiedTier === 'function' ? effectiveVerifiedTier(co, e) : '';
+      const subName = !sd && e.subDeptId ? ((d.subs || []).find(x => x.id === e.subDeptId)?.name || '') : '';
+      return `<div class="org-staff-row" onclick="closeM();openEmpProfileModal('${co.id}','${e.id}')">
+        <div class="org-staff-l">
+          ${av(e.name, null, e.photo)}
+          <div style="min-width:0;flex:1">
+            <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+              <span class="name-ver"><b>${esc(e.name)}</b>${typeof verifiedBadge === 'function' ? verifiedBadge(vTier) : ''}</span>
+              <span class="code-tag">${esc(e.code)}</span>
+              ${isGm ? '<span class="pill ok">GM</span>' : isLead ? '<span class="pill info">Lead</span>' : ''}
+              <span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span>
+            </div>
+            <div class="sm-t" style="color:var(--tx-2);margin-top:2px">${esc(e.des || e.role)} &middot; <span class="mu">${esc(e.role)}</span>${subName ? ` &middot; <span class="mu">${esc(subName)}</span>` : ''}</div>
+            <div class="xs-t mu" style="margin-top:2px">
+              ${sh ? `Shift: <b>${esc(sh.code)}</b> &middot; ` : ''}Reports to: <b>${mgr ? esc(mgr.name) : '—'}</b>
+              ${e.phone ? ` &middot; ${esc(e.phone)}` : ''}
+            </div>
+            ${e.email ? `<div class="xs-t mu">${esc(e.email)}</div>` : ''}
+          </div>
+        </div>
+        <button type="button" class="b g sm" style="flex-shrink:0" onclick="event.stopPropagation();closeM();openEmpProfileModal('${co.id}','${e.id}')">Details &rsaquo;</button>
+      </div>`;
+    }).join('');
+  };
+
+  const m = modal(`<div class="mhd">
+    <div>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="code-tag">${esc(code)}</span><h3 style="margin:0">${esc(title)}</h3><span class="tag">${list.length} employee${list.length === 1 ? '' : 's'}</span></div>
+      <div class="mu sm-t" style="margin-top:4px">${metaLine}</div>
+    </div>
+    <button class="mclose" onclick="closeM()">${ic('close')}</button>
+  </div>
+  ${list.length > 4 ? `<div class="mb12"><input id="org_st_q" placeholder="Search name, ID, designation, shift, phone, email..." style="width:100%"></div>` : ''}
+  <div class="org-staff-list" id="org_st_list">${renderRows('')}</div>
+  <div class="mft" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <button type="button" class="b g sm" onclick="closeM();empDeptFilter='${d.id}';empRoleFilter='All';empStatusFilter='Active';go('emp')">${ic('emp')} Open in Directory</button>
+    <button type="button" class="b pri sm" onclick="closeM()">Close</button>
+  </div>`, 'lg');
+
+  const qInp = m.querySelector('#org_st_q');
+  const listEl = m.querySelector('#org_st_list');
+  if (qInp && listEl) {
+    qInp.addEventListener('input', () => { listEl.innerHTML = renderRows(qInp.value); });
+  }
 }
 
 function openDeptModal(coId, deptId = null) {

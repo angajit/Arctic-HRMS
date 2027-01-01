@@ -4532,6 +4532,72 @@ table th {
 }
 .vb-legend { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 
+/* Clickable Organization Chart Staff Counts & Detail Modal */
+.org-cnt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--bd-strong);
+  background: var(--blue-soft);
+  color: var(--blue);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.org-cnt-btn:hover {
+  background: var(--blue);
+  color: #FFFFFF;
+  border-color: var(--blue);
+}
+.org-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.org-link-btn:hover { color: var(--blue); text-decoration: underline; }
+.org-emp-chip {
+  cursor: pointer;
+  border: 1px solid var(--bd);
+  background: var(--card);
+  transition: border-color .14s, background .14s;
+}
+.org-emp-chip:hover { border-color: var(--blue); background: var(--blue-soft); }
+.org-staff-list {
+  display: grid;
+  gap: 8px;
+  max-height: 56dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.org-staff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color .14s, background .14s;
+}
+.org-staff-row:hover { border-color: var(--blue); background: var(--blue-soft); }
+.org-staff-l { display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1; }
+@media (max-width: 520px) {
+  .org-staff-row { flex-direction: column; align-items: stretch; }
+  .org-staff-row > button { align-self: flex-end; }
+}
+
 /* Print */
 @media print {
   @page { size: A4; margin: 0; }
