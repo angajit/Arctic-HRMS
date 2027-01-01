@@ -275,7 +275,7 @@ function dash() {
   const modItems = ALL_MODULES.filter(m => canModule(m.key, co));
   const launcherHtml = `<div class="card sec">
     <div class="card-hd"><h3>Workspace Modules</h3><span class="xs-t mu">${modItems.length} enabled</span></div>
-    <div class="mod-launch-grid">${modItems.map(m => `<button type="button" class="mod-ltile" onclick="go('${m.key}')"><span class="mod-lic">${ic(m.icon, 'i lg')}</span><span class="mod-llbl">${esc(m.label)}</span></button>`).join('')}</div>
+    <div class="mod-launch-grid">${modItems.map(m => `<button type="button" class="mod-ltile" data-mod="${m.key}" onclick="go('${m.key}')"><span class="mod-lic">${ic(m.icon, 'i lg')}</span><span class="mod-llbl">${esc(m.label)}</span></button>`).join('')}</div>
   </div>`;
 
   // Employee reference-inspired summary: Quick-Action icon strip, Today's Attendance timeline & Leave Balance rings
@@ -358,7 +358,7 @@ function dash() {
   ${empRefHtml}
   ${pendingFrameHtml}
   ${matrixHtml}
-  <div class="grid">${kpis.map(k => `<button class="kpi-tile" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
+  <div class="grid">${kpis.map(k => `<button class="kpi-tile" data-kcls="${esc(k.cls || 'blue')}" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
   ${launcherHtml}
   <div class="${deptBlock ? 'grid-2' : ''} sec">${deptBlock}${annBlock}</div>
   ${qa.length && !isPureEmp ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
@@ -624,7 +624,7 @@ function openNavPopup() {
   const co = curCo();
   const items = inSA ? SA_NAV : ALL_MODULES.filter(m => canModule(m.key, co));
   modal(`<div class="mhd"><div><h3>${inSA ? 'Super Admin Menu' : esc(co?.name || 'Menu')}</h3><div class="mu sm-t">${esc(currentActorName())} · ${esc(currentRoleLabel())}</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
-    <div class="pop-grid">${items.map(it => `<button class="pop-tile" onclick="go('${it.key}')">${ic(it.icon)}<span>${esc(it.label)}</span></button>`).join('')}</div>
+    <div class="pop-grid">${items.map(it => `<button class="pop-tile" data-mod="${it.key}" onclick="go('${it.key}')">${ic(it.icon)}<span>${esc(it.label)}</span></button>`).join('')}</div>
     <div class="mft" style="justify-content:space-between">
       ${isViewingCo() ? `<button class="b sa sm" onclick="exitCompanyWorkspace()">&larr; Super Admin Console</button>` : '<span></span>'}
       <div class="row"><button class="b g sm" onclick="closeM();changePwModal(false)">${ic('key')} Password</button><button class="b bad-g sm" onclick="logout()">${ic('out')} Sign Out</button></div>
@@ -636,7 +636,7 @@ function renderNavGroups(items, activeKey, badgeMap = {}) {
   items.forEach(it => { (groups[it.grp] = groups[it.grp] || []).push(it); });
   return Object.entries(groups).map(([grp, arr]) =>
     `<div class="nav-grp">${esc(grp)}</div>` +
-    arr.map(it => `<button class="${activeKey === it.key ? 'on' : ''}" onclick="go('${it.key}')"><span class="nl">${ic(it.icon)}<span>${esc(it.label)}</span></span>${badgeMap[it.key] ? `<span class="nbadge">${badgeMap[it.key]}</span>` : ''}</button>`).join('')
+    arr.map(it => `<button data-mod="${it.key}" class="${activeKey === it.key ? 'on' : ''}" onclick="go('${it.key}')"><span class="nl">${ic(it.icon)}<span>${esc(it.label)}</span></span>${badgeMap[it.key] ? `<span class="nbadge">${badgeMap[it.key]}</span>` : ''}</button>`).join('')
   ).join('');
 }
 
