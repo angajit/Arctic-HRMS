@@ -467,7 +467,7 @@ function _feedAuthorSubtitle(co, p) {
   const des = (rec?.des || p.authorDes || role || '').trim();
   const isEmpRec = rec && 'code' in rec;
   const dept = (isEmpRec ? empDeptName(co, rec) : (p.authorDept || '')).trim();
-  if (_isMdText(des, role) || _isMdText(p.authorDes, p.authorRole)) return 'MD';
+  if (_isMdText(des, role) || _isMdText(p.authorDes, p.authorRole)) return 'Managing Director';
   const cleanDept = dept && !['—', '-', 'Management'].includes(dept) ? dept : (dept === 'Management' && !des ? dept : '');
   if (des && cleanDept && cleanDept.toLowerCase() !== des.toLowerCase()) return `${des}, ${cleanDept}`;
   return des || cleanDept || role || 'Team';

@@ -4456,6 +4456,31 @@ table th {
 .ig-cmt .ver-badge { width: 13px; height: 13px; margin-left: 2px; vertical-align: -2px; }
 .prof-meta b { display: inline-flex; align-items: center; gap: 2px; }
 .prof-meta .ver-badge { width: 13px; height: 13px; }
+.vb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.vb-pill.gold { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; }
+.vb-pill.blue { background: #E0F2FE; color: #0369A1; border: 1px solid #38BDF8; }
+[data-theme="dark"] .vb-pill.gold { background: rgba(245, 158, 11, .18); color: #FCD34D; border-color: rgba(245, 158, 11, .45); }
+[data-theme="dark"] .vb-pill.blue { background: rgba(29, 155, 240, .18); color: #7DD3FC; border-color: rgba(29, 155, 240, .45); }
+.vb-sel {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid var(--bd-strong);
+  background: var(--card);
+  color: var(--tx);
+  cursor: pointer;
+}
+.vb-legend { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 
 /* Print */
 @media print {

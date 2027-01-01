@@ -282,7 +282,11 @@ function openEmpProfileModal(coId, empId) {
         ${(canPhoto || canVer) ? `<div class="row mt8" style="gap:6px;flex-wrap:wrap">
           ${canPhoto ? `<label class="b g sm pf-photo-btn">${ic('image', 'i sm')} ${e.photo ? 'Change Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadProfilePhoto('${co.id}','emp','${e.id}',this,'profile')"></label>` : ''}
           ${canPhoto && e.photo ? `<button type="button" class="b bad-g sm" onclick="removeProfilePhoto('${co.id}','emp','${e.id}','profile')">${ic('trash', 'i sm')} Remove</button>` : ''}
-          ${canVer ? `<button type="button" class="b ${e.verified ? 'g' : 'pri'} sm pf-ver-btn" onclick="toggleProfileVerified('${co.id}','emp','${e.id}','profile')">${verifiedBadge(true, 'inline-ic')} ${e.verified ? 'Remove Verified Badge' : 'Verify (Blue Badge)'}</button>` : ''}
+          ${canVer ? `<select class="vb-sel" aria-label="Verification Badge" onchange="setProfileVerified('${co.id}','emp','${e.id}',this.value,'profile')">
+            <option value="" ${!verifiedTier(e.verified) ? 'selected' : ''}>No Badge</option>
+            <option value="blue" ${verifiedTier(e.verified) === 'blue' ? 'selected' : ''}>Blue Tick</option>
+            <option value="gold" ${verifiedTier(e.verified) === 'gold' ? 'selected' : ''}>Gold Tick</option>
+          </select>` : ''}
         </div>` : ''}
       </div>
     </div>
@@ -397,7 +401,7 @@ function usersAccessHtml(co, canEdit = true) {
         <td><span class="tag">${esc(u.role)}</span></td>
         <td class="sm-t">${u.scope === 'company' ? 'Entire Company' : u.scope === 'dept' ? `Dept: ${esc(getDept(co, u.deptId)?.name || '—')}` : u.scope === 'subdept' ? 'Sub-Dept' : `${(u.empIds || []).length} selected`}</td>
         <td><span class="pill ${u.banned ? 'Banned' : 'Active'}">${u.banned ? 'Suspended' : 'Active'}</span></td>
-        <td class="n">${canEdit ? `${canVer ? `<button class="b g sm" onclick="toggleProfileVerified('${co.id}','user','${u.id}')">${u.verified ? 'Unverify' : 'Verify'}</button> ` : ''}<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
+        <td class="n">${canEdit ? `${canVer ? `<select class="vb-sel" aria-label="Badge" onchange="setProfileVerified('${co.id}','user','${u.id}',this.value)"><option value="" ${!verifiedTier(u.verified) ? 'selected' : ''}>No Badge</option><option value="blue" ${verifiedTier(u.verified) === 'blue' ? 'selected' : ''}>Blue</option><option value="gold" ${verifiedTier(u.verified) === 'gold' ? 'selected' : ''}>Gold</option></select> ` : ''}<button class="b g sm" onclick="openCoUserModal('${co.id}','${u.id}')">Edit &amp; Access</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'user','${u.id}')">Reset Password</button> <button class="b bad-g sm" onclick="toggleBan(getCo('${co.id}'),'user','${u.id}')">${u.banned ? 'Restore Access' : 'Suspend Access'}</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No company admin/departmental users yet.</td></tr>'}</tbody>
     </table></div>
   </div>
@@ -411,7 +415,7 @@ function usersAccessHtml(co, canEdit = true) {
         <td>${esc(empDeptName(co, e))}</td>
         <td>${canEdit ? `<select onchange="changeEmpRole('${co.id}','${e.id}',this.value)">${ROLES.map(r => `<option ${e.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : esc(e.role)}</td>
         <td><span class="pill ${e.banned ? 'Banned' : e.status}">${e.banned ? 'Suspended' : esc(e.status)}</span></td>
-        <td class="n">${canEdit ? `${canVer ? `<button class="b g sm" onclick="toggleProfileVerified('${co.id}','emp','${e.id}')">${e.verified ? 'Unverify' : 'Verify'}</button> ` : ''}<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
+        <td class="n">${canEdit ? `${canVer ? `<select class="vb-sel" aria-label="Badge" onchange="setProfileVerified('${co.id}','emp','${e.id}',this.value)"><option value="" ${!verifiedTier(e.verified) ? 'selected' : ''}>No Badge</option><option value="blue" ${verifiedTier(e.verified) === 'blue' ? 'selected' : ''}>Blue</option><option value="gold" ${verifiedTier(e.verified) === 'gold' ? 'selected' : ''}>Gold</option></select> ` : ''}<button class="b g sm" onclick="openUserOverrideModal('${co.id}','emp','${e.id}')">Access &amp; Perms</button> <button class="b g sm" onclick="resetAccountPwModal(getCo('${co.id}'),'emp','${e.id}')">Reset Password</button>` : ''}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="mu">No employees yet.</td></tr>'}</tbody>
     </table></div>
   </div>`;
@@ -434,7 +438,11 @@ function openCoUserModal(coId, userId = null) {
       <div class="row" style="gap:6px;flex-wrap:wrap">
         ${canPhoto ? `<label class="b g sm pf-photo-btn">${ic('image', 'i sm')} ${u.photo ? 'Change Photo' : 'Upload Photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadProfilePhoto('${co.id}','user','${u.id}',this,'user')"></label>` : ''}
         ${canPhoto && u.photo ? `<button type="button" class="b bad-g sm" onclick="removeProfilePhoto('${co.id}','user','${u.id}','user')">${ic('trash', 'i sm')} Remove</button>` : ''}
-        ${canVer ? `<button type="button" class="b ${u.verified ? 'g' : 'pri'} sm pf-ver-btn" onclick="toggleProfileVerified('${co.id}','user','${u.id}','user')">${verifiedBadge(true, 'inline-ic')} ${u.verified ? 'Remove Verified Badge' : 'Verify (Blue Badge)'}</button>` : ''}
+        ${canVer ? `<select class="vb-sel" aria-label="Verification Badge" onchange="setProfileVerified('${co.id}','user','${u.id}',this.value,'user')">
+          <option value="" ${!verifiedTier(u.verified) ? 'selected' : ''}>No Badge</option>
+          <option value="blue" ${verifiedTier(u.verified) === 'blue' ? 'selected' : ''}>Blue Tick</option>
+          <option value="gold" ${verifiedTier(u.verified) === 'gold' ? 'selected' : ''}>Gold Tick</option>
+        </select>` : ''}
       </div>
     </div>` : ''}
     <div class="fg">
@@ -850,7 +858,8 @@ function companySettingsFormHtml(co, canEdit = false) {
     </div>
     ${canEdit ? `<label class="perm-item mt12"><input type="checkbox" id="cs_fpw" ${co.settings.forcePwChange ? 'checked' : ''}><span>Force password change on first login for newly created accounts</span></label>` : ''}
   </div>
-  ${typeof feedAdminSettingsHtml === 'function' ? feedAdminSettingsHtml(co) : ''}`;
+  ${typeof feedAdminSettingsHtml === 'function' ? feedAdminSettingsHtml(co) : ''}
+  ${typeof verifiedBadgeAdminSettingsHtml === 'function' ? verifiedBadgeAdminSettingsHtml(co) : ''}`;
 }
 
 function uploadCoLogo(coId, inp) {
