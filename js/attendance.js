@@ -155,6 +155,7 @@ function getAttMode(co = curCo()) {
 function punchModal() {
   const co = curCo(), me = curEmp();
   if (!co || !me) { toast('Manual punch in/out is for employee accounts', 'err'); return; }
+  if (typeof checkRestriction === 'function' && checkRestriction(me, 'manualPunch', 'Manual punch')) return;
   const modeCfg = getAttMode(co);
   if (modeCfg === 'biometric_only') {
     toast('Attendance is recorded via office biometric device only. Use Request In/Out for missed punches.', 'warn');
@@ -1013,6 +1014,7 @@ function openBulkAttModal() {
 function openRegModal(presetDate = todayLocal()) {
   const co = curCo(), me = curEmp();
   if (!me) return;
+  if (typeof checkRestriction === 'function' && checkRestriction(me, 'regularization', 'Attendance regularization')) return;
   const m = modal(`<div class="mhd"><h3>Request Attendance Regularization</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
       <label class="lb">Date *<input id="rg_d" type="date" value="${esc(presetDate)}" max="${todayLocal()}"></label>

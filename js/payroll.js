@@ -809,6 +809,8 @@ let _psOpts = { showLogo: true, showWm: true, showCtc: true, showLeave: true, sh
 
 function openPayslip(coId, empId, ym, zoom = 'fit') {
   const co = getCo(coId); const e = getEmp(co, empId); if (!co || !e) return;
+  const me = curEmp();
+  if (me && me.id === e.id && !canPerm('viewSal', co) && !isSA() && typeof checkRestriction === 'function' && checkRestriction(me, 'viewPayslip', 'Payslip access')) return;
   flashTopLoader(200);
   const c = calcEmployeePayroll(co, e, ym);
   const run = co.payrollRuns?.[ym];

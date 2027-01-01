@@ -275,18 +275,89 @@ function dash() {
     <div class="mod-launch-grid">${modItems.map(m => `<button type="button" class="mod-ltile" onclick="go('${m.key}')"><span class="mod-lic">${ic(m.icon, 'i lg')}</span><span class="mod-llbl">${esc(m.label)}</span></button>`).join('')}</div>
   </div>`;
 
+  // Employee reference-inspired summary: Quick-Action icon strip, Today's Attendance timeline & Leave Balance rings
+  let empRefHtml = '';
+  if (me && me.role === 'Employee') {
+    const rec = co.att[`${me.id}|${today}`] || {};
+    const sh = typeof empShiftForDate === 'function' ? empShiftForDate(co, me, today) : null;
+    const toMins = t => {
+      if (!t || !t.includes(':')) return null;
+      const [h, mn] = t.split(':').map(Number);
+      return Number.isFinite(h) && Number.isFinite(mn) ? h * 60 + mn : null;
+    };
+    const mIn = toMins(rec.in), mOut = toMins(rec.out);
+    let durStr = '—';
+    if (mIn !== null && mOut !== null) {
+      let diff = mOut - mIn;
+      if (diff < 0) diff += 1440;
+      durStr = `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m`;
+    }
+    const todaySt = rec.status || attStatusFor(co, me, today);
+    const stText = rec.in ? (rec.out ? 'Completed' : (todaySt === 'LATE' || rec.late ? 'Late' : 'Checked In')) : (['WO', 'HOL', 'L'].includes(todaySt) ? (todaySt === 'WO' ? 'Week Off' : todaySt === 'HOL' ? 'Holiday' : 'On Leave') : 'Not Checked In');
+    const stCls = rec.in ? (rec.late ? 'warn' : 'ok') : (['WO', 'HOL', 'L'].includes(todaySt) ? 'info' : 'mu');
+    const am = typeof getAttMode === 'function' ? getAttMode(co) : 'biometric_with_manual';
+    const canPunch = am !== 'biometric_only';
+    const qStrip = [
+      ...(canPunch ? [{ ic: 'att', lbl: rec.in && !rec.out ? 'Clock Out' : 'Punch', fn: 'punchModal()', cls: 'blue' }] : []),
+      { ic: 'lv', lbl: 'Leave', fn: 'openApplyLeaveModal()', cls: 'ok' },
+      ...(canModule('loans', co) ? [{ ic: 'loan', lbl: 'Loans', fn: "go('loans')", cls: 'warn' }] : [{ ic: 'exp', lbl: 'Expenses', fn: 'openNewExpenseModal()', cls: 'warn' }]),
+      { ic: 'doc', lbl: 'Payslip', fn: `openPayslip('${co.id}','${me.id}','${ym}')`, cls: 'purple' },
+      ...(canModule('desk', co) ? [{ ic: 'megaphone', lbl: 'Notices', fn: "go('desk')", cls: 'info' }] : [])
+    ];
+    const ringColors = ['#2563EB', '#059669', '#D97706', '#7C3AED'];
+    const ringPols = co.leavePolicies.filter(p => p.code !== 'LOP' && p.active !== false).slice(0, 4);
+    const ringsHtml = ringPols.map((p, idx) => {
+      const b = getLeaveBalanceObj(co, me.id, p.code);
+      const total = Math.max(1, (Number(b.open) || 0) + (Number(b.acc) || 0) + (Number(b.adj) || 0), Number(b.available) || 0);
+      const pct = Math.max(0, Math.min(100, Math.round((Number(b.available) || 0) / total * 100)));
+      const r = 21, circ = (2 * Math.PI * r).toFixed(1), off = (circ * (1 - pct / 100)).toFixed(1);
+      const col = ringColors[idx % ringColors.length];
+      return `<button type="button" class="lv-ring-tile" onclick="openMatrixDetailModal('emp_leave:${esc(p.code)}')">
+        <div class="lv-ring-svg"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--bg-soft)" stroke-width="4.5"/><circle cx="26" cy="26" r="${r}" fill="none" stroke="${col}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}" transform="rotate(-90 26 26)"/></svg><span>${b.available}</span></div>
+        <div class="lv-ring-lbl">${esc(p.name.split(' ')[0])}</div>
+      </button>`;
+    }).join('');
+    empRefHtml = `<div class="qstrip sec">${qStrip.map(q => `<button type="button" class="qstrip-item" onclick="${q.fn}"><span class="qstrip-ic ${q.cls}">${ic(q.ic)}</span><span>${esc(q.lbl)}</span></button>`).join('')}</div>
+    <div class="grid-2 sec">
+      <div class="card today-att-card">
+        <div class="card-hd" style="margin-bottom:10px">
+          <div><h3 style="margin:0">Today's Attendance</h3><div class="mu xs-t">${sh ? `${esc(sh.name)} (${esc(sh.start)}–${esc(sh.end)})` : dateLabel(today)}</div></div>
+          <span class="pill ${stCls}">${esc(stText)}</span>
+        </div>
+        <div class="att-pair">
+          <div class="att-slot"><span class="att-slot-lbl">Check In</span><b class="mono">${esc(rec.in || '--:--')}</b></div>
+          <div class="att-slot"><span class="att-slot-lbl">Check Out</span><b class="mono">${esc(rec.out || '--:--')}</b></div>
+          <div class="att-slot"><span class="att-slot-lbl">Total Hrs</span><b class="mono">${esc(durStr)}</b></div>
+        </div>
+        ${canPunch ? `<div class="row mt12" style="gap:8px"><button type="button" class="b ${rec.in && !rec.out ? 'ok' : 'pri'} sm" style="flex:1" onclick="punchModal()">${ic('clock')} ${rec.in ? (rec.out ? 'View Punch' : 'Clock Out') : 'Clock In'}</button><button type="button" class="b g sm" onclick="openRegModal('${today}')">Regularize</button></div>` : `<div class="row mt12"><button type="button" class="b g sm" style="flex:1" onclick="openRegModal('${today}')">Request Regularization</button></div>`}
+      </div>
+      <div class="card">
+        <div class="card-hd" style="margin-bottom:10px">
+          <div><h3 style="margin:0">Leave Summary</h3><div class="mu xs-t">Available days by category</div></div>
+          <button type="button" class="b g sm" onclick="go('lv')">All &rarr;</button>
+        </div>
+        <div class="lv-rings-grid">${ringsHtml || '<div class="mu sm-t">No leave policies active.</div>'}</div>
+      </div>
+    </div>`;
+  }
+
+  const canSendAlert = typeof canManageAlertsAndRestrictions === 'function' && canManageAlertsAndRestrictions(co);
   const firstName = currentActorName().split(' ')[0];
   return `<div class="top">
     <div><h2>${greetWord()}, ${esc(firstName)}</h2><div class="sub">${esc(co.name)} &middot; ${dateLabel(today)}</div></div>
-    <div class="row"><span class="tag">${esc(currentRoleLabel())}</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      ${canSendAlert ? `<button type="button" class="b g sm" onclick="openManageAlertModal('${co.id}')">${ic('megaphone')} Send Notice</button>` : ''}
+      <span class="tag">${esc(currentRoleLabel())}</span>
+    </div>
   </div>
   ${alertsHtml}
+  ${empRefHtml}
   ${pendingFrameHtml}
   ${matrixHtml}
   <div class="grid">${kpis.map(k => `<button class="kpi-tile" onclick="go('${k.go}')"><div class="kh"><span class="klbl">${k.lbl}</span><span class="kic ${k.cls}">${ic(k.ic)}</span></div><div class="kval">${k.val}</div><div class="ksub">${k.sub}</div></button>`).join('')}</div>
   ${launcherHtml}
   <div class="${deptBlock ? 'grid-2' : ''} sec">${deptBlock}${annBlock}</div>
-  ${qa.length ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
+  ${qa.length && !isPureEmp ? `<div class="mb12"><b>Quick Actions</b></div><div class="qa-grid">${qa.slice(0, 4).map(q => `<button class="qa-tile" onclick="${q.fn}">${ic(q.ic)}<span>${q.lbl}</span></button>`).join('')}</div>` : ''}`;
 }
 
 function openMatrixDetailModal(key) {
@@ -658,6 +729,7 @@ function render() {
     const wmLayer = (co.settings?.bgWatermark && wmSrc) ? `<img src="${wmSrc}" alt="" aria-hidden="true" class="workspace-wm" style="opacity:${Math.min(0.18, Math.max(0.02, (Number(co.settings?.watermarkOpacity) || 6) / 100)).toFixed(2)}">` : '';
     const mntBanner = DB.platform.settings?.maintenanceMode ? `<div class="sa-banner" style="background:#92400E"><div>${ic('warn')} <b>Maintenance Notice:</b> ${esc(DB.platform.settings.maintenanceMsg || 'Scheduled maintenance in progress.')}</div></div>` : '';
 
+    const empAlertHtml = (me && typeof empAlertsBannerHtml === 'function') ? empAlertsBannerHtml(co, me) : '';
     const primaryMob = ['dash', 'att', 'lv', 'pay'].filter(k => canModule(k, co));
     main.innerHTML = `${mntBanner}
       <header class="appbar">
@@ -685,7 +757,7 @@ function render() {
           </div>
         </div>
       </header>
-      <div class="ws-stage">${wmLayer}<div class="page-body">${bodyHtml}</div></div>
+      <div class="ws-stage">${wmLayer}<div class="page-body">${empAlertHtml}${bodyHtml}</div></div>
       ${renderStatusBar(co)}
       <div class="bnav">
         ${primaryMob.map(k => { const m = ALL_MODULES.find(x => x.key === k); return `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')">${ic(m.icon)}<span>${esc(m.short || m.label.split(' ')[0])}</span></button>`; }).join('')}

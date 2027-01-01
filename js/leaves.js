@@ -105,6 +105,7 @@ function openApplyLeaveModal() {
   const me = curEmp();
   const ids = visibleEmpIds(co);
   const canPickOther = !me || canPerm('adjustLv', co) || canPerm('approveLv', co);
+  if (me && !canPickOther && typeof checkRestriction === 'function' && checkRestriction(me, 'applyLeave', 'Leave applications')) return;
   const empPool = co.emps.filter(e => ids.includes(e.id) && e.status !== 'Exited');
   if (!empPool.length) { toast('No active employees available', 'err'); return; }
   const activePols = co.leavePolicies.filter(p => p.active !== false);

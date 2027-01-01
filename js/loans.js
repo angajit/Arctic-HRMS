@@ -466,6 +466,7 @@ function openApplyLoanModal(coId, presetEmpId = null, selfOnly = false) {
   const me = curEmp();
   // Always lock to the logged-in employee when selfOnly or when no headless admin is acting
   const allowPickOther = !selfOnly && !me && canManageLoans(co);
+  if (me && !allowPickOther && typeof checkRestriction === 'function' && checkRestriction(me, 'applyLoan', 'Staff loan requests')) return;
   const emps = allowPickOther ? co.emps.filter(e => e.status !== 'Exited') : (me ? [me] : []);
   if (!emps.length) { toast('No active employee found to apply for loan', 'err'); return; }
   const cfg = co.loanConfig || defaultLoanConfig();

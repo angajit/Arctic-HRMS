@@ -905,6 +905,7 @@ function openEditIdDetailsModal(coId, empId, reopenIdModal = false) {
   const canHrEdit = canManageDocs(co) || canPerm('editEmp', co);
   const isSelf = curEmp()?.id === emp.id;
   if (!canHrEdit && !isSelf) { toast('Not allowed to edit these details', 'err'); return; }
+  if (!canHrEdit && isSelf && typeof checkRestriction === 'function' && checkRestriction(emp, 'editProfile', 'Editing profile details')) return;
   const m = modal(`<div class="mhd"><div><h3>Update ID Card Details — ${esc(emp.name)}</h3><div class="mu sm-t mono">${esc(emp.code)} · Missing fields filled here sync straight to the employee profile &amp; ID card.</div></div><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
       ${canHrEdit ? `<label class="lb">Full Name *<input id="idd_name" value="${esc(emp.name || '')}"></label>` : `<div class="lb">Full Name<span style="color:var(--tx);font-weight:600">${esc(emp.name)}</span></div>`}

@@ -134,7 +134,7 @@ function employeesTableHtml(co, canEdit = false) {
         <td>${esc(e.des)}<br><span class="tag">${esc(e.role)}</span></td>
         <td><span class="code-tag" style="background:${getShift(co, e.shiftId)?.color || '#2563EB'}20;color:${getShift(co, e.shiftId)?.color || '#2563EB'}">${esc(getShift(co, e.shiftId)?.code || '—')}</span></td>
         <td class="n">${canSal || curEmp()?.id === e.id ? inr(e.salary?.basic) : '—'}</td>
-        <td><span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span></td>
+        <td><span class="pill ${e.banned ? 'Banned' : e.frozen ? 'Frozen' : e.status}">${e.banned ? 'Suspended' : e.frozen ? 'Held' : esc(e.status)}</span>${typeof activeRestrictionKeys === 'function' && activeRestrictionKeys(e).length ? `<div class="xs-t mt8" style="color:var(--bad)">${ic('lock', 'i sm')} ${activeRestrictionKeys(e).length} restriction${activeRestrictionKeys(e).length === 1 ? '' : 's'}</div>` : ''}</td>
         <td class="n"><button class="b g sm" onclick="openEmpProfileModal('${co.id}','${e.id}')">Open</button></td>
       </tr>`).join('')}</tbody>
     </table></div>` : `<div class="empty"><b>No employees found</b><p>${co.emps.length ? 'Try adjusting your filters.' : `Click "Add Employee" to generate login IDs under ${esc(co.name)}.`}</p></div>`}
@@ -296,6 +296,7 @@ function openEmpProfileModal(coId, empId) {
     <div class="stat"><div class="sl">Active Goals</div><div class="sv sm">${empGoals.length}</div></div>
   </div>
   <div class="card sec" style="padding:12px 14px"><b class="sm-t">Leave Balances</b><div class="row mt8">${paidPols.map(p => `<span class="tag">${esc(p.code)}: <b>${getLeaveBalanceObj(co, e.id, p.code).available}</b> avail</span>`).join('')}</div></div>
+  ${typeof empProfileAlertsAndRestrictionsHtml === 'function' ? empProfileAlertsAndRestrictionsHtml(co, e) : ''}
   <div class="card" style="padding:12px 14px"><b class="sm-t">History Timeline</b><div class="timeline">${(e.hist || []).slice().reverse().slice(0, 6).map(h => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(h.t)}</b> — ${esc(h.n)}<div class="mu xs-t">${esc(h.d)}</div></div></div>`).join('') || '<div class="mu sm-t">No history entries.</div>'}</div></div>
   <div class="mft">
     ${canEdit ? `<button class="b pri sm" onclick="closeM();openEmpFormModal('${co.id}','${e.id}')">${ic('edit')} Edit Profile</button>` : ''}
@@ -547,6 +548,7 @@ function markExpensePaid(expId) {
 
 function openNewExpenseModal() {
   const co = curCo(), me = curEmp(); if (!me) return;
+  if (typeof checkRestriction === 'function' && checkRestriction(me, 'submitExpense', 'Expense claims')) return;
   const kmRate = Number(co.expensePolicy?.kmRate || 8);
   const m = modal(`<div class="mhd"><h3>New Expense Claim</h3><button class="mclose" onclick="closeM()">${ic('close')}</button></div>
     <div class="fg">
